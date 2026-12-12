@@ -3,12 +3,13 @@
 
 export type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
 
-export const LATENESS: Record<Lateness, { label: string; color: string }> = {
-  on_time: { label: "On time", color: "#16a34a" },
-  late: { label: "5–15 min late", color: "#ea580c" },
-  very_late: { label: "Over 15 min late", color: "#b91c1c" },
-  early: { label: "Early", color: "#2563eb" },
-  unknown: { label: "No estimate", color: "#6b7280" },
+// short: for the small key on the map.
+export const LATENESS: Record<Lateness, { label: string; short: string; color: string }> = {
+  on_time: { label: "On time", short: "On time", color: "#16a34a" },
+  late: { label: "5–15 min late", short: "5–15 late", color: "#ea580c" },
+  very_late: { label: "Over 15 min late", short: "15+ late", color: "#b91c1c" },
+  early: { label: "Early", short: "Early", color: "#2563eb" },
+  unknown: { label: "No estimate", short: "No estimate", color: "#6b7280" },
 };
 
 export const LATENESS_ORDER: Lateness[] = ["on_time", "late", "very_late", "early", "unknown"];

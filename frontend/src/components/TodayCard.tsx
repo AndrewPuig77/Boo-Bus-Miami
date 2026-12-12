@@ -87,15 +87,20 @@ export function TodayCard({ onSelectRoute }: Props) {
           <dd>{today.on_time_pct == null ? "–" : `${Math.round(today.on_time_pct)}%`}</dd>
         </div>
       </dl>
+      <p className="today__help">
+        <strong>Ghost:</strong> scheduled, never canceled, but never showed up.{" "}
+        <strong>On time:</strong> from 1 min early to 5 min late.
+      </p>
       {today.bunching_events ? (
         <p className="today__meta">
-          {today.bunching_events.toLocaleString()} times a bus caught up with the one ahead
+          {today.bunching_events.toLocaleString()} times two buses bunched together, so riders
+          waited longer and then two came at once
         </p>
       ) : null}
 
       {today.worst_routes && today.worst_routes.length > 0 && (
         <>
-          <span className="field__label">Most missed trips</span>
+          <span className="field__label">Routes that missed the most trips</span>
           <ul className="ranking">
             {today.worst_routes.map((r) => (
               <li key={r.route_id}>
@@ -103,7 +108,7 @@ export function TodayCard({ onSelectRoute }: Props) {
                   <RouteBadge route={r} />
                   <span className="ranking__name">{r.long_name ? tidyName(r.long_name) : routeLabel(r)}</span>
                   <span className="ranking__value">
-                    {r.ghost + r.canceled}/{r.trips}
+                    {r.ghost + r.canceled} of {r.trips} missed
                   </span>
                 </button>
               </li>

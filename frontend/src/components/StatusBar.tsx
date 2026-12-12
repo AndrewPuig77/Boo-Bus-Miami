@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { formatAge } from "../freshness";
 import type { Connection } from "../useLiveVehicles";
+import type { LegendItem } from "./Panel";
 import type { ServiceStatus } from "../useServiceStatus";
 
 const POSITIONS_FEED = "gtfs-rt-vehicle-positions";
@@ -26,9 +27,11 @@ interface Props {
   connection: Connection;
   serverNow: number;
   shown: number;
+  /** What the bus colors mean, shown under the status so first-time visitors can read the map. */
+  legend: LegendItem[];
 }
 
-export function StatusBar({ service, connection, serverNow, shown }: Props) {
+export function StatusBar({ service, connection, serverNow, shown, legend }: Props) {
   const { status, unreachable, mode } = service;
   const lastOk = status?.feeds[POSITIONS_FEED]?.last_ok;
   const parsed = lastOk ? Date.parse(lastOk) : NaN;
@@ -46,12 +49,26 @@ export function StatusBar({ service, connection, serverNow, shown }: Props) {
   else message = `Live · updated ${formatAge(feedAgeS)}`;
 
   return (
-    <div className={`status-bar ${healthy ? "" : "status-bar--warn"}`} role="status">
-      <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
-      <span>{message}</span>
-      <span className="status-bar__count">
-        {shown} {shown === 1 ? "bus" : "buses"}
-      </span>
+    <div className={`status-bar ${healthy ? "" : "status-bar--warn"}`}>
+      <div className="status-bar__row" role="status">
+        <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
+        <span>{message}</span>
+        <span className="status-bar__count">
+          {shown} {shown === 1 ? "bus" : "buses"}
+        </span>
+      </div>
+      {shown > 0 && (
+        <ul className="status-bar__key" aria-label="Bus colors">
+          {legend
+            .filter((item) => item.count > 0)
+            .map((item) => (
+              <li key={item.key}>
+                <span className="dot" style={{ background: item.color }} aria-hidden />
+                {item.short}
+              </li>
+            ))}
+        </ul>
+      )}
     </div>
   );
 }

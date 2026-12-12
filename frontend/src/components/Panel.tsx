@@ -30,13 +30,15 @@ interface Props {
 export interface LegendItem {
   key: string;
   label: string;
+  /** Shorter label for the key on the map. */
+  short: string;
   color: string;
   count: number;
 }
 
 const COLOR_MODES: { mode: ColorMode; label: string; caption: string }[] = [
   { mode: "lateness", label: "How late", caption: "Estimated from each bus's next stop" },
-  { mode: "freshness", label: "GPS age", caption: "When each bus last reported its position" },
+  { mode: "freshness", label: "Last update", caption: "When each bus last sent its position" },
 ];
 
 export function Panel(props: Props) {
@@ -69,9 +71,19 @@ export function Panel(props: Props) {
           onClick={() => onExpanded(!expanded)}
         >
           <span className="panel__title">Ghost Bus Miami</span>
-          {!expanded && (summary ?? (selected && <RouteBadge route={selected} />))}
+          {!expanded &&
+            (summary ??
+              (selected ? (
+                <RouteBadge route={selected} />
+              ) : (
+                <span className="panel__cta" aria-hidden>
+                  Where to?
+                </span>
+              )))}
           <span className="visually-hidden">
-            {expanded ? "Minimize panel" : `Open panel${selected ? `, route ${routeLabel(selected)}` : ""}`}
+            {expanded
+              ? "Minimize panel"
+              : `Open panel${selected ? `, route ${routeLabel(selected)}` : " to plan a trip"}`}
           </span>
           <span className={`panel__arrow ${expanded ? "panel__arrow--up" : ""}`} aria-hidden />
         </button>

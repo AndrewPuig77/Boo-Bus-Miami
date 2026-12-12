@@ -191,6 +191,7 @@ export default function App() {
     return FRESHNESS_ORDER.map((k) => ({
       key: k,
       label: FRESHNESS[k].label,
+      short: FRESHNESS[k].label,
       color: FRESHNESS[k].color,
       count: c[k],
     }));
@@ -312,6 +313,7 @@ export default function App() {
         connection={connection}
         serverNow={serverNow}
         shown={shown.length}
+        legend={legend}
       />
     </div>
   );
