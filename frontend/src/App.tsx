@@ -2,26 +2,40 @@ import { canvas } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer } from "react-leaflet";
 
-import { fetchDelays, fetchRoutes, fetchShapes, type Route, type ShapeCollection } from "./api";
+import {
+  clockTime,
+  fetchDelays,
+  fetchRoutes,
+  fetchShapes,
+  type RideLeg,
+  type Route,
+  type ShapeCollection,
+} from "./api";
 import { BusLayer } from "./components/BusLayer";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
 import { NearMe } from "./components/NearMe";
 import { Panel, type LegendItem } from "./components/Panel";
+import { PlanLayer } from "./components/PlanLayer";
+import { RouteBadge } from "./components/RouteBadge";
 import { RouteShapes } from "./components/RouteShapes";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
+import { rideBadgeRoute, TripPlanner } from "./components/TripPlanner";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
 import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
 import { load, save } from "./storage";
 import { useHeadings } from "./useHeadings";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
+import { usePlanner } from "./usePlanner";
 import { useServiceStatus } from "./useServiceStatus";
 
 const MIAMI: [number, number] = [25.77, -80.25];
 // Bus dots are small; a canvas tolerance widens their click area so they're easy to tap.
 const RENDERER = canvas({ tolerance: 8 });
 const DELAYS_REFRESH_MS = 30_000;
+// Narrow screens, and phones held sideways (short screens).
+const PHONE = "(max-width: 600px), (max-height: 500px)";
 
 function routeFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get("route");
@@ -67,6 +81,36 @@ export default function App() {
   const [shapes, setShapes] = useState<ShapeCollection | null>(null);
   const [clearSignal, setClearSignal] = useState(0);
   const delays = useDelays(colorMode === "lateness");
+
+  // Remembered between visits; the first visit starts minimized on phones only.
+  const [panelOpen, setPanelOpen] = useState(() =>
+    load<boolean>("panelOpen", !window.matchMedia(PHONE).matches),
+  );
+  useEffect(() => save("panelOpen", panelOpen), [panelOpen]);
+
+  const planner = usePlanner();
+  const [fitSignal, setFitSignal] = useState(0);
+  const plan = planner.state.status === "done" ? planner.state : null;
+  const planOption = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
+  const planRides = useMemo(
+    () => (planOption?.legs.filter((l) => l.type === "bus") ?? []) as RideLeg[],
+    [planOption],
+  );
+  const planRouteIds = useMemo(() => new Set(planRides.map((r) => r.route.route_id)), [planRides]);
+
+  // A trip on the map replaces the chosen route; picking a route puts the trip away.
+  useEffect(() => {
+    if (planOption) setSelectedRouteId("");
+  }, [planOption]);
+  const selectRoute = (routeId: string) => {
+    setSelectedRouteId(routeId);
+    if (routeId) planner.setSelected(null);
+  };
+
+  // Choosing a point on the map: get the panel out of the way until it's chosen.
+  useEffect(() => {
+    if (planner.picking) setPanelOpen(false);
+  }, [planner.picking]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,9 +164,11 @@ export default function App() {
       [...vehicles.values()].filter(
         (v) =>
           (showOutOfService || v.trip_id !== null) &&
-          (!selectedRouteId || v.route_id === selectedRouteId),
+          (planRouteIds.size
+            ? v.route_id !== null && planRouteIds.has(v.route_id)
+            : !selectedRouteId || v.route_id === selectedRouteId),
       ),
-    [vehicles, showOutOfService, selectedRouteId],
+    [vehicles, showOutOfService, selectedRouteId, planRouteIds],
   );
 
   // Buses in service on each route right now, for the route picker.
@@ -151,7 +197,7 @@ export default function App() {
   }, [colorMode, shown, delays, serverNow]);
 
   return (
-    <div className="app">
+    <div className={`app ${planner.picking ? "app--picking" : ""}`}>
       <MapContainer
         center={MIAMI}
         zoom={11}
@@ -180,17 +226,28 @@ export default function App() {
           vehicles={shown}
           routes={routesById}
           serverNow={serverNow}
-          onSelectRoute={setSelectedRouteId}
+          onSelectRoute={selectRoute}
           colorMode={colorMode}
           delays={delays}
           headings={headings}
           clearSignal={clearSignal}
         />
+        {plan && (
+          <PlanLayer from={plan.from} to={plan.to} option={planOption} fitSignal={fitSignal} />
+        )}
         <NearMe routes={routesById} />
         {/* First tap closes an open bus or stop; the next one leaves the route. */}
         <MapTap
           onClosePopup={() => setClearSignal((n) => n + 1)}
-          onEmptyTap={() => {
+          onEmptyTap={(at) => {
+            if (planner.picking) {
+              const point = { kind: "pin" as const, lat: at.lat, lon: at.lng };
+              if (planner.picking === "from") planner.setFrom(point);
+              else planner.setTo(point);
+              planner.setPicking(null);
+              setPanelOpen(true);
+              return;
+            }
             setClearSignal((n) => n + 1);
             setSelectedRouteId("");
           }}
@@ -201,13 +258,50 @@ export default function App() {
         routes={routes}
         activeByRoute={activeByRoute}
         selectedRouteId={selectedRouteId}
-        onSelectRoute={setSelectedRouteId}
+        onSelectRoute={selectRoute}
         showOutOfService={showOutOfService}
         onShowOutOfService={setShowOutOfService}
         colorMode={colorMode}
         onColorMode={setColorMode}
         legend={legend}
+        expanded={panelOpen}
+        onExpanded={setPanelOpen}
+        planner={
+          <TripPlanner
+            planner={planner}
+            onShowOnMap={() => {
+              if (window.matchMedia(PHONE).matches) setPanelOpen(false);
+              setFitSignal((n) => n + 1);
+            }}
+          />
+        }
+        summary={
+          planOption ? (
+            <span className="panel__trip">
+              {planRides.map((r) => (
+                <RouteBadge key={r.trip_id} route={rideBadgeRoute(r)} />
+              ))}
+              <span>arrive {clockTime(planOption.arrive_at)}</span>
+            </span>
+          ) : undefined
+        }
       />
+      {planner.picking && (
+        <div className="pick-banner" role="status">
+          <span>
+            Tap the map to set {planner.picking === "from" ? "where you're starting" : "where you're going"}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              planner.setPicking(null);
+              setPanelOpen(true);
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       <FallbackBanner
         mode={service.mode}
         unreachable={service.unreachable}

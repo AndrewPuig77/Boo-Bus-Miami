@@ -48,6 +48,7 @@ Recorded on December 1, 2026, running locally against real Miami-Dade data
 | ✅ | **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run |
 | ✅ | **Fallback mode.** When live data is down, the site says so and leans on the schedule and history |
 | ✅ | **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does |
+| ✅ | **Trip planner.** Type where you're going (or tap the map) and get the buses that take you there, with at most one transfer, as steps in order. Each trip warns you if its bus isn't on the road yet, its route is running late, or it often doesn't show up |
 | ✅ | **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses |
 | ✅ | **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode |
 | ✅ | **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it |
@@ -220,6 +221,8 @@ npm run dev    # http://localhost:5173
 | `GET /api/trips/{id}` | A running trip: how late it is now, next stop, path, and its track record |
 | `GET /api/vehicles/delays` | Roughly how late each bus is right now, from its next stop |
 | `GET /api/stops/nearby?lat=&lon=` | The closest stops within walking distance, with the routes serving them |
+| `GET /api/plan?from_lat=&from_lon=&to_lat=&to_lon=` | Trips leaving in the next 90 minutes, best first: walks and rides in order, with live state and route records |
+| `GET /api/places?q=` | Addresses and places in Miami-Dade matching a search (OpenStreetMap Nominatim, cached) |
 | `GET /api/stops/{id}/departures` | Upcoming buses at a stop, with arrival ranges and live status |
 | `GET /api/alerts/key` | The push public key (404 while alerts are off) |
 | `POST /api/alerts` | Save a commute alert for this browser |
@@ -258,6 +261,9 @@ How the live site is hosted is described in [docs/self-hosting.md](docs/self-hos
 - Schedule: [Miami-Dade Transit](https://www.miamidade.gov/global/transportation/home.page)
   public GTFS feed.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- Place search: [Nominatim](https://nominatim.org/), with OpenStreetMap data. Searches run
+  only when submitted, at most one a second, and are cached, as its
+  [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks.
 
 This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
 Miami-Dade Transit, or Swiftly.
