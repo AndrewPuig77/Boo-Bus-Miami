@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = "https://github.com/AndrewPuig77/ghost-bus-miami"
 
+    # Trip planner place search (OpenStreetMap Nominatim). Its usage policy asks every app
+    # to name itself in the User-Agent. Empty URL turns place search off.
+    geocoder_url: str = "https://nominatim.openstreetmap.org/search"
+    geocoder_user_agent: str = "ghost-bus-miami (+https://github.com/AndrewPuig77/ghost-bus-miami)"
+
     @property
     def psycopg_dsn(self) -> str:
         """DATABASE_URL without the SQLAlchemy driver suffix, for direct psycopg use."""

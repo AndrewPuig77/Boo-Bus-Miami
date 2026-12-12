@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
-from app.api import alerts, live, reliability, schedule, trips
+from app.api import alerts, live, plan, reliability, schedule, trips
 from app.config import Settings, get_settings
 
 
@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reliability.router)
     app.include_router(alerts.router)
     app.include_router(trips.router)
+    app.include_router(plan.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
