@@ -30,10 +30,11 @@ FILES = {
 
 
 def make_zip(files: dict[str, str]) -> bytes:
+    """The same files always give the same bytes (a fixed timestamp), so the same hash."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, text in files.items():
-            archive.writestr(name, text.encode("utf-8"))
+            archive.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), text.encode("utf-8"))
     return buffer.getvalue()
 
 
