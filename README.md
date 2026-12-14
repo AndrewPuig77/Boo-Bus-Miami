@@ -18,22 +18,24 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Demo
 
-Recorded on December 1, 2026, running locally against real Miami-Dade data
+Recorded on December 14, 2026, running locally against real Miami-Dade data
 ([MP4 version](docs/demo/ghost-bus-miami-demo.mp4)):
 
 ![Ghost Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
 
-1. The live map, with every bus colored by how fresh its position is.
-2. How the previous day's buses actually did: of 2,566 trips checked, 92% showed up, 6% were
-   ghosts, 3% were canceled, and 41% of stops were reached on time.
-3. A route's report card: Route 601 gets an F, typically 16 minutes late.
-4. A stop's upcoming buses, each with the range it usually arrives in.
-5. Every route's grade, worst first.
-6. Fallback mode. For the recording, the live data outage is simulated in the browser.
+1. The live map: about 400 buses, each colored by how late it is, with the key in the bottom bar.
+2. How the day's buses actually did: of 2,258 trips checked, 93% showed up, 5% were ghosts and
+   2% were canceled.
+3. The trip planner, from FIU to Bayside Marketplace: the 11, then the 100, step by step, with
+   each route's grade, then drawn on the map.
+4. A route's report card: Route 208 gets an F, with 19% of its trips never showing up.
+5. A stop's upcoming buses, each with the range it usually arrives in and how often it never came.
+6. Every route's grade, worst first.
+7. Fallback mode. For the recording, the live data outage is simulated in the browser.
 
-| Arrival ranges at a stop | Fallback mode | On a phone |
+| Trip planner on a phone | Arrival ranges at a stop | Dark mode |
 |---|---|---|
-| ![Upcoming buses at a stop with arrival ranges](docs/demo/04-arrival-ranges.png) | ![Banner shown when live data is down](docs/demo/06-fallback-mode.png) | ![Route report card on a phone](docs/demo/07-phone.png) |
+| ![A planned trip on a phone](docs/demo/09-phone-trip.png) | ![Upcoming buses at a stop with arrival ranges](docs/demo/06-arrival-ranges.png) | ![The live map in dark mode on a phone](docs/demo/10-phone-dark.png) |
 
 ## Features
 
