@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { routeLabel, type Route } from "../api";
 import type { ColorMode } from "../lateness";
-import { load, save } from "../storage";
 import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";
 import { RouteBadge } from "./RouteBadge";
@@ -20,22 +19,27 @@ interface Props {
   colorMode: ColorMode;
   onColorMode: (mode: ColorMode) => void;
   legend: LegendItem[];
+  expanded: boolean;
+  onExpanded: (expanded: boolean) => void;
+  /** The trip planner, first in the panel. */
+  planner: ReactNode;
+  /** Shown in the minimized bar instead of the route, e.g. the chosen trip. */
+  summary?: ReactNode;
 }
 
 export interface LegendItem {
   key: string;
   label: string;
+  /** Shorter label for the key on the map. */
+  short: string;
   color: string;
   count: number;
 }
 
 const COLOR_MODES: { mode: ColorMode; label: string; caption: string }[] = [
   { mode: "lateness", label: "How late", caption: "Estimated from each bus's next stop" },
-  { mode: "freshness", label: "GPS age", caption: "When each bus last reported its position" },
+  { mode: "freshness", label: "Last update", caption: "When each bus last sent its position" },
 ];
-
-// Narrow screens, and phones held sideways (short screens).
-const PHONE = "(max-width: 600px), (max-height: 500px)";
 
 export function Panel(props: Props) {
   const {
@@ -48,12 +52,11 @@ export function Panel(props: Props) {
     colorMode,
     onColorMode,
     legend,
+    expanded,
+    onExpanded,
+    planner,
+    summary,
   } = props;
-  // Remembered between visits; the first visit starts minimized on phones only.
-  const [expanded, setExpanded] = useState(() =>
-    load<boolean>("panelOpen", !window.matchMedia(PHONE).matches),
-  );
-  useEffect(() => save("panelOpen", expanded), [expanded]);
   const selected = routes.find((r) => r.route_id === selectedRouteId);
 
   return (
@@ -65,12 +68,22 @@ export function Panel(props: Props) {
           className="panel__bar"
           aria-expanded={expanded}
           aria-controls="panel-content"
-          onClick={() => setExpanded((e) => !e)}
+          onClick={() => onExpanded(!expanded)}
         >
           <span className="panel__title">Ghost Bus Miami</span>
-          {!expanded && selected && <RouteBadge route={selected} />}
+          {!expanded &&
+            (summary ??
+              (selected ? (
+                <RouteBadge route={selected} />
+              ) : (
+                <span className="panel__cta" aria-hidden>
+                  Where to?
+                </span>
+              )))}
           <span className="visually-hidden">
-            {expanded ? "Minimize panel" : `Open panel${selected ? `, route ${routeLabel(selected)}` : ""}`}
+            {expanded
+              ? "Minimize panel"
+              : `Open panel${selected ? `, route ${routeLabel(selected)}` : " to plan a trip"}`}
           </span>
           <span className={`panel__arrow ${expanded ? "panel__arrow--up" : ""}`} aria-hidden />
         </button>
@@ -79,6 +92,8 @@ export function Panel(props: Props) {
       {/* inert keeps the hidden controls out of the tab order while minimized. */}
       <div className="panel__content" id="panel-content" inert={!expanded}>
         <p className="panel__tagline">Where your bus is, and how much to trust it.</p>
+
+        {planner}
 
         <RoutePicker
           routes={routes}

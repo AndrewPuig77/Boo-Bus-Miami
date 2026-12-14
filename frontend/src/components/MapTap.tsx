@@ -1,3 +1,4 @@
+import type { LatLng } from "leaflet";
 import { useRef } from "react";
 import { useMapEvents } from "react-leaflet";
 
@@ -5,7 +6,7 @@ interface Props {
   /** A tap on empty map while a popup was open: that popup just closed. */
   onClosePopup: () => void;
   /** A tap on empty map otherwise. */
-  onEmptyTap: () => void;
+  onEmptyTap: (at: LatLng) => void;
 }
 
 // Leaflet closes an open popup just before it reports the click that caused it.
@@ -21,9 +22,9 @@ export function MapTap({ onClosePopup, onEmptyTap }: Props) {
     popupclose: () => {
       popupClosedAt.current = performance.now();
     },
-    click: () => {
+    click: (e) => {
       if (performance.now() - popupClosedAt.current < SAME_TAP_MS) onClosePopup();
-      else onEmptyTap();
+      else onEmptyTap(e.latlng);
     },
   });
   return null;

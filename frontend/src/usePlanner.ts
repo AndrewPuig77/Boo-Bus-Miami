@@ -1,0 +1,190 @@
+// Trip planner state: where from, where to, and the trips found between them.
+
+import { useEffect, useState } from "react";
+
+import { fetchPlan, type LatLon, type Place, type Plan } from "./api";
+import { load, save } from "./storage";
+
+export type Endpoint =
+  { kind: "me" } | ({ kind: "place" } & Place) | { kind: "pin"; lat: number; lon: number };
+
+export type PlanState =
+  | { status: "idle" }
+  | { status: "locating" }
+  | { status: "loading" }
+  // savedAt: shown from this phone's copy because the network failed (ms since epoch).
+  | { status: "done"; plan: Plan; from: LatLon; to: LatLon; savedAt?: number }
+  | { status: "error"; message: string };
+
+export type PickTarget = "from" | "to";
+
+const RECENT = "recentPlaces";
+// The last trip found, so it can still be shown with no signal.
+const SAVED_TRIP = "savedTrip";
+const MAX_RECENT = 5;
+
+export function endpointName(e: Endpoint): string {
+  if (e.kind === "me") return "My location";
+  if (e.kind === "pin") return "Point on the map";
+  return e.name;
+}
+
+export function recentPlaces(): Place[] {
+  return load<Place[]>(RECENT, []);
+}
+
+export function rememberPlace(place: Place): void {
+  const others = recentPlaces().filter((p) => p.name !== place.name || p.address !== place.address);
+  save(RECENT, [place, ...others].slice(0, MAX_RECENT));
+}
+
+interface SavedTrip {
+  from: Endpoint;
+  to: Endpoint;
+  start: LatLon;
+  plan: Plan;
+  savedAt: number;
+}
+
+/** The saved trip, if any of its options hasn't arrived yet. */
+function savedTrip(): SavedTrip | null {
+  const saved = load<SavedTrip | null>(SAVED_TRIP, null);
+  if (!saved?.plan?.options) return null;
+  const lastArrival = Math.max(0, ...saved.plan.options.map((o) => Date.parse(o.arrive_at)));
+  return lastArrival > Date.now() ? saved : null;
+}
+
+/** The saved live info is old, so it is dropped rather than shown as current. */
+function withoutLive(plan: Plan): Plan {
+  const live = {
+    status: "unknown",
+    vehicle_id: null,
+    delay_s: null,
+    route_running_late_s: null,
+  } as const;
+  return {
+    ...plan,
+    mode: "down",
+    options: plan.options.map((o) => ({
+      ...o,
+      legs: o.legs.map((leg) => (leg.type === "bus" ? { ...leg, live } : leg)),
+    })),
+  };
+}
+
+const sameEndpoint = (a: Endpoint, b: Endpoint) => JSON.stringify(a) === JSON.stringify(b);
+
+class PlanError extends Error {}
+
+function locate(): Promise<LatLon> {
+  return new Promise((resolve, reject) => {
+    if (!("geolocation" in navigator)) {
+      reject(new PlanError("This browser can't share your location. Type a starting place."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ lat: coords.latitude, lon: coords.longitude }),
+      (err) =>
+        reject(
+          new PlanError(
+            err.code === err.PERMISSION_DENIED
+              ? "Location is blocked. Allow it for this site, or type a starting place."
+              : "Couldn't find your location. Try again, or type a starting place.",
+          ),
+        ),
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+  });
+}
+
+export interface Planner {
+  from: Endpoint;
+  setFrom: (e: Endpoint) => void;
+  to: Endpoint | null;
+  setTo: (e: Endpoint | null) => void;
+  picking: PickTarget | null;
+  setPicking: (target: PickTarget | null) => void;
+  state: PlanState;
+  selected: number | null;
+  setSelected: (i: number | null) => void;
+  refresh: () => void;
+}
+
+export function usePlanner(): Planner {
+  // Reopening the app during a trip brings it back.
+  const [from, setFrom] = useState<Endpoint>(() => savedTrip()?.from ?? { kind: "me" });
+  const [to, setTo] = useState<Endpoint | null>(() => savedTrip()?.to ?? null);
+  const [picking, setPicking] = useState<PickTarget | null>(null);
+  const [state, setState] = useState<PlanState>({ status: "idle" });
+  const [selected, setSelected] = useState<number | null>(null);
+  const [run, setRun] = useState(0);
+
+  useEffect(() => {
+    setSelected(null);
+    if (!to || to.kind === "me") {
+      save(SAVED_TRIP, null);
+      setState({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        let start: LatLon = from.kind === "me" ? { lat: 0, lon: 0 } : from;
+        if (from.kind === "me") {
+          setState({ status: "locating" });
+          start = await locate();
+        }
+        if (cancelled) return;
+        setState({ status: "loading" });
+        const plan = await fetchPlan(start, to, controller.signal);
+        if (cancelled) return;
+        setState({ status: "done", plan, from: start, to });
+        save(SAVED_TRIP, {
+          from,
+          to,
+          start,
+          plan,
+          savedAt: Date.now(),
+        } satisfies SavedTrip);
+        // Show the best trip on the map straight away.
+        setSelected(plan.options.length ? 0 : null);
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
+        // No signal: fall back to the last trip found for the same places.
+        const saved = savedTrip();
+        if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, to)) {
+          const { start, savedAt } = saved;
+          const plan = withoutLive(saved.plan);
+          setState({ status: "done", plan, from: start, to, savedAt });
+          setSelected(plan.options.length ? 0 : null);
+          return;
+        }
+        setState({
+          status: "error",
+          message:
+            err instanceof PlanError
+              ? err.message
+              : "Couldn't plan this trip. Check your connection and try again.",
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [from, to, run]);
+
+  return {
+    from,
+    setFrom,
+    to,
+    setTo,
+    picking,
+    setPicking,
+    state,
+    selected,
+    setSelected,
+    refresh: () => setRun((n) => n + 1),
+  };
+}

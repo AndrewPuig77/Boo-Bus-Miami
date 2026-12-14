@@ -210,6 +210,95 @@ export const fetchDepartures = (stopId: string, routeId?: string, signal?: Abort
     signal,
   );
 
+// Trip planner (backend/app/api/plan.py)
+
+/** A place found by name, from OpenStreetMap. */
+export interface Place {
+  name: string;
+  address: string;
+  lat: number;
+  lon: number;
+}
+
+export interface PlanStop {
+  stop_id: string;
+  name: string | null;
+  code: string | null;
+  lat: number;
+  lon: number;
+}
+
+export interface WalkLeg {
+  type: "walk";
+  to: PlanStop | null; // null: the destination itself
+  duration_s: number;
+  distance_m?: number;
+  transfer?: boolean; // the walk between two buses
+}
+
+export interface RideLeg {
+  type: "bus";
+  trip_id: string;
+  route: RouteInfo;
+  route_type: number | null; // GTFS: 3 bus, 2 Metrorail, 0 Metromover
+  direction_id: number | null;
+  headsign: string | null;
+  last_stop: string | null;
+  board: PlanStop & { at: string };
+  alight: PlanStop & { at: string };
+  stops: number;
+  path: [number, number][]; // [lat, lon] of each stop on the ride
+  record: {
+    grade: Grade | null;
+    judged: number;
+    showed_up_pct: number | null;
+    ghost_pct: number | null;
+    typical_delay_s: number | null;
+  } | null;
+  live: {
+    // scheduled: not due yet. not_tracking: due soon, but no bus is on the road for it.
+    // untracked: a route that never reports positions. unknown: live data is down.
+    status: "tracking" | "not_tracking" | "scheduled" | "untracked" | "unknown";
+    vehicle_id: string | null;
+    delay_s: number | null;
+    route_running_late_s: number | null;
+  };
+}
+
+export type PlanLeg = WalkLeg | RideLeg;
+
+export interface PlanOption {
+  transfers: number;
+  leave_at: string;
+  arrive_at: string;
+  walk_s: number;
+  legs: PlanLeg[];
+}
+
+export type PlanNote = "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule";
+
+export interface Plan {
+  server_time: string;
+  distance_m: number;
+  walk_only_s: number;
+  mode: LiveMode | null;
+  options: PlanOption[];
+  note: PlanNote | null;
+}
+
+export interface LatLon {
+  lat: number;
+  lon: number;
+}
+
+export const fetchPlaces = (query: string, signal?: AbortSignal) =>
+  getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
+export const fetchPlan = (from: LatLon, to: LatLon, signal?: AbortSignal) =>
+  getJson<Plan>(
+    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}`,
+    signal,
+  );
+
 /** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
 export function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-US", {
