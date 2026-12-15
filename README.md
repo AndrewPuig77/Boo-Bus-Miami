@@ -39,21 +39,19 @@ Recorded on December 14, 2026, running locally against real Miami-Dade data
 
 ## Features
 
-| | Feature |
-|---|---|
-| ✅ | **Live map.** Every bus, updated over a WebSocket as new positions arrive |
-| ✅ | **Live lateness.** Each bus is colored by how late it is right now, or by how old its GPS fix is |
-| ✅ | **Route view.** Search routes by number or place, star favorites, and share a link to any route |
-| ✅ | **Ghost bus detection.** Scheduled trips that were never canceled and never appeared |
-| ✅ | **Lateness and bunching**, measured at every stop from the GPS history |
-| ✅ | **Route report cards.** A letter grade per route, with on-time rates by hour |
-| ✅ | **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run |
-| ✅ | **Fallback mode.** When live data is down, the site says so and leans on the schedule and history |
-| ✅ | **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does |
-| ✅ | **Trip planner.** Type where you're going (or tap the map) and get the buses that take you there, with at most one transfer, as steps in order. Each trip warns you if its bus isn't on the road yet, its route is running late, or it often doesn't show up |
-| ✅ | **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses |
-| ✅ | **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode |
-| ✅ | **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it |
+- **Live map.** Every bus, updated over a WebSocket as new positions arrive
+- **Live lateness.** Each bus is colored by how late it is right now, or by how old its GPS fix is
+- **Route view.** Search routes by number or place, star favorites, and share a link to any route
+- **Ghost bus detection.** Scheduled trips that were never canceled and never appeared
+- **Lateness and bunching**, measured at every stop from the GPS history
+- **Route report cards.** A letter grade per route, with on-time rates by hour
+- **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run
+- **Fallback mode.** When live data is down, the site says so and leans on the schedule and history
+- **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does
+- **Trip planner.** Type where you're going (or tap the map) and get the buses that take you there, with at most one transfer, as steps in order. Each trip warns you if its bus isn't on the road yet, its route is running late, or it often doesn't show up
+- **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses
+- **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode
+- **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it
 
 ## How it works
 
@@ -91,7 +89,6 @@ flowchart LR
 Each finished trip gets one outcome:
 
 | Outcome | Meaning |
-|---|---|
 | completed | Seen at at least half its stops |
 | partial | Seen at some stops, then lost |
 | canceled | Announced as canceled by the agency, and never seen |
@@ -210,7 +207,6 @@ npm run dev    # http://localhost:5173
 ## API
 
 | Endpoint | Returns |
-|---|---|
 | `GET /api/vehicles` | Every bus heard from in the last 30 minutes, with `server_time` |
 | `WS /ws/vehicles` | A snapshot on connect, then each poll's moved buses as they arrive |
 | `GET /api/status` | Last attempt, success and error for each live feed |
