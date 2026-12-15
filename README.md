@@ -11,9 +11,8 @@ ranges instead of a single minute.
 
 **Live:** https://andrew-puig-ideapad-flex-5-16iau7.tail036940.ts.net
 
-**Status:** complete: live map, ghost bus detection, report cards, arrival ranges, fallback
-mode and commute alerts. The site is self-hosted on a home server (an Ubuntu laptop running
-the Docker Compose stack, published over HTTPS with Tailscale Funnel), collecting 24/7.
+**Status:** complete. The site is self-hosted on a home server (an Ubuntu laptop running the
+Docker Compose stack, published over HTTPS with Tailscale Funnel), collecting data 24/7.
 See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Demo
@@ -52,6 +51,7 @@ Recorded on December 14, 2026, running locally against real Miami-Dade data
 - **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses
 - **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode
 - **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it
+- **Works on a weak signal.** The site still opens with no connection, showing the last buses loaded and your saved trip
 
 ## How it works
 
@@ -134,8 +134,6 @@ Each finished trip gets one outcome:
   and the API listen only on localhost, and every service restarts on its own after a reboot.
 - **CI:** GitHub Actions runs lint, tests against a real PostGIS database, a frontend
   type-check and image builds on every pull request; `main` only accepts changes that pass.
-- **Runs on x86 and ARM:** the Postgres + PostGIS image is built from `db/Dockerfile` because
-  the common PostGIS image is x86-only.
 
 ## Tech stack
 
@@ -143,116 +141,6 @@ Each finished trip gets one outcome:
 - **Data:** PostgreSQL 17 + PostGIS, Redis
 - **Frontend:** React, TypeScript, Vite, Leaflet
 - **Infrastructure:** Docker Compose, Caddy, Tailscale Funnel, GitHub Actions
-
-## Run it locally
-
-You need Docker and your own [Swiftly](https://www.goswift.ly/) API key for Miami-Dade
-real-time data. No key is included in this repository.
-
-```sh
-cp .env.example .env    # set SWIFTLY_API_KEY and a Postgres password
-docker compose up --build
-docker compose run --rm api python -m app.gtfs.loader   # load the schedule (safe to re-run)
-```
-
-- Map: http://localhost:8080
-- API: http://localhost:8000/health
-
-Database migrations run automatically on startup. The worker reloads the schedule daily.
-
-Commute alerts need a VAPID key pair (alerts stay off without one):
-
-```sh
-docker compose run --rm api python -m app.alerts.keys >> .env
-docker compose up -d
-```
-
-To judge a past day again after changing the detection logic:
-
-```sh
-docker compose run --rm api python -m app.detection.main --date 2026-11-30 --recompute
-```
-
-### Tests
-
-The tests run against real Postgres and Redis (a scratch database and Redis db 15):
-
-```sh
-docker compose run --rm -v ./backend:/src -w /src \
-  -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e UV_LINK_MODE=copy \
-  -e TEST_ADMIN_DSN=postgresql://ghostbus:change-me@db:5432/ghostbus \
-  -e TEST_REDIS_URL=redis://redis:6379/15 \
-  api uv run pytest
-```
-
-### Developing without containers
-
-Backend, with [uv](https://docs.astral.sh/uv/):
-
-```sh
-cd backend
-uv sync
-uv run pytest
-uv run ruff check .
-uv run uvicorn app.api.main:app --reload
-```
-
-Frontend, with Node 22+ (Vite forwards `/api` and `/ws` to the API on port 8000):
-
-```sh
-cd frontend
-npm install
-npm run dev    # http://localhost:5173
-```
-
-## API
-
-| Endpoint | Returns |
-|---|---|
-| `GET /api/vehicles` | Every bus heard from in the last 30 minutes, with `server_time` |
-| `WS /ws/vehicles` | A snapshot on connect, then each poll's moved buses as they arrive |
-| `GET /api/status` | Last attempt, success and error for each live feed |
-| `GET /api/routes` | Routes from the active schedule, in number order |
-| `GET /api/routes/{id}/shapes` | GeoJSON of every path the route's trips follow |
-| `GET /api/routes/{id}/stops` | The route's stops, with the directions that serve each |
-| `GET /api/today` | The latest day's outcomes, on-time rate, bunching and worst routes |
-| `GET /api/report-cards` | Every route's grade over the last 30 days, worst first |
-| `GET /api/routes/{id}/report` | One route's report card, by day and by hour |
-| `GET /api/trips/{id}` | A running trip: how late it is now, next stop, path, and its track record |
-| `GET /api/vehicles/delays` | Roughly how late each bus is right now, from its next stop |
-| `GET /api/stops/nearby?lat=&lon=` | The closest stops within walking distance, with the routes serving them |
-| `GET /api/plan?from_lat=&from_lon=&to_lat=&to_lon=` | Trips leaving in the next 90 minutes, best first: walks and rides in order, with live state and route records |
-| `GET /api/places?q=` | Addresses and places in Miami-Dade matching a search (OpenStreetMap Nominatim, cached) |
-| `GET /api/stops/{id}/departures` | Upcoming buses at a stop, with arrival ranges and live status |
-| `GET /api/alerts/key` | The push public key (404 while alerts are off) |
-| `POST /api/alerts` | Save a commute alert for this browser |
-| `POST /api/alerts/list`, `POST /api/alerts/{id}/delete` | Manage this browser's alerts |
-
-`/api/status` also reports the overall `mode`: `live`, `delayed`, or `down` (fallback mode).
-
-## Repository layout
-
-```
-backend/
-  app/
-    api/         FastAPI routes and WebSocket
-    worker/      live feed polling, parsing and storage
-    gtfs/        static schedule loader
-    detection/   trip outcomes, stop arrivals and bunching
-    alerts/      commute alert checks and Web Push
-    jobs.py      the jobs service loop
-    service_days.py  which schedule and services run on a given day
-    config.py    settings from environment variables
-  migrations/    database migrations (Alembic)
-  tests/
-frontend/        React app, and the Caddy config that serves it
-db/              Postgres + PostGIS image (x86 and ARM)
-docs/            demo recording, and how the live site is self-hosted
-.github/         CI workflow
-docker-compose.yml
-```
-
-How the live site is hosted is described in [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Data and attribution
 
