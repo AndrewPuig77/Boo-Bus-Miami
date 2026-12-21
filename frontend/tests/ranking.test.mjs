@@ -1,4 +1,5 @@
 // node --experimental-strip-types --test tests/ranking.test.mjs
+import { recommendation } from "../src/ranking.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -105,4 +106,31 @@ test("a stale GPS update stops changing the arrival time", () => {
   a.live.gps_age_s = 301;
   assert.equal(timing(option([a])).arrive, Date.parse(at(30)));
   assert.equal(reliability([a]).factors.gps, 0);
+});
+
+test("arrival sorting keeps the dependable trip as the reference", () => {
+  const reliable = option([ride("A", 50)]);
+  const faster = option([ride("F", 30)]);
+  const options = sorted([reliable, faster], { priority: "earliest" });
+  assert.equal(options[0], faster);
+  assert.equal(recommendation(options, false).option, reliable);
+  assert.equal(recommendation([faster], false).tier, 2);
+});
+
+test("filters every ride and transfer, including cached trips with missing access data", () => {
+  const bus = { ...ride("A", 20), route_type: 3, wheelchair: true };
+  bus.board.wheelchair = bus.alight.wheelchair = true;
+  const train = { ...ride("A", 40, 0, 26), route_type: 2, wheelchair: true };
+  train.board.wheelchair = train.alight.wheelchair = true;
+  const a = option([bus]),
+    b = option([train]),
+    both = option([bus, train]);
+  const all = [a, b, both, option([{ ...train, route_type: 0, wheelchair: null }])];
+  assert.deepEqual(sorted(all, { transit: "bus" }), [a]);
+  assert.deepEqual(sorted(all, { transit: "metro" }), [b]);
+  assert.equal(sorted(all, { accessible: true }).length, 3);
+  delete train.board.wheelchair;
+  assert.deepEqual(sorted(all, { accessible: true }), [a]);
+  bus.wheelchair = false;
+  assert.deepEqual(sorted(all, { accessible: true }), []);
 });

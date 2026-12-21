@@ -48,8 +48,8 @@ def _date(col: str) -> str:
 # Columns named in OPTIONAL_COLUMNS are added to staging as NULL when the file lacks them.
 OPTIONAL_COLUMNS = {
     "routes": ["route_short_name", "route_long_name", "route_color", "route_text_color"],
-    "stops": ["stop_code"],
-    "trips": ["trip_headsign", "direction_id", "block_id", "shape_id"],
+    "stops": ["stop_code", "wheelchair_boarding", "parent_station"],
+    "trips": ["trip_headsign", "direction_id", "block_id", "shape_id", "wheelchair_accessible"],
     "stop_times": ["timepoint"],
 }
 
@@ -137,6 +137,29 @@ def _copy_file(cur: psycopg.Cursor, archive: zipfile.ZipFile, name: str) -> None
                 copy.write(chunk)
 
 
+def _import_access(cur, version):
+    # Explicit platform information overrides a station-level default.
+    cur.execute(
+        """
+        UPDATE stops t SET wheelchair =
+            CASE coalesce(nullif(nullif(s.wheelchair_boarding, ''), '0'), p.wheelchair_boarding)
+                WHEN '1' THEN true WHEN '2' THEN false END
+        FROM stg_stops s LEFT JOIN stg_stops p ON p.stop_id = nullif(s.parent_station, '')
+        WHERE t.feed_version_id = %s AND t.stop_id = s.stop_id
+        """,
+        (version,),
+    )
+    cur.execute(
+        """
+        UPDATE trips t SET wheelchair =
+            CASE s.wheelchair_accessible WHEN '1' THEN true WHEN '2' THEN false END
+        FROM stg_trips s WHERE t.feed_version_id = %s AND t.trip_id = s.trip_id
+        """,
+        (version,),
+    )
+    cur.execute("UPDATE feed_versions SET access_imported = true WHERE id = %s", (version,))
+
+
 def load_gtfs(zip_bytes: bytes, source_url: str, dsn: str) -> int | None:
     """Load a GTFS zip as a new active feed version.
 
@@ -151,8 +174,13 @@ def load_gtfs(zip_bytes: bytes, source_url: str, dsn: str) -> int | None:
         raise ValueError(f"GTFS zip is missing required files: {missing}")
 
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM feed_versions WHERE sha256 = %s", (digest,))
-        if cur.fetchone():
+        cur.execute("SELECT id, access_imported FROM feed_versions WHERE sha256 = %s", (digest,))
+        existing = cur.fetchone()
+        if existing:
+            if not existing[1]:
+                for name in ("stops", "trips"):
+                    _copy_file(cur, archive, name)
+                _import_access(cur, existing[0])
             log.info("feed %s already loaded, nothing to do", digest[:12])
             return None
 
@@ -167,6 +195,7 @@ def load_gtfs(zip_bytes: bytes, source_url: str, dsn: str) -> int | None:
             cur.execute(TRANSFORMS[name], {"fv": feed_version_id})
             log.info("loaded %s: %d rows", name, cur.rowcount)
 
+        _import_access(cur, feed_version_id)
         # The version's date range spans every service calendar and exception date.
         cur.execute(
             """

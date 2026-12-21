@@ -10,6 +10,45 @@ import { tr } from "../language";
 import { delay, liveDelay, risk, streetStop, timing, reliability, weights } from "../ranking";
 import type { Planner } from "../usePlanner";
 
+export function AccessChoices({ planner }: { planner: Planner }) {
+  const p = planner.preferences;
+  return (
+    <fieldset className="journey access-choices">
+      <legend>{tr("Transit & accessibility", "Transporte y accesibilidad")}</legend>
+      {(["bus", "metro"] as const).map((mode) => (
+        <label key={mode}>
+          <input
+            type="checkbox"
+            checked={p.transit === mode}
+            onChange={(e) =>
+              planner.changePreferences({ ...p, transit: e.target.checked ? mode : "all" })
+            }
+          />
+          {mode === "bus"
+            ? tr("Buses only", "Solo autobuses")
+            : tr("Metrorail only", "Solo Metrorail")}
+        </label>
+      ))}
+      <label>
+        <input
+          type="checkbox"
+          checked={p.accessible}
+          onChange={(e) => planner.changePreferences({ ...p, accessible: e.target.checked })}
+        />
+        {tr("Wheelchair access", "Acceso en silla de ruedas")}
+      </label>
+      {p.accessible && (
+        <small>
+          {tr(
+            "Only vehicles and stops marked accessible. Walking paths and elevator service are unverified.",
+            "Solo vehículos y paradas marcados como accesibles. No se verifican los caminos ni el servicio de ascensores.",
+          )}
+        </small>
+      )}
+    </fieldset>
+  );
+}
+
 export function TripControls({ planner }: { planner: Planner }) {
   const p = planner.preferences;
   const change = planner.changePreferences;
@@ -90,11 +129,9 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
   const mode =
     leg.route_type === 0
       ? "Metromover"
-      : leg.route_type === 1
+      : leg.route_type === 1 || leg.route_type === 2
         ? "Metrorail"
-        : leg.route_type === 2
-          ? tr("Rail", "Tren")
-          : tr("Bus", "Autobús");
+        : tr("Bus", "Autobús");
   const label = routeLabel(leg.route);
   return (
     <span className="ride-icon" data-risk={risk(leg)} title={mode + " " + label}>
@@ -116,7 +153,6 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
       </svg>
       <span className="visually-hidden">{mode} </span>
       {label}
-      <span className="visually-hidden"> {leg.record?.grade ?? tr("Ungraded", "Sin nota")}</span>
     </span>
   );
 }
@@ -125,71 +161,71 @@ export function atTime(iso: string, leg: RideLeg) {
   return clockTime(new Date(Date.parse(iso) + delay(leg) * 1000).toISOString());
 }
 
+function rideStatus(leg: RideLeg) {
+  const seconds = liveDelay(leg);
+  if (seconds != null) return delayText(seconds);
+  if (leg.live.status === "not_tracking") return tr("Not yet detected", "Aún sin detectar");
+  if (leg.live.status === "tracking" && (leg.live.gps_age_s ?? 0) >= 300)
+    return tr("Old GPS signal", "Señal GPS antigua");
+  if ((leg.live.route_running_late_s ?? 0) > 300)
+    return tr("Route running late", "Ruta con retraso");
+  return tr("Scheduled only", "Solo horario");
+}
+
 export function TripSummary({
   option,
-  first,
-  fastest,
+  best,
 }: {
   option: PlanOption;
-  first: number;
-  fastest: number;
+  best: { option: PlanOption; tier: number; arrive: number; score: number };
 }) {
-  const { tier, score, leave, arrive, live } = timing(option);
-  const diff = Math.round((first - arrive) / 60000);
-  const labels = [
-    tr("Reliable", "Fiable"),
-    tr("Mixed / uncertain", "Mixta / sin datos"),
-    tr("Lower reliability", "Menos fiable"),
-  ];
+  const { tier, leave, arrive, score } = timing(option);
   const rides = option.legs.filter((leg): leg is RideLeg => leg.type === "bus");
+  const sooner = Math.floor(arrive / 60000) < Math.floor(best.arrive / 60000);
+  const recommended = option === best.option && tier === 0;
+  const headline = recommended
+    ? tr("Recommended", "Recomendado")
+    : sooner && tier === 2
+      ? tr("May arrive sooner, but less reliable", "Puede llegar antes, pero es menos fiable")
+      : sooner && tier === 1
+        ? tr("May arrive sooner, but less certain", "Puede llegar antes, con más incertidumbre")
+        : sooner && score < best.score
+          ? tr("Sooner, slightly less reliable", "Antes, con algo menos de fiabilidad")
+          : tier === 0
+            ? tr("Reliable option", "Opción fiable")
+            : tier === 1
+              ? tr("Timing less certain", "Horario menos seguro")
+              : tr("Less reliable", "Menos fiable");
   return (
     <>
-      <span className="trip-ranking">
-        <strong className="tier" data-risk={tier}>
-          {labels[tier]} · {score}/100
-        </strong>
-        {arrive === fastest && <strong>{tr("Earliest", "Primera llegada")}</strong>}
+      <span className="trip-verdict" data-risk={tier}>
+        <strong>{headline}</strong>
+        <span className="trip-chevron" aria-hidden />
       </span>
-      <span className="trip__times">
+      <span className="trip-clock">
         <span>
-          {clockTime(new Date(leave).toISOString())} → {clockTime(new Date(arrive).toISOString())}
+          {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
         </span>
-        <span className="trip__duration">
-          {Math.max(1, Math.round((arrive - leave) / 60000))} min
+        <span>
+          {tr("Arrive", "Llegada")} <b>{clockTime(new Date(arrive).toISOString())}</b>
         </span>
       </span>
-      <span className="trip__chain">
-        {option.legs.map((leg, i) =>
-          leg.type === "walk" && !leg.duration_s ? null : (
-            <span className="trip__link" key={i}>
-              {leg.type === "walk" ? (
-                <span className="trip__walk">🚶 {Math.ceil(leg.duration_s / 60)} min</span>
-              ) : (
-                <RideIcon leg={leg} />
-              )}
-            </span>
-          ),
-        )}
+      {rides.map((leg, i) => (
+        <span className="ride-status" key={leg.trip_id}>
+          {i > 0 && <span className="visually-hidden">{tr("Transfer to", "Cambia a")} </span>}
+          <RideIcon leg={leg} />
+          <strong
+            data-warning={Math.abs(liveDelay(leg) ?? 0) >= 30 || leg.live.status === "not_tracking"}
+          >
+            {rideStatus(leg)}
+          </strong>
+        </span>
+      ))}
+      <span className="walk-total">
+        {option.walk_s === 0
+          ? tr("No walking", "Sin caminar")
+          : Math.ceil(option.walk_s / 60) + tr(" min walk", " min a pie")}
       </span>
-      <span className="trip-meta">
-        {live ? tr("Estimated", "Estimado") : tr("Scheduled", "Programado")} ·{" "}
-        {Math.ceil(option.walk_s / 60)} min {tr("walking", "a pie")}
-      </span>
-      {diff > 0 && (
-        <strong className="saving">
-          {tr(
-            `Arrives ${diff} min before the top pick`,
-            `Llega ${diff} min antes de la primera opción`,
-          )}
-        </strong>
-      )}
-      {rides.map((r) =>
-        liveDelay(r) != null && r.live.delay_s != null ? (
-          <span key={r.trip_id} className="trip-meta">
-            {routeLabel(r.route)} · {atTime(r.board.at, r)} · {delayText(r.live.delay_s)}
-          </span>
-        ) : null,
-      )}
     </>
   );
 }

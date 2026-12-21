@@ -135,7 +135,10 @@ export function usePlanner(): Planner {
   const [picking, setPicking] = useState<PickTarget | null>(null);
   const [state, setState] = useState<PlanState>({ status: "idle" });
   const [selected, setSelected] = useState<number | null>(null);
-  const [preferences, change] = useState(() => load<Preferences>("routing", defaults));
+  const [preferences, change] = useState(() => ({
+    ...defaults,
+    ...load<Partial<Preferences>>("routing", {}),
+  }));
   const [run, setRun] = useState(0);
 
   useEffect(() => {
@@ -157,7 +160,7 @@ export function usePlanner(): Planner {
         }
         if (cancelled) return;
         setState({ status: "loading" });
-        const raw = await fetchPlan(start, to, preferences.walk, controller.signal);
+        const raw = await fetchPlan(start, to, preferences, controller.signal);
         const plan = rank(raw, preferences);
         if (cancelled) return;
         setState({ status: "done", plan, from: start, to });

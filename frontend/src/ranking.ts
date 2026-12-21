@@ -1,8 +1,20 @@
 import type { Plan, PlanOption, RideLeg } from "./api";
 
 export type Priority = "reliable" | "earliest";
-export type Preferences = { walk: number; night: boolean; priority: Priority };
-export const defaults: Preferences = { walk: 35, night: false, priority: "reliable" };
+export type Preferences = {
+  transit: "all" | "bus" | "metro";
+  accessible: boolean;
+  walk: number;
+  night: boolean;
+  priority: Priority;
+};
+export const defaults: Preferences = {
+  transit: "all",
+  accessible: false,
+  walk: 35,
+  night: false,
+  priority: "reliable",
+};
 
 export function liveDelay(leg: RideLeg) {
   if (leg.live.status !== "tracking" || (leg.live.gps_age_s ?? 0) >= 300) return null;
@@ -143,10 +155,26 @@ function reachable(option: PlanOption, now: number) {
 
 export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.server_time)): Plan {
   // A cached walk-only suggestion must respect a newly reduced limit too.
-  if (plan.note === "walk" && plan.walk_only_s > prefs.walk * 60)
+  if (
+    plan.note === "walk" &&
+    (prefs.accessible || prefs.transit !== "all" || plan.walk_only_s > prefs.walk * 60)
+  )
     return { ...plan, note: null, options: [] };
   const candidates = plan.options
     .filter((o) => o.walk_s <= prefs.walk * 60 && reachable(o, now))
+    .filter((o) =>
+      o.legs.every((leg) => {
+        if (leg.type === "walk") return true;
+        if (prefs.transit === "bus" && leg.route_type !== 3) return false;
+        if (prefs.transit === "metro" && leg.route_type !== 1 && leg.route_type !== 2) return false;
+        return (
+          !prefs.accessible ||
+          (leg.wheelchair === true &&
+            leg.board.wheelchair === true &&
+            leg.alight.wheelchair === true)
+        );
+      }),
+    )
     .map((option) => ({ option, ...timing(option) }));
   candidates.sort(
     (a, b) =>
@@ -162,4 +190,16 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
 
 export function streetStop(name?: string | null) {
   return /\b(av|ave|avenue|blvd|boulevard)\b/i.test(name ?? "");
+}
+
+// Keep one dependable reference even when the rider sorts by arrival time.
+export function recommendation(options: PlanOption[], night: boolean) {
+  const ranked = options.map((option) => ({ option, ...timing(option) }));
+  return ranked.sort(
+    (a, b) =>
+      a.tier - b.tier ||
+      (night ? a.option.walk_s - b.option.walk_s : 0) ||
+      b.score - a.score ||
+      a.arrive - b.arrive,
+  )[0];
 }

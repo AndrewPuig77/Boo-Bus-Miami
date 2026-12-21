@@ -1,3 +1,4 @@
+import type { Preferences } from "./ranking";
 import { tr } from "./language";
 // Shapes of the backend's responses (backend/app/api) and small fetch helpers.
 
@@ -238,6 +239,7 @@ export interface Place {
 }
 
 export interface PlanStop {
+  wheelchair?: boolean | null;
   stop_id: string;
   name: string | null;
   code: string | null;
@@ -254,6 +256,7 @@ export interface WalkLeg {
 }
 
 export interface RideLeg {
+  wheelchair?: boolean | null;
   type: "bus";
   trip_id: string;
   route: RouteInfo;
@@ -313,9 +316,9 @@ export interface LatLon {
 
 export const fetchPlaces = (query: string, signal?: AbortSignal) =>
   getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
-export const fetchPlan = (from: LatLon, to: LatLon, maxWalk: number, signal?: AbortSignal) =>
+export const fetchPlan = (from: LatLon, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
   getJson<Plan>(
-    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${maxWalk * 60}`,
+    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}`,
     signal,
   );
 
