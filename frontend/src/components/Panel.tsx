@@ -179,10 +179,10 @@ export function Panel(props: Props) {
           id="panel-content"
           inert={!expanded}
         >
-          <p className="panel__tagline">
+          <p className="panel__tagline" hidden={mobile && page !== "Map"}>
             {tr(
-              "Where your bus is, and how much to trust it.",
-              "Dónde está tu autobús y qué tan confiable es.",
+              "See where your bus is, how late it is, and how often it actually shows up.",
+              "Mira dónde está tu autobús, cuánto se retrasa y con qué frecuencia llega.",
             )}
           </p>
 

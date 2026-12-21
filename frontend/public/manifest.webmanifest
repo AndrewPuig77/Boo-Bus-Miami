@@ -1,7 +1,7 @@
 {
   "name": "Ghost Bus Miami",
   "short_name": "Ghost Bus",
-  "description": "Live Miami-Dade buses, and how much to trust them.",
+  "description": "See where your bus is, how late it is, and how often it actually shows up.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

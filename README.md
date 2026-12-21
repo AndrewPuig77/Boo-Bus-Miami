@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml)
 
-> Transit apps show where your bus is. This shows whether you can count on it.
+> See where your bus is, how late it is, and how often it actually shows up.
 
 A live map of every Miami-Dade bus that also keeps a record of what actually happened. Every
-GPS ping is stored, and that history is used to measure reliability: **ghost buses** (trips
-that were scheduled but never showed up), lateness, bunching, and arrival estimates with honest
+GPS ping is stored, and that history is used to measure reliability: **no-shows** (scheduled trips
+with no reported cancellation and no GPS trace), lateness, bunching, and arrival estimates with honest
 ranges instead of a single minute.
 
 **Live:** https://andrew-puig-ideapad-flex-5-16iau7.tail036940.ts.net
@@ -23,7 +23,7 @@ Recorded on December 14, 2026, running locally against real Miami-Dade data
 ![Ghost Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
 
 1. The live map: about 400 buses, each colored by how late it is, with the key in the bottom bar.
-2. How the day's buses actually did: of 2,258 trips checked, 93% showed up, 5% were ghosts and
+2. How the day's buses actually did: of 2,258 trips checked, 93% showed up, 5% were no-shows and
    2% were canceled.
 3. The trip planner, from FIU to Bayside Marketplace: the 11, then the 100, step by step, with
    each route's grade, then drawn on the map.
@@ -41,7 +41,7 @@ Recorded on December 14, 2026, running locally against real Miami-Dade data
 - **Live map.** Every bus, updated over a WebSocket as new positions arrive
 - **Live lateness.** Each bus is colored by how late it is right now, or by how old its GPS fix is
 - **Route view.** Search routes by number or place, star favorites, and share a link to any route
-- **Ghost bus detection.** Scheduled trips that were never canceled and never appeared
+- **No-show detection.** Scheduled trips that were never canceled and never appeared
 - **Lateness and bunching**, measured at every stop from the GPS history
 - **Route report cards.** A letter grade per route, with on-time rates by hour
 - **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run
@@ -104,7 +104,7 @@ Each finished trip gets one outcome:
 - **Bunching:** a bus arriving less than a quarter of the scheduled gap behind the one ahead,
   for 3 or more stops in a row.
 - **Fairness checks**, each found in the real data: routes the live feed never tracks (city
-  trolleys in the county schedule) are left out instead of counted as ghosts; a bus running a
+  trolleys in the county schedule) are left out instead of counted as no-shows; a bus running a
   trip without announcing it still gets credit; a bus that switches to its next trip just
   before the last stop is followed for a few more minutes.
 - **Report card grade:** the average of "trips that showed up" and "stops on time" (A ≥ 90,
