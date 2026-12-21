@@ -1,12 +1,13 @@
+import { tr } from "../language";
 import { DomEvent, type CircleMarker as LeafletCircleMarker } from "leaflet";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Circle, CircleMarker, Popup, useMap } from "react-leaflet";
 
 import { fetchNearbyStops, tidyName, type NearbyStop, type Route } from "../api";
 import { RouteBadge } from "./RouteBadge";
 import { StopDepartures } from "./StopLayer";
 
-type State =
+export type LocationState =
   | { kind: "idle" }
   | { kind: "locating" }
   | { kind: "found"; lat: number; lon: number; accuracy: number; stops: NearbyStop[] }
@@ -16,16 +17,33 @@ const MAX_ROUTE_BADGES = 4;
 
 function errorMessage(err: GeolocationPositionError): string {
   if (err.code === err.PERMISSION_DENIED) {
-    return "Location is blocked. Allow it for this site in your browser settings.";
+    return tr(
+      "Location is blocked. Allow it for this site in your browser settings.",
+      "Ubicación bloqueada. Permite el acceso en la configuración del navegador.",
+    );
   }
-  if (err.code === err.TIMEOUT) return "Finding your location took too long. Try again.";
-  return "Couldn't find your location.";
+  if (err.code === err.TIMEOUT)
+    return tr(
+      "Finding your location took too long. Try again.",
+      "Se agotó el tiempo de espera. Inténtalo de nuevo.",
+    );
+  return tr("Couldn't find your location.", "No se encontró tu ubicación.");
 }
 
 /** "Near me": a button that shows where you are and the stops within walking distance. */
-export function NearMe({ routes }: { routes: Map<string, Route> }) {
+export function NearMe({
+  routes,
+  state,
+  setState,
+  request,
+}: {
+  routes: Map<string, Route>;
+  state: LocationState;
+  setState: (value: LocationState) => void;
+  request: number;
+}) {
   const map = useMap();
-  const [state, setState] = useState<State>({ kind: "idle" });
+  const lastRequest = useRef(0);
   const nearest = useRef<LeafletCircleMarker | null>(null);
   const controls = useRef<HTMLDivElement>(null);
 
@@ -38,19 +56,34 @@ export function NearMe({ routes }: { routes: Map<string, Route> }) {
 
   const locate = () => {
     if (!("geolocation" in navigator)) {
-      setState({ kind: "error", message: "This browser can't share your location." });
+      setState({
+        kind: "error",
+        message: tr(
+          "This browser can't share your location.",
+          "Este navegador no puede compartir tu ubicación.",
+        ),
+      });
       return;
     }
     setState({ kind: "locating" });
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
         const { latitude: lat, longitude: lon, accuracy } = coords;
-        map.flyTo([lat, lon], 16, { duration: 0.8 });
+        map.flyTo([lat, lon], 16, {
+          duration: 0.8,
+          animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+        });
         try {
           const stops = await fetchNearbyStops(lat, lon);
           setState({ kind: "found", lat, lon, accuracy, stops });
         } catch {
-          setState({ kind: "found", lat, lon, accuracy, stops: [] });
+          setState({
+            kind: "error",
+            message: tr(
+              "Could not load nearby stops.",
+              "No se pudieron cargar las paradas cercanas.",
+            ),
+          });
         }
       },
       (err) => setState({ kind: "error", message: errorMessage(err) }),
@@ -58,10 +91,20 @@ export function NearMe({ routes }: { routes: Map<string, Route> }) {
     );
   };
 
+  useEffect(() => {
+    if (request === lastRequest.current) return;
+    lastRequest.current = request;
+    locate();
+  }, [request]);
+
   // Open the closest stop's next buses once the map has arrived.
   const found = state.kind === "found" ? state : null;
   useEffect(() => {
-    if (!found?.stops.length) return;
+    if (
+      !found?.stops.length ||
+      (document.querySelector(".dock") && document.querySelector(".panel:not(.panel--minimized)"))
+    )
+      return;
     const t = window.setTimeout(() => nearest.current?.openPopup(), 900);
     return () => window.clearTimeout(t);
   }, [found]);
@@ -77,14 +120,16 @@ export function NearMe({ routes }: { routes: Map<string, Route> }) {
           </p>
         )}
         {found && found.stops.length === 0 && (
-          <p className="near-me__note">No bus stops within a 10-minute walk.</p>
+          <p className="near-me__note">
+            {tr("No bus stops within a 10-minute walk.", "No hay paradas a 10 minutos a pie.")}
+          </p>
         )}
         {found ? (
           <button type="button" className="near-me__button" onClick={clear}>
             <span className="near-me__icon" aria-hidden>
               ×
             </span>
-            Hide my location
+            {tr("Hide my location", "Ocultar mi ubicación")}
           </button>
         ) : (
           <button
@@ -94,7 +139,9 @@ export function NearMe({ routes }: { routes: Map<string, Route> }) {
             disabled={state.kind === "locating"}
           >
             <span className="near-me__icon near-me__icon--target" aria-hidden />
-            {state.kind === "locating" ? "Finding you…" : "Near me"}
+            {state.kind === "locating"
+              ? tr("Finding you…", "Buscando tu ubicación…")
+              : tr("Near me", "Cerca de mí")}
           </button>
         )}
       </div>
@@ -125,7 +172,7 @@ export function NearMe({ routes }: { routes: Map<string, Route> }) {
               <Popup>
                 <div className="near-stop">
                   <div className="near-stop__meta">
-                    {Math.round(s.distance_m / 80) || 1} min walk ·{" "}
+                    {Math.round(s.distance_m / 80) || 1} {tr("min walk ·", "min a pie ·")}{" "}
                     {s.route_ids.slice(0, MAX_ROUTE_BADGES).map((id) => {
                       const r = routes.get(id);
                       return r ? <RouteBadge key={id} route={r} /> : null;

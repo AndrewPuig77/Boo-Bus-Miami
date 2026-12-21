@@ -1,3 +1,4 @@
+import { tr } from "./language";
 // Shapes of the backend's responses (backend/app/api) and small fetch helpers.
 
 export interface Vehicle {
@@ -48,7 +49,12 @@ export interface ShapeCollection {
   features: {
     type: "Feature";
     geometry: { type: "LineString"; coordinates: [number, number][] };
-    properties: { shape_id: string; direction_id: number | null; headsign: string | null; trips: number };
+    properties: {
+      shape_id: string;
+      direction_id: number | null;
+      headsign: string | null;
+      trips: number;
+    };
   }[];
 }
 
@@ -172,9 +178,20 @@ export interface TripDetail {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, { signal });
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-  return (await response.json()) as T;
+  // A stalled connection should eventually show saved trips and departures.
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort);
+  const timeout = setTimeout(() => controller.abort(new Error("Request timed out")), 15000);
+  try {
+    const response = await fetch(path, { signal: controller.signal });
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 
 export const fetchRoutes = (signal?: AbortSignal) => getJson<Route[]>("/api/routes", signal);
@@ -275,7 +292,8 @@ export interface PlanOption {
   legs: PlanLeg[];
 }
 
-export type PlanNote = "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule";
+export type PlanNote =
+  "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule";
 
 export interface Plan {
   server_time: string;
@@ -301,7 +319,7 @@ export const fetchPlan = (from: LatLon, to: LatLon, signal?: AbortSignal) =>
 
 /** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
 export function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-US", {
+  return new Date(iso).toLocaleTimeString(tr("en-US", "es-US"), {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "America/New_York",
@@ -313,7 +331,22 @@ export function routeLabel(route: Pick<Route, "route_id" | "short_name">): strin
 }
 
 // Kept upper case when tidying names: directions and well-known abbreviations.
-const KEEP_UPPER = new Set(["N", "S", "E", "W", "NE", "NW", "SE", "SW", "US", "SR", "FIU", "MDC", "VA", "II"]);
+const KEEP_UPPER = new Set([
+  "N",
+  "S",
+  "E",
+  "W",
+  "NE",
+  "NW",
+  "SE",
+  "SW",
+  "US",
+  "SR",
+  "FIU",
+  "MDC",
+  "VA",
+  "II",
+]);
 const KEEP_LOWER = new Set(["via", "to", "and", "of"]);
 
 /** The agency's ALL-CAPS names in title case: "AVENTURA-DOWNTOWN VIA NE 2 AVE" → "Aventura-Downtown via NE 2 Ave". */
@@ -338,8 +371,10 @@ export function destination(headsign: string): string {
 /** "17 min late", "2 min early", "on time"; whole minutes. */
 export function delayText(seconds: number): string {
   const minutes = Math.round(seconds / 60);
-  if (minutes === 0) return "on time";
-  return minutes > 0 ? `${minutes} min late` : `${-minutes} min early`;
+  if (minutes === 0) return tr("on time", "a tiempo");
+  return minutes > 0
+    ? minutes + tr(" min late", " min de retraso")
+    : -minutes + tr(" min early", " min de adelanto");
 }
 
 /** Whether a delay counts as on time: 1 minute early to 5 minutes late, as in the report cards. */

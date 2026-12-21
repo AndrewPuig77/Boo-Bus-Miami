@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { useEffect, useState } from "react";
 import { CircleMarker, Polyline, Popup } from "react-leaflet";
 
@@ -79,19 +80,23 @@ function TripStats({
             {delayText(latest.delay_s)}
           </strong>
           <span className="bus-popup__muted">
-            at {latest.stop_name ? tidyName(latest.stop_name) : latest.stop_id}, {clockTime(latest.at)}
+            {tr("at", "en")} {latest.stop_name ? tidyName(latest.stop_name) : latest.stop_id},{" "}
+            {clockTime(latest.at)}
           </span>
         </div>
       ) : (
-        <div className="bus-popup__row bus-popup__muted">Hasn't reached its first stop yet</div>
+        <div className="bus-popup__row bus-popup__muted">
+          {tr("Hasn't reached its first stop yet", "Aún no llega a la primera parada")}
+        </div>
       )}
       {next && (
         <div className="bus-popup__row">
-          Next: {next.stop_name ? tidyName(next.stop_name) : next.stop_id} · scheduled {clockTime(next.scheduled_at)}
+          {tr("Next:", "Siguiente:")} {next.stop_name ? tidyName(next.stop_name) : next.stop_id}{" "}
+          {tr("· scheduled", "· previsto")} {clockTime(next.scheduled_at)}
           {latest && Math.abs(latest.delay_s) >= 60 && (
             // A rough estimate: assumes the bus stays as late as it is now.
             <>
-              , about{" "}
+              {tr(", about", ", aprox.")}{" "}
               {clockTime(
                 new Date(Date.parse(next.scheduled_at) + latest.delay_s * 1000).toISOString(),
               )}
@@ -100,24 +105,37 @@ function TripStats({
         </div>
       )}
       <div className="bus-popup__row bus-popup__muted">
-        Passed {progress.stops_passed} of {progress.stops_total} stops
+        {tr("Passed", "Pasó por")} {progress.stops_passed} {tr("of", "de")} {progress.stops_total}{" "}
+        {tr("stops", "paradas")}
       </div>
 
       {history.judged > 0 && (
         <div className="bus-popup__row">
-          This trip, last {history.days} days: showed up {history.showed_up} of {history.judged}
-          {history.typical_delay_s !== null && <>, usually {delayText(history.typical_delay_s)}</>}
+          {tr("This trip, last", "Este viaje, últimos")} {history.days}{" "}
+          {tr("days: showed up", "días: llegó")} {history.showed_up} {tr("of", "de")}{" "}
+          {history.judged}
+          {history.typical_delay_s !== null && (
+            <>
+              {tr(", usually", ", normalmente")} {delayText(history.typical_delay_s)}
+            </>
+          )}
         </div>
       )}
       <div className="bus-popup__row">
         <GradeBadge grade={route.grade} />
         <span>
-          Route {route.short_name ?? route.route_id}
-          {route.on_time_pct !== null && <> · {Math.round(route.on_time_pct)}% of stops on time</>}
+          {tr("Route", "Ruta")} {route.short_name ?? route.route_id}
+          {route.on_time_pct !== null && (
+            <>
+              {" "}
+              · {Math.round(route.on_time_pct)}
+              {tr("% of stops on time", "% de paradas a tiempo")}
+            </>
+          )}
         </span>
       </div>
       <button type="button" className="link-button" onClick={() => onSelectRoute(route.route_id)}>
-        Open route report card
+        {tr("Open route report card", "Ver informe de la ruta")}
       </button>
     </div>
   );
@@ -184,16 +202,17 @@ export function BusLayer(props: Props) {
                     <>
                       <RouteBadge route={route} />
                       {trip && detail.headsign
-                        ? `to ${destination(detail.headsign)}`
+                        ? tr("to ", "hacia ") + destination(detail.headsign)
                         : route.long_name && tidyName(route.long_name)}
                     </>
                   ) : (
-                    "Not in service"
+                    tr("Not in service", "Fuera de servicio")
                   )}
                 </div>
                 {route && route.long_name && (
                   <div className="bus-popup__row bus-popup__muted">
-                    Route {route.short_name ?? route.route_id} · {tidyName(route.long_name)}
+                    {tr("Route", "Ruta")} {route.short_name ?? route.route_id} ·{" "}
+                    {tidyName(route.long_name)}
                   </div>
                 )}
                 {heading !== undefined && (
@@ -205,9 +224,12 @@ export function BusLayer(props: Props) {
                     >
                       ↑
                     </span>
-                    Heading {compass(heading)}
+                    {tr("Heading", "Dirección")} {compass(heading)}
                     {v.speed !== null && v.speed > 0.5 && (
-                      <> at {Math.round(v.speed * MPS_TO_MPH)} mph</>
+                      <>
+                        {" "}
+                        {tr("at", "en")} {Math.round(v.speed * MPS_TO_MPH)} mph
+                      </>
                     )}
                   </div>
                 )}
@@ -215,14 +237,14 @@ export function BusLayer(props: Props) {
                   inService &&
                   !trip &&
                   delays[v.vehicle_id] !== undefined && (
-                  <div className="bus-popup__row">
-                    <span className="dot" style={{ background: color }} />
-                    About {delayText(delays[v.vehicle_id])}
-                  </div>
-                )}
+                    <div className="bus-popup__row">
+                      <span className="dot" style={{ background: color }} />
+                      {tr("About", "Aprox.")} {delayText(delays[v.vehicle_id])}
+                    </div>
+                  )}
                 <div className="bus-popup__row bus-popup__muted">
                   <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
-                  Position updated {formatAge(ageS)}
+                  {tr("Position updated", "Ubicación actualizada")} {formatAge(ageS)}
                 </div>
                 {trip ? (
                   <TripStats detail={detail} onSelectRoute={onSelectRoute} />
@@ -230,13 +252,23 @@ export function BusLayer(props: Props) {
                   inService &&
                   v.vehicle_id === openId && (
                     <div className="bus-popup__row bus-popup__muted">
-                      {failed ? "Couldn't load this trip's details." : "Loading trip details…"}
+                      {failed
+                        ? tr(
+                            "Couldn't load this trip's details.",
+                            "No se pudieron cargar los detalles.",
+                          )
+                        : tr("Loading trip details…", "Cargando detalles…")}
                     </div>
                   )
                 )}
                 <div className="bus-popup__meta">
-                  Bus {v.vehicle_id}
-                  {v.trip_id && <> · trip {v.trip_id}</>}
+                  {tr("Bus", "Autobús")} {v.vehicle_id}
+                  {v.trip_id && (
+                    <>
+                      {" "}
+                      {tr("· trip", "· viaje")} {v.trip_id}
+                    </>
+                  )}
                 </div>
               </div>
             </Popup>

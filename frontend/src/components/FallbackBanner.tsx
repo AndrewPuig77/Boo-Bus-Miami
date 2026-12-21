@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import type { LiveMode } from "../api";
 
 interface Props {
@@ -14,13 +15,26 @@ export function FallbackBanner({ mode, unreachable, routeSelected }: Props) {
   if (mode !== "down") return null;
   return (
     <div className="fallback" role="alert">
-      <strong>{unreachable ? "Can't reach Ghost Bus Miami." : "Live bus data is down."}</strong>{" "}
+      <strong>
+        {unreachable
+          ? tr("Can't reach Ghost Bus Miami.", "Sin conexión a Ghost Bus Miami.")
+          : tr("Live bus data is down.", "Sin datos en vivo.")}
+      </strong>{" "}
       {unreachable
-        ? "Check your connection; the map will update when it's back."
-        : "Bus positions may be out of date. " +
+        ? tr(
+            "Check your connection; the map will update when it's back.",
+            "Comprueba tu conexión. El mapa se actualizará al volver la señal.",
+          )
+        : tr("Bus positions may be out of date.", "Las posiciones podrían estar desactualizadas.") +
           (routeSelected
-            ? "Click a stop to see scheduled times and when buses usually arrive."
-            : "Pick a route, then click a stop for scheduled times and usual arrival ranges.")}
+            ? tr(
+                "Click a stop to see scheduled times and when buses usually arrive.",
+                "Toca una parada para ver horarios y llegadas habituales.",
+              )
+            : tr(
+                "Pick a route, then click a stop for scheduled times and usual arrival ranges.",
+                "Elige una ruta y toca una parada para ver horarios y llegadas habituales.",
+              ))}
     </div>
   );
 }

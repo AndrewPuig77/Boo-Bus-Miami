@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import type { Grade } from "../api";
 
 const COLORS: Record<Grade, string> = {
@@ -19,7 +20,11 @@ export function GradeBadge({ grade, size = "small" }: Props) {
     <span
       className={`grade grade--${size}`}
       style={{ background: grade ? COLORS[grade] : "#94a3b8" }}
-      title={grade ? `Grade ${grade}` : "Not enough trips yet to grade"}
+      title={
+        grade
+          ? tr("Grade ", "Nota ") + grade
+          : tr("Not enough trips yet to grade", "Faltan viajes para calificar")
+      }
     >
       {grade ?? "–"}
     </span>

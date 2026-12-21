@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { useEffect, useState } from "react";
 
 import { formatAge } from "../freshness";
@@ -40,13 +41,19 @@ export function StatusBar({ service, connection, serverNow, shown, legend }: Pro
   const healthy = online && !unreachable && connection === "live" && mode === "live";
 
   let message: string;
-  if (!online) message = shown ? "No signal · showing the last buses loaded" : "No signal";
-  else if (unreachable) message = "Can't reach the server";
-  else if (connection === "connecting") message = "Connecting…";
-  else if (connection === "reconnecting") message = "Connection lost, reconnecting…";
-  else if (feedAgeS === null) message = "Waiting for the first live update";
-  else if (!healthy) message = `Live data delayed: last update ${formatAge(feedAgeS)}`;
-  else message = `Live · updated ${formatAge(feedAgeS)}`;
+  if (!online)
+    message = shown
+      ? tr("No signal · showing the last buses loaded", "Sin señal · últimas posiciones")
+      : tr("No signal", "Sin señal");
+  else if (unreachable) message = tr("Can't reach the server", "Servidor no disponible");
+  else if (connection === "connecting") message = tr("Connecting…", "Conectando…");
+  else if (connection === "reconnecting")
+    message = tr("Connection lost, reconnecting…", "Reconectando…");
+  else if (feedAgeS === null)
+    message = tr("Waiting for the first live update", "Esperando datos en vivo");
+  else if (!healthy)
+    message = tr("Live data delayed: last update ", "Datos atrasados · ") + formatAge(feedAgeS);
+  else message = tr("Live · updated ", "En vivo · ") + formatAge(feedAgeS);
 
   return (
     <div className={`status-bar ${healthy ? "" : "status-bar--warn"}`}>
@@ -54,11 +61,11 @@ export function StatusBar({ service, connection, serverNow, shown, legend }: Pro
         <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
         <span>{message}</span>
         <span className="status-bar__count">
-          {shown} {shown === 1 ? "bus" : "buses"}
+          {shown} {shown === 1 ? tr("bus", "autobús") : tr("buses", "autobuses")}
         </span>
       </div>
       {shown > 0 && (
-        <ul className="status-bar__key" aria-label="Bus colors">
+        <ul className="status-bar__key" aria-label={tr("Bus colors", "Colores de los autobuses")}>
           {legend
             .filter((item) => item.count > 0)
             .map((item) => (

@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
 import { Fragment, useEffect } from "react";
 import { CircleMarker, Polyline, Tooltip, useMap } from "react-leaflet";
@@ -16,14 +17,13 @@ type Pt = [number, number];
 
 const START = "#2563eb";
 const END = "#0f172a";
-const PHONE_WIDTH = 600;
 
 /** Room for the panel, so the trip isn't drawn underneath it. */
 function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple } {
   const panel = document.querySelector(".panel")?.getBoundingClientRect();
   if (!panel) return { paddingTopLeft: [30, 30], paddingBottomRight: [30, 30] };
-  if (window.innerWidth <= PHONE_WIDTH) {
-    return { paddingTopLeft: [30, panel.bottom + 20], paddingBottomRight: [30, 90] };
+  if (document.querySelector(".dock")) {
+    return { paddingTopLeft: [28, 78], paddingBottomRight: [28, 38] };
   }
   return { paddingTopLeft: [panel.right + 30, 30], paddingBottomRight: [30, 50] };
 }
@@ -79,7 +79,8 @@ export function PlanLayer({ from, to, option, fitSignal }: Props) {
                 pathOptions={{ color, weight: 3, fillColor: "#ffffff", fillOpacity: 1 }}
               >
                 <Tooltip direction="top" offset={[0, -6]}>
-                  {end === "board" ? "Get on" : "Get off"} at {clockTime(r[end].at)}
+                  {end === "board" ? tr("Get on", "Sube") : tr("Get off", "Baja")} {tr("at", "en")}{" "}
+                  {clockTime(r[end].at)}
                   <br />
                   {r[end].name ? tidyName(r[end].name) : r[end].stop_id}
                 </Tooltip>
@@ -101,7 +102,7 @@ export function PlanLayer({ from, to, option, fitSignal }: Props) {
         pathOptions={{ color: "#ffffff", weight: 3, fillColor: END, fillOpacity: 1 }}
       >
         <Tooltip direction="top" offset={[0, -6]}>
-          Destination
+          {tr("Destination", "Destino")}
         </Tooltip>
       </CircleMarker>
     </>

@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { useEffect, useState } from "react";
 
 import { fetchReportCards, tidyName, type ReportCards } from "../api";
@@ -33,16 +34,35 @@ export function ReportCardList({ onSelectRoute }: { onSelectRoute: (id: string) 
   }, []);
 
   if (!cards && failed) {
-    return <p className="note note--error">Couldn't load report cards. Retrying soon.</p>;
+    return (
+      <p className="note note--error">
+        {tr(
+          "Couldn't load report cards. Retrying soon.",
+          "No se pudieron cargar los informes. Se reintentará pronto.",
+        )}
+      </p>
+    );
   }
-  if (!cards) return <p className="today__empty">Loading report cards…</p>;
+  if (!cards)
+    return <p className="today__empty">{tr("Loading report cards…", "Cargando informes…")}</p>;
   if (cards.routes.length === 0) {
-    return <p className="today__empty">Report cards appear once trips have been checked.</p>;
+    return (
+      <p className="today__empty">
+        {tr(
+          "Report cards appear once trips have been checked.",
+          "Los informes aparecerán cuando se verifiquen los viajes.",
+        )}
+      </p>
+    );
   }
   return (
     <>
       <p className="today__meta">
-        Last {cards.days} days. Grade = average of trips that showed up and stops on time.
+        {tr("Last", "Últimos")} {cards.days}{" "}
+        {tr(
+          "days. Grade = average of trips that showed up and stops on time.",
+          "días. La nota promedia los viajes realizados y las paradas a tiempo.",
+        )}
       </p>
       <ul className="ranking ranking--scroll">
         {cards.routes.map((c) => (
@@ -51,7 +71,10 @@ export function ReportCardList({ onSelectRoute }: { onSelectRoute: (id: string) 
               <GradeBadge grade={c.grade} />
               <RouteBadge route={c} />
               <span className="ranking__name">{c.long_name ? tidyName(c.long_name) : ""}</span>
-              <span className="ranking__value" title="Trips that showed up">
+              <span
+                className="ranking__value"
+                title={tr("Trips that showed up", "Viajes realizados")}
+              >
                 {c.showed_up_pct == null ? "" : `${Math.round(c.showed_up_pct)}%`}
               </span>
             </button>

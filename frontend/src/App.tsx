@@ -1,3 +1,5 @@
+import { tr } from "./language";
+import { Follow } from "./components/Follow";
 import { canvas } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer } from "react-leaflet";
@@ -14,8 +16,9 @@ import {
 import { BusLayer } from "./components/BusLayer";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
-import { NearMe } from "./components/NearMe";
-import { Panel, type LegendItem } from "./components/Panel";
+import { SavedStops, Stops } from "./components/Commuter";
+import { NearMe, type LocationState } from "./components/NearMe";
+import { Panel, type Page, type LegendItem } from "./components/Panel";
 import { PlanLayer } from "./components/PlanLayer";
 import { RouteBadge } from "./components/RouteBadge";
 import { RouteShapes } from "./components/RouteShapes";
@@ -24,7 +27,7 @@ import { StopLayer } from "./components/StopLayer";
 import { rideBadgeRoute, TripPlanner } from "./components/TripPlanner";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
 import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
-import { load, save } from "./storage";
+import { load, save, useFavorites } from "./storage";
 import { useHeadings } from "./useHeadings";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
 import { usePlanner } from "./usePlanner";
@@ -82,12 +85,27 @@ export default function App() {
   const [clearSignal, setClearSignal] = useState(0);
   const delays = useDelays(colorMode === "lateness");
 
-  // Remembered between visits; the first visit starts minimized on phones only.
+  const [nearbyStart, setNearbyStart] = useState(() => load("nearbyStart", false));
+  const startAtStops = useRef(nearbyStart && matchMedia(PHONE).matches && !routeFromUrl()).current;
+  // Opening a shared route always takes precedence over a nearby preference.
   const [panelOpen, setPanelOpen] = useState(() =>
-    load<boolean>("panelOpen", !window.matchMedia(PHONE).matches),
+    window.matchMedia(PHONE).matches ? startAtStops : load<boolean>("panelOpen", true),
   );
-  useEffect(() => save("panelOpen", panelOpen), [panelOpen]);
 
+  const [mobile, setMobile] = useState(() => matchMedia(PHONE).matches);
+  useEffect(() => {
+    if (!mobile) save("panelOpen", panelOpen);
+  }, [mobile, panelOpen]);
+  const [page, setPage] = useState<Page>(startAtStops ? "Stops" : "Map");
+  const [location, setLocation] = useState<LocationState>({ kind: "idle" });
+  const [request, locate] = useState(startAtStops ? 1 : 0);
+  const [favorites] = useFavorites();
+  useEffect(() => {
+    const query = matchMedia(PHONE);
+    const update = () => setMobile(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const planner = usePlanner();
   const [fitSignal, setFitSignal] = useState(0);
   const plan = planner.state.status === "done" ? planner.state : null;
@@ -97,6 +115,18 @@ export default function App() {
     [planOption],
   );
   const planRouteIds = useMemo(() => new Set(planRides.map((r) => r.route.route_id)), [planRides]);
+
+  const [following, follow] = useState(false);
+  useEffect(() => follow(false), [planOption]);
+  const currentRide = planRides.find(
+    (r) => r.route_type === 3 && Date.parse(r.alight.at) > serverNow,
+  );
+  const tracked =
+    following && connection === "live" && currentRide
+      ? Array.from(vehicles.values()).find(
+          (v) => v.trip_id === currentRide.trip_id && serverNow - Date.parse(v.gps_ts) < 180000,
+        )
+      : undefined;
 
   // A trip on the map replaces the chosen route; picking a route puts the trip away.
   useEffect(() => {
@@ -114,8 +144,22 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchRoutes(controller.signal).then(setRoutes).catch(console.warn);
-    return () => controller.abort();
+    let retry: number | undefined;
+    const refresh = () => {
+      clearTimeout(retry);
+      fetchRoutes(controller.signal)
+        .then(setRoutes)
+        .catch(() => {
+          if (!controller.signal.aborted) retry = window.setTimeout(refresh, 30000);
+        });
+    };
+    refresh();
+    window.addEventListener("online", refresh);
+    return () => {
+      clearTimeout(retry);
+      controller.abort();
+      window.removeEventListener("online", refresh);
+    };
   }, []);
 
   // A remembered or linked route that no longer exists would show an empty map.
@@ -227,7 +271,11 @@ export default function App() {
           vehicles={shown}
           routes={routesById}
           serverNow={serverNow}
-          onSelectRoute={selectRoute}
+          onSelectRoute={(id) => {
+            selectRoute(id);
+            setPage("Reports");
+            setPanelOpen(true);
+          }}
           colorMode={colorMode}
           delays={delays}
           headings={headings}
@@ -236,7 +284,8 @@ export default function App() {
         {plan && (
           <PlanLayer from={plan.from} to={plan.to} option={planOption} fitSignal={fitSignal} />
         )}
-        <NearMe routes={routesById} />
+        <Follow vehicle={tracked} />
+        <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
         {/* First tap closes an open bus or stop; the next one leaves the route. */}
         <MapTap
           onClosePopup={() => setClearSignal((n) => n + 1)}
@@ -246,6 +295,7 @@ export default function App() {
               if (planner.picking === "from") planner.setFrom(point);
               else planner.setTo(point);
               planner.setPicking(null);
+              setPage("Plan");
               setPanelOpen(true);
               return;
             }
@@ -255,7 +305,85 @@ export default function App() {
         />
       </MapContainer>
 
+      {following && !planner.picking && (
+        <button className="follow" onClick={() => follow(false)}>
+          {tracked
+            ? tr("Following your bus", "Siguiendo tu autobús")
+            : currentRide
+              ? tr("Waiting for GPS", "Esperando señal GPS")
+              : tr("Trip ended", "Viaje terminado")}{" "}
+          {tr("· Stop", "· Detener")}
+        </button>
+      )}
       <Panel
+        mobile={mobile}
+        page={page}
+        navigate={(next) => {
+          setPage(next);
+          if (next === "Stops" && location.kind === "idle") locate((n) => n + 1);
+        }}
+        stops={
+          <Stops
+            routeId={selectedRouteId}
+            nearby={location.kind === "found" ? location.stops : []}
+            message={
+              location.kind === "error"
+                ? location.message
+                : location.kind === "locating"
+                  ? tr("Finding you…", "Buscando tu ubicación…")
+                  : location.kind === "found" && !location.stops.length
+                    ? tr(
+                        "No bus stops within a 10-minute walk.",
+                        "No hay paradas a 10 minutos a pie.",
+                      )
+                    : ""
+            }
+            locate={() => locate((n) => n + 1)}
+          />
+        }
+        saved={
+          <section>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={nearbyStart}
+                onChange={(e) => {
+                  setNearbyStart(e.target.checked);
+                  save("nearbyStart", e.target.checked);
+                }}
+              />
+              {tr(
+                "Open nearby arrivals on my phone at launch",
+                "Mostrar llegadas cercanas al abrir en el móvil",
+              )}
+            </label>
+            <SavedStops />
+            <h3>{tr("Favorite routes", "Rutas favoritas")}</h3>
+            {!favorites.length && (
+              <p>
+                {tr(
+                  "Choose a route and tap the star to save it.",
+                  "Elige una ruta y toca la estrella para guardarla.",
+                )}
+              </p>
+            )}
+            {routes
+              .filter((r) => favorites.includes(r.route_id))
+              .map((r) => (
+                <button
+                  className="saved-row"
+                  key={r.route_id}
+                  onClick={() => {
+                    selectRoute(r.route_id);
+                    setPage("Map");
+                    setPanelOpen(false);
+                  }}
+                >
+                  <RouteBadge route={r} /> {r.long_name}
+                </button>
+              ))}
+          </section>
+        }
         routes={routes}
         activeByRoute={activeByRoute}
         selectedRouteId={selectedRouteId}
@@ -270,6 +398,10 @@ export default function App() {
         planner={
           <TripPlanner
             planner={planner}
+            onFollow={() => {
+              follow(true);
+              setPanelOpen(false);
+            }}
             onShowOnMap={() => {
               if (window.matchMedia(PHONE).matches) setPanelOpen(false);
               setFitSignal((n) => n + 1);
@@ -282,7 +414,9 @@ export default function App() {
               {planRides.map((r) => (
                 <RouteBadge key={r.trip_id} route={rideBadgeRoute(r)} />
               ))}
-              <span>arrive {clockTime(planOption.arrive_at)}</span>
+              <span>
+                {tr("arrive", "llegada")} {clockTime(planOption.arrive_at)}
+              </span>
             </span>
           ) : undefined
         }
@@ -290,16 +424,20 @@ export default function App() {
       {planner.picking && (
         <div className="pick-banner" role="status">
           <span>
-            Tap the map to set {planner.picking === "from" ? "where you're starting" : "where you're going"}
+            {tr("Tap the map to set", "Toca el mapa para elegir")}{" "}
+            {planner.picking === "from"
+              ? tr("where you're starting", "tu origen")
+              : tr("where you're going", "tu destino")}
           </span>
           <button
             type="button"
             onClick={() => {
               planner.setPicking(null);
+              setPage("Plan");
               setPanelOpen(true);
             }}
           >
-            Cancel
+            {tr("Cancel", "Cancelar")}
           </button>
         </div>
       )}

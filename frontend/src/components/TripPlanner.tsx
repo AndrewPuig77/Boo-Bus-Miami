@@ -1,3 +1,5 @@
+import { tr } from "../language";
+import { Shortcuts } from "./Commuter";
 import {
   clockTime,
   delayText,
@@ -14,6 +16,7 @@ import { RouteBadge } from "./RouteBadge";
 
 interface Props {
   planner: Planner;
+  onFollow: () => void;
   /** Show the chosen trip on the map (minimizes the panel on phones). */
   onShowOnMap: () => void;
 }
@@ -48,15 +51,24 @@ function toward(leg: RideLeg): string {
 }
 
 function stopName(s: { name: string | null; stop_id: string }): string {
-  return s.name ? tidyName(s.name) : `Stop ${s.stop_id}`;
+  return s.name ? tidyName(s.name) : tr("Stop ", "Parada ") + s.stop_id;
 }
 
 const NOTES: Record<PlanNote, string> = {
   walk: "",
-  no_stops_near_start: "There are no bus stops within a 12-minute walk of where you're starting.",
-  no_stops_near_end: "There are no bus stops within a 12-minute walk of where you're going.",
-  no_buses: "No buses can get you there in the next 90 minutes. Try again later.",
-  no_schedule: "There's no bus schedule for today.",
+  no_stops_near_start: tr(
+    "There are no bus stops within a 12-minute walk of where you're starting.",
+    "No hay paradas a 12 minutos a pie de tu origen.",
+  ),
+  no_stops_near_end: tr(
+    "There are no bus stops within a 12-minute walk of where you're going.",
+    "No hay paradas a 12 minutos a pie de tu destino.",
+  ),
+  no_buses: tr(
+    "No buses can get you there in the next 90 minutes. Try again later.",
+    "No hay conexión en los próximos 90 minutos. Inténtalo más tarde.",
+  ),
+  no_schedule: tr("There's no bus schedule for today.", "No hay horario para hoy."),
 };
 
 type Alert = { tone: "good" | "warn"; text: string };
@@ -70,12 +82,17 @@ function alerts(option: PlanOption): Alert[] {
     const late = first.live.delay_s;
     out.push({
       tone: late !== null && late > LATE_WARNING_S ? "warn" : "good",
-      text: `Your ${modeWord(first)} is on the road${late !== null ? `, ${delayText(late)}` : ""}`,
+      text:
+        tr(`Your ${modeWord(first)} is on the road`, `Tu ${modeWord(first)} está en servicio`) +
+        (late !== null ? ", " + delayText(late) : ""),
     });
   } else if (first?.live.status === "not_tracking") {
     out.push({
       tone: "warn",
-      text: `No ${modeWord(first)} is on the road for this trip yet`,
+      text: tr(
+        `No ${modeWord(first)} is on the road for this trip yet`,
+        "Aún no se detecta este viaje",
+      ),
     });
   }
   for (const r of rides) {
@@ -84,14 +101,17 @@ function alerts(option: PlanOption): Alert[] {
     if (ghost != null && ghost >= GHOST_WARNING_PCT) {
       out.push({
         tone: "warn",
-        text: `${label} often doesn't show up (${Math.round(ghost)}% of trips)`,
+        text: tr(
+          `${label} often doesn't show up (${Math.round(ghost)}% of trips)`,
+          `${label} no llegó en el ${Math.round(ghost)}% de los viajes`,
+        ),
       });
     }
     const running = r.live.route_running_late_s;
     if (running != null && running > LATE_WARNING_S) {
       out.push({
         tone: "warn",
-        text: `${label} is running about ${delayText(running)} right now`,
+        text: label + tr(" is running about ", " · ") + delayText(running),
       });
     }
   }
@@ -99,7 +119,7 @@ function alerts(option: PlanOption): Alert[] {
 }
 
 function modeWord(leg: RideLeg): string {
-  return leg.route_type === 3 ? "bus" : "train";
+  return leg.route_type === 3 ? tr("bus", "autobús") : tr("train", "tren");
 }
 
 function OptionSummary({ option }: { option: PlanOption }) {
@@ -123,7 +143,7 @@ function OptionSummary({ option }: { option: PlanOption }) {
             {leg.type === "walk" ? (
               <span className="trip__walk">
                 <span aria-hidden>🚶</span>
-                <span className="visually-hidden">Walk</span>{" "}
+                <span className="visually-hidden">{tr("Walk", "Camina")}</span>{" "}
                 {Math.max(1, Math.round(leg.duration_s / 60))}
               </span>
             ) : (
@@ -145,16 +165,19 @@ function Steps({ option }: { option: PlanOption }) {
           if (leg.duration_s < 30 && leg.to) {
             return (
               <li key={i} className="steps__item steps__item--walk">
-                Stay at {stopName(leg.to)}
+                {tr("Stay at", "Quédate en")} {stopName(leg.to)}
               </li>
             );
           }
           return (
             <li key={i} className="steps__item steps__item--walk">
-              Walk {minutes(leg.duration_s)} to{" "}
-              {leg.to ? <strong>{stopName(leg.to)}</strong> : "your destination"}
+              {tr("Walk", "Camina")} {minutes(leg.duration_s)} {tr("to", "hasta")}{" "}
+              {leg.to ? <strong>{stopName(leg.to)}</strong> : tr("your destination", "tu destino")}
               {!leg.to && (
-                <span className="steps__time"> · arrive {clockTime(option.arrive_at)}</span>
+                <span className="steps__time">
+                  {" "}
+                  {tr("· arrive", "· llegada")} {clockTime(option.arrive_at)}
+                </span>
               )}
             </li>
           );
@@ -165,22 +188,29 @@ function Steps({ option }: { option: PlanOption }) {
             <div className="steps__ride">
               <RouteBadge route={rideBadgeRoute(leg)} />
               <span>
-                toward <strong>{toward(leg)}</strong>
+                {tr("toward", "hacia")} <strong>{toward(leg)}</strong>
               </span>
               {record && <GradeBadge grade={record.grade} />}
             </div>
             <div>
-              Get on at {clockTime(leg.board.at)}
+              {tr("Get on at", "Sube a las")} {clockTime(leg.board.at)}
               {leg.live.status === "tracking" && leg.live.delay_s !== null && (
-                <span className="steps__live"> · now {delayText(leg.live.delay_s)}</span>
+                <span className="steps__live">
+                  {" "}
+                  {tr("· now", "· ahora")} {delayText(leg.live.delay_s)}
+                </span>
               )}
             </div>
             {leg.live.status === "untracked" && (
-              <div className="steps__detail">This route isn't tracked live</div>
+              <div className="steps__detail">
+                {tr("This route isn't tracked live", "Esta ruta no tiene seguimiento en vivo")}
+              </div>
             )}
             <div className="steps__detail">
-              Ride {leg.stops} {leg.stops === 1 ? "stop" : "stops"}, get off at{" "}
-              <strong>{stopName(leg.alight)}</strong> ({clockTime(leg.alight.at)})
+              {tr("Ride", "Viaja")} {leg.stops}{" "}
+              {leg.stops === 1 ? tr("stop", "parada") : tr("stops", "paradas")}
+              {tr(", get off at", ", baja en")} <strong>{stopName(leg.alight)}</strong> (
+              {clockTime(leg.alight.at)})
             </div>
           </li>
         );
@@ -190,51 +220,60 @@ function Steps({ option }: { option: PlanOption }) {
 }
 
 /** "Where to?": trips from here (or anywhere) to a place, best first, as steps in order. */
-export function TripPlanner({ planner, onShowOnMap }: Props) {
+export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
   const { from, setFrom, to, setTo, setPicking, state, selected, setSelected, refresh } = planner;
 
   return (
-    <section className="planner" aria-label="Plan a trip">
+    <section className="planner" aria-label={tr("Plan a trip", "Planear viaje")}>
       <PlaceField
-        label="From"
-        placeholder="Starting address or place"
+        label={tr("From", "Origen")}
+        placeholder={tr("Starting address or place", "Lugar o dirección de origen")}
         value={from}
         onChange={(e) => setFrom(e ?? { kind: "me" })}
         allowMe
         onPickOnMap={() => setPicking("from")}
       />
       <PlaceField
-        label="To"
-        placeholder="Where to? Address or place"
+        label={tr("To", "Destino")}
+        placeholder={tr("Address or place", "Dirección o lugar")}
         value={to}
         onChange={setTo}
         allowMe={false}
         onPickOnMap={() => setPicking("to")}
       />
 
-      {state.status === "locating" && <p className="planner__status">Finding your location…</p>}
-      {state.status === "loading" && <p className="planner__status">Finding buses…</p>}
+      <Shortcuts planner={planner} />
+      {state.status === "locating" && (
+        <p className="planner__status">{tr("Finding your location…", "Buscando tu ubicación…")}</p>
+      )}
+      {state.status === "loading" && (
+        <p className="planner__status">{tr("Finding buses…", "Buscando autobuses…")}</p>
+      )}
       {state.status === "error" && (
         <p className="planner__status planner__status--error" role="alert">
           {state.message}{" "}
           <button type="button" className="link-button" onClick={refresh}>
-            Try again
+            {tr("Try again", "Reintentar")}
           </button>
         </p>
       )}
       {state.status === "done" && state.savedAt !== undefined && (
         <p className="planner__status planner__status--error" role="status">
-          No connection. This is the trip saved at{" "}
-          {clockTime(new Date(state.savedAt).toISOString())}, without live bus info.{" "}
+          {tr("No connection. This is the trip saved at", "Sin conexión. Viaje guardado a las")}{" "}
+          {clockTime(new Date(state.savedAt).toISOString())}
+          {tr(", without live bus info.", ", sin datos en vivo.")}{" "}
           <button type="button" className="link-button" onClick={refresh}>
-            Try again
+            {tr("Try again", "Reintentar")}
           </button>
         </p>
       )}
       {state.status === "done" && state.plan.note === "walk" && (
         <p className="planner__status">
-          It's only about {minutes(state.plan.walk_only_s)} on foot, so walking is quicker than
-          waiting for a bus.
+          {tr("It's only about", "Son unos")} {minutes(state.plan.walk_only_s)}{" "}
+          {tr(
+            "on foot, so walking is quicker than waiting for a bus.",
+            "a pie. Caminando llegas antes.",
+          )}
         </p>
       )}
       {state.status === "done" && state.plan.note && state.plan.note !== "walk" && (
@@ -243,7 +282,7 @@ export function TripPlanner({ planner, onShowOnMap }: Props) {
 
       {state.status === "done" && state.plan.options.length > 0 && (
         <>
-          <ul className="trips" aria-label="Trip options">
+          <ul className="trips" aria-label={tr("Trip options", "Opciones de viaje")}>
             {state.plan.options.map((option, i) => {
               const open = selected === i;
               const notes = alerts(option);
@@ -266,8 +305,14 @@ export function TripPlanner({ planner, onShowOnMap }: Props) {
                     <div className="trip__body">
                       <Steps option={option} />
                       <button type="button" className="trip__map" onClick={onShowOnMap}>
-                        Show on map
+                        {tr("Show on map", "Ver en el mapa")}
                       </button>
+                      {!state.savedAt &&
+                        option.legs.some((l) => l.type === "bus" && l.route_type === 3) && (
+                          <button className="saved-row" onClick={onFollow}>
+                            {tr("Follow my bus", "Seguir mi autobús")}
+                          </button>
+                        )}
                     </div>
                   )}
                 </li>
@@ -275,13 +320,13 @@ export function TripPlanner({ planner, onShowOnMap }: Props) {
             })}
           </ul>
           <p className="planner__footer">
-            Leaving now · times from the schedule ·{" "}
+            {tr("Leaving now · times from the schedule ·", "Salida ahora · horario previsto ·")}{" "}
             <button type="button" className="link-button" onClick={refresh}>
-              Refresh
+              {tr("Refresh", "Actualizar")}
             </button>{" "}
             ·{" "}
             <button type="button" className="link-button" onClick={() => setTo(null)}>
-              Clear trip
+              {tr("Clear trip", "Borrar viaje")}
             </button>
           </p>
         </>
