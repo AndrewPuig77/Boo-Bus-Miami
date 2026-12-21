@@ -125,15 +125,17 @@ export interface Planner {
 }
 
 export function usePlanner(): Planner {
-  // Reopening the app during a trip brings it back.
-  const [from, setFrom] = useState<Endpoint>(() => savedTrip()?.from ?? { kind: "me" });
-  const [to, setTo] = useState<Endpoint | null>(() => savedTrip()?.to ?? null);
+  // Keep a recent trip in the planner without applying it to the map on startup.
+  const [initialTrip] = useState(savedTrip);
+  const [from, setFrom] = useState<Endpoint>(initialTrip?.from ?? { kind: "me" });
+  const [to, setTo] = useState<Endpoint | null>(initialTrip?.to ?? null);
   const [picking, setPicking] = useState<PickTarget | null>(null);
   const [state, setState] = useState<PlanState>({ status: "idle" });
   const [selected, setSelected] = useState<number | null>(null);
   const [run, setRun] = useState(0);
 
   useEffect(() => {
+    const restoring = run === 0 && from === initialTrip?.from && to === initialTrip.to;
     setSelected(null);
     if (!to || to.kind === "me") {
       save(SAVED_TRIP, null);
@@ -162,7 +164,7 @@ export function usePlanner(): Planner {
           savedAt: Date.now(),
         } satisfies SavedTrip);
         // Show the best trip on the map straight away.
-        setSelected(plan.options.length ? 0 : null);
+        setSelected(!restoring && plan.options.length ? 0 : null);
       } catch (err) {
         if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
         // No signal: fall back to the last trip found for the same places.
@@ -171,7 +173,7 @@ export function usePlanner(): Planner {
           const { start, savedAt } = saved;
           const plan = withoutLive(saved.plan);
           setState({ status: "done", plan, from: start, to, savedAt });
-          setSelected(plan.options.length ? 0 : null);
+          setSelected(!restoring && plan.options.length ? 0 : null);
           return;
         }
         setState({
@@ -190,7 +192,7 @@ export function usePlanner(): Planner {
       cancelled = true;
       controller.abort();
     };
-  }, [from, to, run]);
+  }, [from, to, run, initialTrip]);
 
   return {
     from,

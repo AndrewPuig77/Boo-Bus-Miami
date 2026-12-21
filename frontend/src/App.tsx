@@ -73,10 +73,8 @@ export default function App() {
   const headings = useHeadings(vehicles);
 
   const [routes, setRoutes] = useState<Route[]>([]);
-  // A link or notification opens /?route=<id>; otherwise pick up where this browser left off.
-  const [selectedRouteId, setSelectedRouteId] = useState(
-    () => routeFromUrl() ?? load<string>("route", ""),
-  );
+  // Only explicit route links (including notifications) filter the map on startup.
+  const [selectedRouteId, setSelectedRouteId] = useState(() => routeFromUrl() ?? "");
   const [showOutOfService, setShowOutOfService] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>(() =>
     load<ColorMode>("colorMode", "lateness"),
@@ -162,26 +160,21 @@ export default function App() {
     };
   }, []);
 
-  // A remembered or linked route that no longer exists would show an empty map.
+  // A linked route that no longer exists would show an empty map.
   useEffect(() => {
     if (routes.length && selectedRouteId && !routes.some((r) => r.route_id === selectedRouteId)) {
       setSelectedRouteId("");
     }
   }, [routes, selectedRouteId]);
 
-  // Keep the address bar and this browser's memory in step with the chosen route, so the
-  // link can be shared and the back button undoes a pick.
-  const firstSync = useRef(true);
+  // Keep route selections shareable and reversible with the browser's Back button.
   useEffect(() => {
-    save("route", selectedRouteId);
     const url = new URL(window.location.href);
     if ((url.searchParams.get("route") ?? "") !== selectedRouteId) {
       if (selectedRouteId) url.searchParams.set("route", selectedRouteId);
       else url.searchParams.delete("route");
-      if (firstSync.current) window.history.replaceState(null, "", url);
-      else window.history.pushState(null, "", url);
+      window.history.pushState(null, "", url);
     }
-    firstSync.current = false;
   }, [selectedRouteId]);
 
   useEffect(() => {
@@ -281,7 +274,7 @@ export default function App() {
           headings={headings}
           clearSignal={clearSignal}
         />
-        {plan && (
+        {plan && planOption && (
           <PlanLayer from={plan.from} to={plan.to} option={planOption} fitSignal={fitSignal} />
         )}
         <Follow vehicle={tracked} />
