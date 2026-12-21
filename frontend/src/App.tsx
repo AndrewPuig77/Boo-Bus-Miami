@@ -24,7 +24,9 @@ import { RouteBadge } from "./components/RouteBadge";
 import { RouteShapes } from "./components/RouteShapes";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
-import { rideBadgeRoute, TripPlanner } from "./components/TripPlanner";
+import { RideIcon } from "./components/TripChoice";
+import { timing } from "./ranking";
+import { TripPlanner } from "./components/TripPlanner";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
 import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
 import { load, save, useFavorites } from "./storage";
@@ -405,10 +407,11 @@ export default function App() {
           planOption ? (
             <span className="panel__trip">
               {planRides.map((r) => (
-                <RouteBadge key={r.trip_id} route={rideBadgeRoute(r)} />
+                <RideIcon key={r.trip_id} leg={r} />
               ))}
               <span>
-                {tr("arrive", "llegada")} {clockTime(planOption.arrive_at)}
+                {tr("arrive", "llegada")}{" "}
+                {clockTime(new Date(timing(planOption).arrive).toISOString())}
               </span>
             </span>
           ) : undefined

@@ -1,10 +1,10 @@
-"""Trip planner: which buses get you from one place to another, with at most one transfer.
+"""Trip planner: which buses get you from one place to another, with up to three transfers.
 
 - /api/places?q=: addresses and places in Miami-Dade, looked up on OpenStreetMap's
   Nominatim. Its usage policy allows one lookup a second and no search-as-you-type, so
   lookups are spaced out, cached, and only made when someone submits a search.
 - /api/plan: the best trips leaving in the next 90 minutes, each as its steps in order
-  (walk, bus, maybe a short walk to a second bus, walk), with how each bus is doing now
+  (walking and up to four rides), with how each bus is doing now
   and how its route has done lately.
 
 Planning runs on the timetable. A trip that looks fast on a route whose buses often don't
@@ -24,6 +24,7 @@ from psycopg import sql
 from redis.exceptions import RedisError
 
 from app.api import trips
+from app.api.connections import longer_paths
 from app.api.live import current_mode, current_vehicles, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
@@ -43,10 +44,9 @@ MIN_TRANSFER_S = 120  # time to get off one bus and be ready for the next
 BOARD_WITHIN = timedelta(minutes=90)
 ARRIVE_WITHIN = timedelta(hours=4)
 FIRST_BUSES_PER_ROUTE = 2  # first-leg trips tried per route and direction
-MAX_DIRECT = 3
-MAX_TRANSFER = 3
-# A transfer is shown next to direct buses only if it saves at least this much time.
-TRANSFER_MUST_SAVE_S = 5 * 60
+# Keep alternatives available for live ranking, even when a direct ride exists.
+MAX_DIRECT = 10
+MAX_TRANSFER = 12
 NOT_TRACKING_WITHIN = timedelta(minutes=15)
 HISTORY_DAYS = 30
 
@@ -99,6 +99,7 @@ FROM board b
 JOIN stop_times a ON a.feed_version_id = %(v)s AND a.trip_id = b.trip_id
     AND a.stop_sequence > b.stop_sequence
 JOIN d ON d.stop_id = a.stop_id
+WHERE b.walk_s + d.walk_s <= %(max_walk)s
 ORDER BY b.trip_id, coalesce(a.arrival_secs, a.departure_secs) + d.walk_s, b.walk_s, b.dep DESC
 """
 
@@ -164,6 +165,7 @@ options AS (
     JOIN leg2 l2 ON l2.board2 = n.board2
         AND l2.dep2 >= l1.arr1 + %(min_xfer)s + round(n.xfer_m * %(walk_factor)s)
     WHERE l1.route1 <> l2.route2
+      AND l1.walk_to + l2.walk_from + round(n.xfer_m * %(walk_factor)s) <= %(max_walk)s
     ORDER BY l1.route1, l1.dir1, l2.route2, l2.dir2,
              l2.arr2 + l2.walk_from, l1.walk_to + l2.walk_from + n.xfer_m, l1.dep1 DESC,
              l2.dep2 - l1.arr1
@@ -227,7 +229,7 @@ def ride_rows(rows: list[dict], legs: int) -> list[list[tuple]]:
     return [[ride(r, n) for n in range(1, legs + 1)] for r in rows]
 
 
-async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
+async def plan_day(pool, day, now: datetime, start: tuple, end: tuple, max_walk_s: int) -> dict:
     """Options on one service day's schedule, or a note on why there are none."""
     version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
     if not version:
@@ -256,7 +258,8 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
         "xfer_radius": TRANSFER_RADIUS_M,
         "min_xfer": MIN_TRANSFER_S,
         "walk_factor": WALK_DETOUR / WALK_SPEED_MS,
-        "limit": MAX_TRANSFER * 4,
+        "limit": MAX_TRANSFER,
+        "max_walk": max_walk_s,
     }
     prefix = sql.SQL(_PREFIX).format(services=services_cte(day))
     direct = await fetch_all(pool, prefix + sql.SQL(_DIRECT), params)
@@ -267,17 +270,14 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
     direct = list(best.values())[:MAX_DIRECT]
     transfer = await fetch_all(pool, prefix + sql.SQL(_TRANSFER), params)
 
-    if direct:
-        fastest = min(r["arr1"] + r["walk_from"] for r in direct)
-        transfer = [
-            r for r in transfer if r["arr2"] + r["walk_from"] <= fastest - TRANSFER_MUST_SAVE_S
-        ]
-    transfer = transfer[:MAX_TRANSFER]
-
     rides = ride_rows(direct, 1) + ride_rows(transfer, 2)
-    walks = [(r["walk_to"], r["walk_from"], None) for r in direct] + [
-        (r["walk_to"], r["walk_from"], r["xfer_m"]) for r in transfer
+    walks = [(r["walk_to"], r["walk_from"], ()) for r in direct] + [
+        (r["walk_to"], r["walk_from"], (r["xfer_m"],)) for r in transfer
     ]
+    if len(rides) < 3:
+        for _, path, last_walk in await longer_paths(pool, services_cte(day), params, walk_seconds):
+            rides.append(list(path.rides))
+            walks.append((path.initial, last_walk, path.changes))
     if not rides:
         return {"options": [], "note": "no_buses"}
 
@@ -308,13 +308,14 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
 
     options = []
     n = 0
-    for ride, (walk_to, walk_from, xfer_m) in zip(rides, walks, strict=True):
+    for ride, (walk_to, walk_from, changes) in zip(rides, walks, strict=True):
         legs: list[dict] = []
         first, last = ride[0], ride[-1]
         legs.append({"type": "walk", "to": place(first[1]), "duration_s": walk_to})
         for i, (trip_id, board, _, dep, alight, _, arr) in enumerate(ride):
             n += 1
-            if i == 1:
+            if i:
+                xfer_m = changes[i - 1]
                 legs.append(
                     {
                         "type": "walk",
@@ -347,7 +348,7 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
                 "transfers": len(ride) - 1,
                 "leave_at": at(first[3] - walk_to),
                 "arrive_at": at(last[6] + walk_from),
-                "walk_s": walk_to + walk_from + (walk_seconds(xfer_m) if xfer_m else 0),
+                "walk_s": walk_to + walk_from + sum(map(walk_seconds, changes)),
                 "legs": legs,
             }
         )
@@ -429,6 +430,7 @@ async def plan(
     from_lon: float = Query(ge=-180, le=180),
     to_lat: float = Query(ge=-90, le=90),
     to_lon: float = Query(ge=-180, le=180),
+    max_walk_s: int = Query(default=2100, ge=0, le=2100),
 ) -> dict:
     """Bus trips from one point to another leaving soon, best first."""
     now = utcnow()
@@ -438,7 +440,7 @@ async def plan(
         "distance_m": round(straight),
         "walk_only_s": walk_seconds(straight),
     }
-    if straight < TOO_CLOSE_M:
+    if straight < TOO_CLOSE_M and walk_seconds(straight) <= max_walk_s:
         return {**body, "options": [], "note": "walk"}
 
     pool = request.app.state.pool
@@ -450,7 +452,7 @@ async def plan(
     options: list[dict] = []
     note = None
     for day in days:
-        found = await plan_day(pool, day, now, (from_lat, from_lon), (to_lat, to_lon))
+        found = await plan_day(pool, day, now, (from_lat, from_lon), (to_lat, to_lon), max_walk_s)
         options.extend(found["options"])
         note = note or found["note"]
     options.sort(key=lambda o: (o["arrive_at"], o["transfers"], o["walk_s"]))

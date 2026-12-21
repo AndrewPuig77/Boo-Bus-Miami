@@ -311,9 +311,9 @@ export interface LatLon {
 
 export const fetchPlaces = (query: string, signal?: AbortSignal) =>
   getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
-export const fetchPlan = (from: LatLon, to: LatLon, signal?: AbortSignal) =>
+export const fetchPlan = (from: LatLon, to: LatLon, maxWalk: number, signal?: AbortSignal) =>
   getJson<Plan>(
-    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}`,
+    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${maxWalk * 60}`,
     signal,
   );
 
