@@ -1,3 +1,4 @@
+import { defaults, rank, type Preferences } from "./ranking";
 import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
@@ -112,6 +113,8 @@ function locate(): Promise<LatLon> {
 }
 
 export interface Planner {
+  preferences: Preferences;
+  changePreferences: (p: Preferences) => void;
   from: Endpoint;
   setFrom: (e: Endpoint) => void;
   to: Endpoint | null;
@@ -132,6 +135,7 @@ export function usePlanner(): Planner {
   const [picking, setPicking] = useState<PickTarget | null>(null);
   const [state, setState] = useState<PlanState>({ status: "idle" });
   const [selected, setSelected] = useState<number | null>(null);
+  const [preferences, change] = useState(() => load<Preferences>("routing", defaults));
   const [run, setRun] = useState(0);
 
   useEffect(() => {
@@ -153,14 +157,15 @@ export function usePlanner(): Planner {
         }
         if (cancelled) return;
         setState({ status: "loading" });
-        const plan = await fetchPlan(start, to, controller.signal);
+        const raw = await fetchPlan(start, to, preferences.walk, controller.signal);
+        const plan = rank(raw, preferences);
         if (cancelled) return;
         setState({ status: "done", plan, from: start, to });
         save(SAVED_TRIP, {
           from,
           to,
           start,
-          plan,
+          plan: raw,
           savedAt: Date.now(),
         } satisfies SavedTrip);
         // Show the best trip on the map straight away.
@@ -171,7 +176,7 @@ export function usePlanner(): Planner {
         const saved = savedTrip();
         if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, to)) {
           const { start, savedAt } = saved;
-          const plan = withoutLive(saved.plan);
+          const plan = rank(withoutLive(saved.plan), preferences, Date.now());
           setState({ status: "done", plan, from: start, to, savedAt });
           setSelected(!restoring && plan.options.length ? 0 : null);
           return;
@@ -192,9 +197,15 @@ export function usePlanner(): Planner {
       cancelled = true;
       controller.abort();
     };
-  }, [from, to, run, initialTrip]);
+  }, [from, to, run, initialTrip, preferences]);
 
   return {
+    preferences,
+    changePreferences: (p) => {
+      save("routing", p);
+      change(p);
+      setRun((n) => n + 1);
+    },
     from,
     setFrom,
     to,

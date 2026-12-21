@@ -22,6 +22,7 @@ from app.worker.live_cache import LATEST_KEY
 from tests.test_gtfs_loader import make_zip
 
 STOPS = {
+    **{f"Z{i}": (25.70, -80.30 + i * 0.02) for i in range(5)},
     "A1": (25.8000, -80.3000),
     "A2": (25.8000, -80.2800),
     "XA": (25.8000, -80.2600),
@@ -31,6 +32,7 @@ STOPS = {
     "C1": (25.8300, -80.2900),
 }
 TRIPS = {
+    **{f"TZ{i}": (f"RZ{i}", [(f"Z{i}", f"08:{i}1"), (f"Z{i + 1}", f"08:{i}7")]) for i in range(4)},
     "TA1": ("RA", [("A1", "08:10"), ("A2", "08:15"), ("XA", "08:20")]),
     "TB1": ("RB", [("XB", "08:21"), ("B1", "08:26"), ("B2", "08:31")]),
     "TB2": ("RB", [("XB", "08:30"), ("B1", "08:35"), ("B2", "08:40")]),
@@ -38,7 +40,8 @@ TRIPS = {
 }
 FILES = {
     "routes.txt": "route_id,route_short_name,route_long_name,route_type\n"
-    "RA,10,AY,3\nRB,20,BEE,3\nRC,30,SEA,3\n",
+    "RA,10,AY,3\nRB,20,BEE,3\nRC,30,SEA,3\n"
+    + "".join(f"RZ{i},Z{i},Link,{1 if i == 1 else 3}\n" for i in range(4)),
     "stops.txt": "stop_id,stop_name,stop_lat,stop_lon\n"
     + "".join(f"{s},Stop {s},{lat},{lon}\n" for s, (lat, lon) in STOPS.items()),
     "trips.txt": "route_id,service_id,trip_id,direction_id,trip_headsign,shape_id\n"
@@ -176,3 +179,21 @@ def test_plan_live_states(client, redis_url, monkeypatch):
     monkeypatch.setattr(plan, "NOT_TRACKING_WITHIN", timedelta(hours=1))
     body = client.get("/api/plan", params={**START, **END}).json()
     assert states(body)["20"] == "not_tracking"
+
+
+def test_total_walking_limit(client):
+    params = {**START, **END}
+    # Two short walks fit in three minutes, but the extra transfer walk does not.
+    options = client.get("/api/plan", params={**params, "max_walk_s": 180}).json()["options"]
+    assert [o["transfers"] for o in options] == [0]
+    assert client.get("/api/plan", params={**params, "max_walk_s": 0}).json()["options"] == []
+    assert client.get("/api/plan", params={**params, "max_walk_s": -1}).status_code == 422
+
+
+def test_four_rides(client):
+    params = {"from_lat": 25.70, "from_lon": -80.30, "to_lat": 25.70, "to_lon": -80.22}
+    options = client.get("/api/plan", params={**params, "max_walk_s": 0}).json()["options"]
+    assert len(options) == 1
+    option = options[0]
+    assert option["transfers"] == 3 and option["walk_s"] == 0
+    assert [leg["route_type"] for leg in option["legs"] if leg["type"] == "bus"] == [3, 1, 3, 3]

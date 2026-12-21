@@ -1,9 +1,10 @@
+import { atTime } from "./TripChoice";
 import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
 import { Fragment, useEffect } from "react";
 import { CircleMarker, Polyline, Tooltip, useMap } from "react-leaflet";
 
-import { clockTime, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
+import { tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
 
 interface Props {
   from: LatLon;
@@ -80,7 +81,7 @@ export function PlanLayer({ from, to, option, fitSignal }: Props) {
               >
                 <Tooltip direction="top" offset={[0, -6]}>
                   {end === "board" ? tr("Get on", "Sube") : tr("Get off", "Baja")} {tr("at", "en")}{" "}
-                  {clockTime(r[end].at)}
+                  {atTime(r[end].at, r)}
                   <br />
                   {r[end].name ? tidyName(r[end].name) : r[end].stop_id}
                 </Tooltip>
