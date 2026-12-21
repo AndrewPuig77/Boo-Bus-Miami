@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { useEffect, useState } from "react";
 
 import { fetchToday, routeLabel, tidyName, type TodaySummary } from "../api";
@@ -15,7 +16,7 @@ function pct(part: number, whole: number): string {
 
 function dayLabel(isoDate: string): string {
   // Noon avoids the date shifting across time zones.
-  return new Date(`${isoDate}T12:00:00`).toLocaleDateString(undefined, {
+  return new Date(`${isoDate}T12:00:00`).toLocaleDateString(document.documentElement.lang, {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -49,13 +50,24 @@ export function TodayCard({ onSelectRoute }: Props) {
   }, []);
 
   if (!today && failed) {
-    return <p className="note note--error">Couldn't load results. Retrying in a few minutes.</p>;
+    return (
+      <p className="note note--error">
+        {tr(
+          "Couldn't load results. Retrying in a few minutes.",
+          "No se pudieron cargar los resultados. Se reintentará en unos minutos.",
+        )}
+      </p>
+    );
   }
-  if (!today) return <p className="today__empty">Loading results…</p>;
+  if (!today)
+    return <p className="today__empty">{tr("Loading results…", "Cargando resultados…")}</p>;
   if (!today.service_date || !today.trips) {
     return (
       <p className="today__empty">
-        Reliability results appear once trips have finished and been checked.
+        {tr(
+          "Reliability results appear once trips have finished and been checked.",
+          "Los resultados aparecerán cuando se verifiquen los viajes terminados.",
+        )}
       </p>
     );
   }
@@ -67,48 +79,75 @@ export function TodayCard({ onSelectRoute }: Props) {
   return (
     <div className="today">
       <p className="today__meta">
-        {dayLabel(today.service_date)} · {judged.toLocaleString()} finished trips checked
+        {dayLabel(today.service_date)} · {judged.toLocaleString()}{" "}
+        {tr("finished trips checked", "viajes terminados y verificados")}
       </p>
       <dl className="stats">
         <div>
-          <dt>Showed up</dt>
+          <dt>{tr("Showed up", "Llegaron")}</dt>
           <dd>{pct(ran, judged)}</dd>
         </div>
         <div className="stats--bad">
-          <dt title="Scheduled, never canceled, never tracked">Ghost</dt>
+          <dt
+            title={tr(
+              "Scheduled, never canceled, never tracked",
+              "Programado, sin cancelación ni seguimiento",
+            )}
+          >
+            {tr("Ghost", "Fantasma")}
+          </dt>
           <dd>{pct(t.ghost, judged)}</dd>
         </div>
         <div>
-          <dt>Canceled</dt>
+          <dt>{tr("Canceled", "Cancelado")}</dt>
           <dd>{pct(t.canceled, judged)}</dd>
         </div>
         <div>
-          <dt title="Stops reached between 1 minute early and 5 minutes late">On time</dt>
+          <dt
+            title={tr(
+              "Stops reached between 1 minute early and 5 minutes late",
+              "Paradas entre 1 min antes y 5 min después",
+            )}
+          >
+            {tr("On time", "A tiempo")}
+          </dt>
           <dd>{today.on_time_pct == null ? "–" : `${Math.round(today.on_time_pct)}%`}</dd>
         </div>
       </dl>
       <p className="today__help">
-        <strong>Ghost:</strong> scheduled, never canceled, but never showed up.{" "}
-        <strong>On time:</strong> from 1 min early to 5 min late.
+        <strong>{tr("Ghost:", "Fantasma:")}</strong>{" "}
+        {tr(
+          "scheduled, never canceled, but never showed up.",
+          "programado, sin cancelar, pero nunca llegó.",
+        )}{" "}
+        <strong>{tr("On time:", "A tiempo:")}</strong>{" "}
+        {tr("from 1 min early to 5 min late.", "entre 1 min antes y 5 min después.")}
       </p>
       {today.bunching_events ? (
         <p className="today__meta">
-          {today.bunching_events.toLocaleString()} times two buses bunched together, so riders
-          waited longer and then two came at once
+          {today.bunching_events.toLocaleString()}{" "}
+          {tr(
+            "times two buses bunched together, so riders waited longer and then two came at once",
+            "veces llegaron dos autobuses juntos tras una espera más larga",
+          )}
         </p>
       ) : null}
 
       {today.worst_routes && today.worst_routes.length > 0 && (
         <>
-          <span className="field__label">Routes that missed the most trips</span>
+          <span className="field__label">
+            {tr("Routes that missed the most trips", "Rutas con más viajes perdidos")}
+          </span>
           <ul className="ranking">
             {today.worst_routes.map((r) => (
               <li key={r.route_id}>
                 <button type="button" onClick={() => onSelectRoute(r.route_id)}>
                   <RouteBadge route={r} />
-                  <span className="ranking__name">{r.long_name ? tidyName(r.long_name) : routeLabel(r)}</span>
+                  <span className="ranking__name">
+                    {r.long_name ? tidyName(r.long_name) : routeLabel(r)}
+                  </span>
                   <span className="ranking__value">
-                    {r.ghost + r.canceled} of {r.trips} missed
+                    {r.ghost + r.canceled} {tr("of", "de")} {r.trips} {tr("missed", "perdidos")}
                   </span>
                 </button>
               </li>

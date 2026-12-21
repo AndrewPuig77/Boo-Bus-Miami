@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { fetchPlaces, type Place } from "../api";
@@ -68,7 +69,7 @@ export function PlaceField({ label, placeholder, value, onChange, allowMe, onPic
           {value.kind === "place" && value.address && (
             <span className="place__address">{value.address}</span>
           )}
-          <span className="place__change">Change</span>
+          <span className="place__change">{tr("Change", "Cambiar")}</span>
         </button>
       </div>
     );
@@ -103,13 +104,13 @@ export function PlaceField({ label, placeholder, value, onChange, allowMe, onPic
           className="place__search"
           disabled={text.trim().length < 3 || search.status === "searching"}
         >
-          {search.status === "searching" ? "…" : "Search"}
+          {search.status === "searching" ? "…" : tr("Search", "Buscar")}
         </button>
         {value && (
           <button
             type="button"
             className="place__cancel"
-            aria-label="Keep the current choice"
+            aria-label={tr("Keep the current choice", "Mantener la selección")}
             onClick={() => setEditing(false)}
           >
             ×
@@ -122,19 +123,19 @@ export function PlaceField({ label, placeholder, value, onChange, allowMe, onPic
           <li>
             <button type="button" className="place__option" onClick={() => choose({ kind: "me" })}>
               <span className="place__icon place__icon--me" aria-hidden />
-              <span className="place__name">My location</span>
+              <span className="place__name">{tr("My location", "Mi ubicación")}</span>
             </button>
           </li>
         )}
         <li>
           <button type="button" className="place__option" onClick={onPickOnMap}>
             <span className="place__icon place__icon--pin" aria-hidden />
-            <span className="place__name">Choose on the map</span>
+            <span className="place__name">{tr("Choose on the map", "Elegir en el mapa")}</span>
           </button>
         </li>
         {search.status === "idle" && recent.length > 0 && (
           <li className="place__group" aria-hidden>
-            Recent
+            {tr("Recent", "Recientes")}
           </li>
         )}
         {results.map((p) => (
@@ -153,17 +154,26 @@ export function PlaceField({ label, placeholder, value, onChange, allowMe, onPic
         ))}
         {search.status === "done" && search.results.length === 0 && (
           <li className="place__note">
-            Nothing found for “{search.query}” in Miami-Dade. Try a street address, or choose on the
-            map.
+            {tr("Nothing found for “", "Sin resultados para “")}
+            {search.query}
+            {tr(
+              "” in Miami-Dade. Try a street address, or choose on the map.",
+              "” en Miami-Dade. Prueba una dirección o elige en el mapa.",
+            )}
           </li>
         )}
         {search.status === "error" && (
           <li className="place__note" role="alert">
-            Place search isn't working right now. Choose on the map instead.
+            {tr(
+              "Place search isn't working right now. Choose on the map instead.",
+              "La búsqueda no está disponible. Elige en el mapa.",
+            )}
           </li>
         )}
         {search.status === "idle" && text.trim().length > 0 && (
-          <li className="place__note">Press Search or Enter to look it up.</li>
+          <li className="place__note">
+            {tr("Press Search or Enter to look it up.", "Pulsa Buscar o Intro para buscar.")}
+          </li>
         )}
       </ul>
     </div>

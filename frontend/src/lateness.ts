@@ -1,3 +1,4 @@
+import { tr } from "./language";
 // How late a bus is right now, in a few rider-friendly bands. The on-time band matches
 // the report cards: from 1 minute early to 5 minutes late.
 
@@ -5,11 +6,23 @@ export type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
 
 // short: for the small key on the map.
 export const LATENESS: Record<Lateness, { label: string; short: string; color: string }> = {
-  on_time: { label: "On time", short: "On time", color: "#16a34a" },
-  late: { label: "5–15 min late", short: "5–15 late", color: "#ea580c" },
-  very_late: { label: "Over 15 min late", short: "15+ late", color: "#b91c1c" },
-  early: { label: "Early", short: "Early", color: "#2563eb" },
-  unknown: { label: "No estimate", short: "No estimate", color: "#6b7280" },
+  on_time: { label: tr("On time", "A tiempo"), short: tr("On time", "A tiempo"), color: "#16a34a" },
+  late: {
+    label: tr("5–15 min late", "5–15 min de retraso"),
+    short: tr("5–15 late", "5–15 min tarde"),
+    color: "#ea580c",
+  },
+  very_late: {
+    label: tr("Over 15 min late", "Más de 15 min de retraso"),
+    short: tr("15+ late", "15+ min tarde"),
+    color: "#b91c1c",
+  },
+  early: { label: tr("Early", "Adelantado"), short: tr("Early", "Adelantado"), color: "#2563eb" },
+  unknown: {
+    label: tr("No estimate", "Sin datos"),
+    short: tr("No estimate", "Sin datos"),
+    color: "#6b7280",
+  },
 };
 
 export const LATENESS_ORDER: Lateness[] = ["on_time", "late", "very_late", "early", "unknown"];
@@ -24,7 +37,10 @@ export function latenessOf(delayS: number | undefined): Lateness {
 /** What the bus dots are colored by. */
 export type ColorMode = "lateness" | "freshness";
 
-const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const COMPASS =
+  document.documentElement.lang === "es"
+    ? ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"]
+    : ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
 
 /** 0–360 degrees clockwise from north → "northeast". */
 export function compass(bearing: number): string {

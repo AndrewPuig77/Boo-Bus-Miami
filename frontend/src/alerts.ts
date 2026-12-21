@@ -1,3 +1,4 @@
+import { tr } from "./language";
 // Commute alerts: browser push subscription and the alerts API.
 //
 // A browser's push endpoint is its identity (there are no accounts), so it is only ever
@@ -74,10 +75,16 @@ async function existingSubscription(): Promise<PushSubscription | null> {
 
 async function subscribe(): Promise<PushSubscription> {
   const key = await publicKey();
-  if (!key) throw new Error("Alerts aren't available here.");
+  if (!key)
+    throw new Error(tr("Alerts aren't available here.", "Las alertas no están disponibles."));
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    throw new Error("Notifications are blocked. Allow them for this site, then try again.");
+    throw new Error(
+      tr(
+        "Notifications are blocked. Allow them for this site, then try again.",
+        "Notificaciones bloqueadas. Permítelas e inténtalo de nuevo.",
+      ),
+    );
   }
   const registration = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
@@ -97,7 +104,10 @@ async function post(path: string, body: unknown): Promise<Response> {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const detail = await response.json().then((b) => b?.detail).catch(() => null);
+    const detail = await response
+      .json()
+      .then((b) => b?.detail)
+      .catch(() => null);
     throw new Error(typeof detail === "string" ? detail : `Request failed (${response.status})`);
   }
   return response;
@@ -123,10 +133,19 @@ function hhmm(minutes: number): string {
 }
 
 /** Save an alert for this bus: same stop, around the same time, on the same kind of day. */
-export async function alertForDeparture(departure: Departure, stopId: string): Promise<void> {
+export async function alertForDeparture(
+  departure: Departure,
+  stopId: string,
+  days: "usual" | "daily" | "oncePerWeek" = "usual",
+): Promise<void> {
   const subscription = (await subscribe()).toJSON();
   const { weekday, minutes } = miamiParts(new Date(departure.scheduled_at));
-  const weekdays = weekday <= 5 ? [1, 2, 3, 4, 5] : [weekday];
+  const weekdays =
+    days === "daily"
+      ? [1, 2, 3, 4, 5, 6, 7]
+      : days === "usual" && weekday <= 5
+        ? [1, 2, 3, 4, 5]
+        : [weekday];
   await post("/api/alerts", {
     subscription: { endpoint: subscription.endpoint, keys: subscription.keys },
     route_id: departure.route.route_id,
@@ -172,12 +191,12 @@ export function useSavedAlerts(enabled: boolean): SavedAlert[] {
   return alerts;
 }
 
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_NAMES = tr("Mon,Tue,Wed,Thu,Fri,Sat,Sun", "Lun,Mar,Mié,Jue,Vie,Sáb,Dom").split(",");
 
 export function describeDays(weekdays: number[]): string {
   const key = weekdays.join(",");
-  if (key === "1,2,3,4,5") return "Weekdays";
-  if (key === "6,7") return "Weekends";
-  if (key === "1,2,3,4,5,6,7") return "Every day";
+  if (key === "1,2,3,4,5") return tr("Weekdays", "Lunes a viernes");
+  if (key === "6,7") return tr("Weekends", "Fines de semana");
+  if (key === "1,2,3,4,5,6,7") return tr("Every day", "Todos los días");
   return weekdays.map((d) => DAY_NAMES[d - 1]).join(", ");
 }

@@ -1,3 +1,4 @@
+import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
 import { useEffect, useState } from "react";
@@ -24,8 +25,8 @@ const SAVED_TRIP = "savedTrip";
 const MAX_RECENT = 5;
 
 export function endpointName(e: Endpoint): string {
-  if (e.kind === "me") return "My location";
-  if (e.kind === "pin") return "Point on the map";
+  if (e.kind === "me") return tr("My location", "Mi ubicación");
+  if (e.kind === "pin") return tr("Point on the map", "Punto en el mapa");
   return e.name;
 }
 
@@ -79,7 +80,14 @@ class PlanError extends Error {}
 function locate(): Promise<LatLon> {
   return new Promise((resolve, reject) => {
     if (!("geolocation" in navigator)) {
-      reject(new PlanError("This browser can't share your location. Type a starting place."));
+      reject(
+        new PlanError(
+          tr(
+            "This browser can't share your location. Type a starting place.",
+            "Tu navegador no puede compartir tu ubicación. Escribe un origen.",
+          ),
+        ),
+      );
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -88,8 +96,14 @@ function locate(): Promise<LatLon> {
         reject(
           new PlanError(
             err.code === err.PERMISSION_DENIED
-              ? "Location is blocked. Allow it for this site, or type a starting place."
-              : "Couldn't find your location. Try again, or type a starting place.",
+              ? tr(
+                  "Location is blocked. Allow it for this site, or type a starting place.",
+                  "Ubicación bloqueada. Permite el acceso o escribe un origen.",
+                )
+              : tr(
+                  "Couldn't find your location. Try again, or type a starting place.",
+                  "No se encontró tu ubicación. Inténtalo de nuevo o escribe un origen.",
+                ),
           ),
         ),
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
@@ -165,7 +179,10 @@ export function usePlanner(): Planner {
           message:
             err instanceof PlanError
               ? err.message
-              : "Couldn't plan this trip. Check your connection and try again.",
+              : tr(
+                  "Couldn't plan this trip. Check your connection and try again.",
+                  "No se pudo calcular el viaje. Comprueba tu conexión e inténtalo de nuevo.",
+                ),
         });
       }
     })();

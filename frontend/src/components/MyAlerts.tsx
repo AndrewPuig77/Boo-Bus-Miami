@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { useState } from "react";
 
 import { deleteAlert, describeDays, useAlertsAvailable, useSavedAlerts } from "../alerts";
@@ -17,11 +18,16 @@ export function MyAlerts() {
   if (!available) return null;
   return (
     <details className="section">
-      <summary className="section__title">My alerts ({alerts.length})</summary>
+      <summary className="section__title">
+        {tr("My alerts (", "Mis alertas (")}
+        {alerts.length})
+      </summary>
       {alerts.length === 0 ? (
         <p className="today__empty">
-          Pick a route, click your stop, then "Alert me" on your bus. You'll get a notification
-          if it's canceled or no bus is tracking it.
+          {tr(
+            "Pick a route, click your stop, then \"Alert me\" on your bus. You'll get a notification if it's canceled or no bus is tracking it.",
+            "Elige una ruta, toca tu parada y selecciona «Avisarme». Recibirás un aviso si se cancela el viaje o si no se detecta el autobús.",
+          )}
         </p>
       ) : (
         <ul className="ranking">
@@ -38,14 +44,14 @@ export function MyAlerts() {
               <button
                 type="button"
                 className="link-button"
-                aria-label="Delete alert"
+                aria-label={tr("Delete alert", "Eliminar alerta")}
                 onClick={() =>
                   deleteAlert(a.id).catch((e: unknown) =>
                     setError(e instanceof Error ? e.message : String(e)),
                   )
                 }
               >
-                Remove
+                {tr("Remove", "Eliminar")}
               </button>
             </li>
           ))}

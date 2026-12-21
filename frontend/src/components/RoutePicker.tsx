@@ -1,3 +1,4 @@
+import { tr } from "../language";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 
 import { routeLabel, tidyName, type Route } from "../api";
@@ -15,8 +16,8 @@ interface Props {
 const ALL = "";
 
 function busCount(n: number | undefined): string {
-  if (!n) return "none now";
-  return n === 1 ? "1 bus" : `${n} buses`;
+  if (!n) return tr("none now", "ninguno");
+  return n === 1 ? tr("1 bus", "1 autobús") : n + tr(" buses", " autobuses");
 }
 
 function matches(route: Route, query: string): boolean {
@@ -91,12 +92,12 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
     ? selected.long_name
       ? tidyName(selected.long_name)
       : routeLabel(selected)
-    : "All active routes";
+    : tr("All active routes", "Todas las rutas activas");
 
   return (
     <div className="picker">
       <label className="field__label" htmlFor={`${id}-input`}>
-        Route
+        {tr("Route", "Ruta")}
       </label>
       <div className={`picker__box ${open ? "picker__box--open" : ""}`}>
         {selected && !open && <RouteBadge route={selected} />}
@@ -111,7 +112,7 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
           aria-activedescendant={open && options.length ? `${id}-opt-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          placeholder="Type a route number or place"
+          placeholder={tr("Type a route number or place", "Escribe una ruta o un lugar")}
           value={open ? query : closedText}
           onFocus={openList}
           onClick={() => !open && openList()}
@@ -127,8 +128,12 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
             type="button"
             className={`picker__star ${isFavorite(selected.route_id) ? "picker__star--on" : ""}`}
             aria-pressed={isFavorite(selected.route_id)}
-            aria-label={`Favorite route ${routeLabel(selected)}`}
-            title={isFavorite(selected.route_id) ? "Remove from favorites" : "Add to favorites"}
+            aria-label={tr("Favorite route ", "Ruta favorita ") + routeLabel(selected)}
+            title={
+              isFavorite(selected.route_id)
+                ? tr("Remove from favorites", "Quitar de favoritos")
+                : tr("Add to favorites", "Agregar a favoritos")
+            }
             onClick={() => toggleFavorite(selected.route_id)}
           >
             {isFavorite(selected.route_id) ? "★" : "☆"}
@@ -138,8 +143,8 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
           <button
             type="button"
             className="picker__clear"
-            aria-label="Show all routes"
-            title="Show all routes"
+            aria-label={tr("Show all routes", "Mostrar todas las rutas")}
+            title={tr("Show all routes", "Mostrar todas las rutas")}
             onClick={() => onSelectRoute(ALL)}
           >
             ×
@@ -151,15 +156,20 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
 
       {open && (
         <ul className="picker__list" id={`${id}-list`} role="listbox">
-          {options.length === 0 && <li className="picker__empty">No routes match "{query}"</li>}
+          {options.length === 0 && (
+            <li className="picker__empty">
+              {tr('No routes match "', 'Sin rutas para "')}
+              {query}"
+            </li>
+          )}
           {options.map((routeId, i) => {
             const route = byId.get(routeId);
             // Group headings only when there are favorites to separate.
             const heading =
               favoriteCount > 0 && i === firstFavorite
-                ? "Your favorites"
+                ? tr("Your favorites", "Tus favoritas")
                 : favoriteCount > 0 && i === firstFavorite + favoriteCount
-                  ? "All routes"
+                  ? tr("All routes", "Todas las rutas")
                   : null;
             return [
               heading && (
@@ -185,7 +195,7 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
                     <RouteBadge route={route} />
                     <span>
                       {isFavorite(routeId) && (
-                        <span className="picker__fav" aria-label="Favorite">
+                        <span className="picker__fav" aria-label={tr("Favorite", "Favorita")}>
                           ★{" "}
                         </span>
                       )}
@@ -194,7 +204,12 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
                     <span className="picker__count">{busCount(activeByRoute.get(routeId))}</span>
                   </>
                 ) : (
-                  <span className="picker__all">All active routes · every bus running now</span>
+                  <span className="picker__all">
+                    {tr(
+                      "All active routes · every bus running now",
+                      "Todas las rutas activas · autobuses en servicio",
+                    )}
+                  </span>
                 )}
               </li>,
             ];

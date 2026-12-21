@@ -5,7 +5,7 @@
 // is used only when the network fails or is too slow. Live data (buses, delays, trip
 // plans, place search) is never saved here.
 
-const CACHE = "ghostbus-v1";
+const CACHE = "ghostbus-v2";
 const SLOW_NETWORK_MS = 4000;
 
 // Data that changes at most daily: route list, route lines, stops and report cards.
@@ -20,7 +20,12 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      await cache.add("/").catch(() => {});
+      const page = await fetch("/", { cache: "reload" });
+      if (!page.ok) throw new Error("App unavailable");
+      const html = await page.clone().text();
+      const files = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+      await cache.addAll([...files, "/favicon.svg", "/manifest.webmanifest"]);
+      await cache.put("/", page);
       await self.skipWaiting();
     })(),
   );
@@ -29,7 +34,8 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+      for (const name of await caches.keys())
+        if (name.startsWith("ghostbus-") && name !== CACHE) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
@@ -56,7 +62,8 @@ self.addEventListener("fetch", (event) => {
 
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
-  const saved = await cache.match(request);
+  // Hashed same-origin bundles are identical across preload and module request headers.
+  const saved = await cache.match(request, { ignoreVary: true });
   if (saved) return saved;
   const response = await fetch(request);
   if (response.ok) cache.put(request, response.clone());
@@ -66,7 +73,8 @@ async function cacheFirst(request) {
 // Tries the network; falls back to the saved copy if it fails or takes too long.
 async function networkFirst(request, key = request) {
   const cache = await caches.open(CACHE);
-  const network = fetch(request).then((response) => {
+  const network = fetch(request).then(async (response) => {
+    if (response.status >= 500) return (await cache.match(key)) ?? response;
     if (response.ok) cache.put(key, response.clone());
     return response;
   });
@@ -84,6 +92,36 @@ async function networkFirst(request, key = request) {
   return network;
 }
 
+// A service worker cannot read the page's localStorage.
+self.addEventListener("message", (event) => {
+  const language = event.data?.language;
+  if (language !== "en" && language !== "es") return;
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => cache.put("/language", new Response(language))),
+  );
+});
+
+async function notify(data) {
+  const cache = await caches.open(CACHE);
+  const language = await cache.match("/language");
+  if (language && (await language.text()) === "es") {
+    data.title = data.title
+      ?.replace(/^Route (.+) at (.+) is canceled$/, "Ruta $1 de las $2 cancelada")
+      .replace(/^Route (.+) at (.+) may not come$/, "La ruta $1 de las $2 podría no llegar");
+    data.body = data.body
+      ?.replace("No bus is tracking this trip yet. ", "Aún no se detecta este autobús. ")
+      .replace("At ", "Parada: ")
+      .replace(" Next: ", " Próximo: ");
+  }
+  return self.registration.showNotification(data.title || "Ghost Bus Miami", {
+    body: data.body || "",
+    tag: data.tag,
+    icon: "/favicon.svg",
+    badge: "/favicon.svg",
+    data: { url: data.url || "/" },
+  });
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -91,15 +129,7 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
-  event.waitUntil(
-    self.registration.showNotification(data.title || "Ghost Bus Miami", {
-      body: data.body || "",
-      tag: data.tag,
-      icon: "/favicon.svg",
-      badge: "/favicon.svg",
-      data: { url: data.url || "/" },
-    }),
-  );
+  event.waitUntil(notify(data));
 });
 
 self.addEventListener("notificationclick", (event) => {

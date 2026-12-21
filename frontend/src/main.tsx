@@ -1,3 +1,4 @@
+import { spanish } from "./language";
 import "leaflet/dist/leaflet.css";
 import "./styles.css";
 
@@ -13,8 +14,14 @@ createRoot(document.getElementById("root")!).render(
 );
 
 // Keeps a copy of the app so it still opens with a weak signal (see public/sw.js).
-if ("serviceWorker" in navigator) {
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(async () => {
+        const worker = await navigator.serviceWorker.ready;
+        worker.active?.postMessage({ language: spanish ? "es" : "en" });
+      })
+      .catch(() => {});
   });
 }

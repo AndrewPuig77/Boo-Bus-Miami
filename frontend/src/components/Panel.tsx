@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { tr } from "../language";
+import { Preferences } from "./Preferences";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { routeLabel, type Route } from "../api";
 import type { ColorMode } from "../lateness";
@@ -9,7 +11,14 @@ import { RoutePicker } from "./RoutePicker";
 import { RouteReportCard } from "./RouteReportCard";
 import { TodayCard } from "./TodayCard";
 
+export type Page = "Map" | "Plan" | "Stops" | "Saved" | "Reports";
+
 interface Props {
+  mobile: boolean;
+  page: Page;
+  navigate: (page: Page) => void;
+  stops: ReactNode;
+  saved: ReactNode;
   routes: Route[];
   activeByRoute: Map<string, number>;
   selectedRouteId: string;
@@ -37,8 +46,19 @@ export interface LegendItem {
 }
 
 const COLOR_MODES: { mode: ColorMode; label: string; caption: string }[] = [
-  { mode: "lateness", label: "How late", caption: "Estimated from each bus's next stop" },
-  { mode: "freshness", label: "Last update", caption: "When each bus last sent its position" },
+  {
+    mode: "lateness",
+    label: tr("How late", "Retraso"),
+    caption: tr("Estimated from each bus's next stop", "Estimación para la próxima parada"),
+  },
+  {
+    mode: "freshness",
+    label: tr("Last update", "Actualización"),
+    caption: tr(
+      "When each bus last sent its position",
+      "Última ubicación enviada por cada autobús",
+    ),
+  },
 ];
 
 export function Panel(props: Props) {
@@ -59,108 +79,247 @@ export function Panel(props: Props) {
   } = props;
   const selected = routes.find((r) => r.route_id === selectedRouteId);
 
+  const { mobile, page, navigate } = props;
+  const [half, setHalf] = useState(false);
+  const start = useRef<number | null>(null);
+  const dragged = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [page]);
+  const level = !expanded ? 0 : half ? 1 : 2;
+  const snap = (size: number) => {
+    setHalf(size === 1);
+    onExpanded(size > 0);
+  };
+  const pages: Page[] = ["Map", "Plan", "Stops", "Saved", "Reports"];
+  const labels: Record<Page, string> = {
+    Map: tr("Map", "Mapa"),
+    Plan: tr("Plan", "Viaje"),
+    Stops: tr("Stops", "Paradas"),
+    Saved: tr("Saved", "Guardados"),
+    Reports: tr("Reports", "Informes"),
+  };
+  const icons = [
+    "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16",
+    "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",
+    "M5 17V6q0-3 7-3t7 3v11q0 2-2 2H7q-2 0-2-2 M5 12h14 M8 15h1 M15 15h1 M7 19v2 M17 19v2",
+    "M6 3h12v18l-6-4-6 4z",
+    "M4 3v17h17 M9 15v-4 M14 15V5 M19 15V8",
+  ];
   return (
-    <aside className={`panel ${expanded ? "" : "panel--minimized"}`}>
-      {/* The whole bar is the toggle, so it's an easy target on a phone. */}
-      <h1 className="panel__heading">
-        <button
-          type="button"
-          className="panel__bar"
-          aria-expanded={expanded}
-          aria-controls="panel-content"
-          onClick={() => onExpanded(!expanded)}
-        >
-          <span className="panel__title">Ghost Bus Miami</span>
-          {!expanded &&
-            (summary ??
-              (selected ? (
-                <RouteBadge route={selected} />
-              ) : (
-                <span className="panel__cta" aria-hidden>
-                  Where to?
-                </span>
-              )))}
-          <span className="visually-hidden">
-            {expanded
-              ? "Minimize panel"
-              : `Open panel${selected ? `, route ${routeLabel(selected)}` : " to plan a trip"}`}
-          </span>
-          <span className={`panel__arrow ${expanded ? "panel__arrow--up" : ""}`} aria-hidden />
-        </button>
-      </h1>
-
-      {/* inert keeps the hidden controls out of the tab order while minimized. */}
-      <div className="panel__content" id="panel-content" inert={!expanded}>
-        <p className="panel__tagline">Where your bus is, and how much to trust it.</p>
-
-        {planner}
-
-        <RoutePicker
-          routes={routes}
-          activeByRoute={activeByRoute}
-          selectedRouteId={selectedRouteId}
-          onSelectRoute={onSelectRoute}
-        />
-        {selectedRouteId && (
-          <details className="section" open>
-            <summary className="section__title">Route report card</summary>
-            <p className="section__hint">Click a stop on the map to see its next buses.</p>
-            <RouteReportCard routeId={selectedRouteId} />
-          </details>
-        )}
-
-        <details className="section" open={!selectedRouteId}>
-          <summary className="section__title">How buses actually did</summary>
-          <TodayCard onSelectRoute={onSelectRoute} />
-        </details>
-
-        <details className="section">
-          <summary className="section__title">All route report cards</summary>
-          <ReportCardList onSelectRoute={onSelectRoute} />
-        </details>
-
-        <details className="section" open>
-          <summary className="section__title">Map key</summary>
-          <div className="segmented" role="radiogroup" aria-label="Color buses by">
-            {COLOR_MODES.map((m) => (
-              <button
-                key={m.mode}
-                type="button"
-                role="radio"
-                aria-checked={colorMode === m.mode}
-                className="segmented__option"
-                onClick={() => onColorMode(m.mode)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <div className="legend">
-            <span className="field__label">
-              {COLOR_MODES.find((m) => m.mode === colorMode)?.caption}
+    <>
+      <aside data-level={level} className={`panel ${expanded ? "" : "panel--minimized"}`}>
+        {/* The whole bar is the toggle, so it's an easy target on a phone. */}
+        <h1 className="panel__heading">
+          <button
+            type="button"
+            className="panel__bar"
+            aria-expanded={expanded}
+            aria-controls="panel-content"
+            onPointerDown={(e) => {
+              if (!mobile) return;
+              dragged.current = false;
+              start.current = e.clientY;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerCancel={() => {
+              start.current = null;
+            }}
+            onPointerUp={(e) => {
+              if (start.current === null) return;
+              const dy = start.current - e.clientY;
+              start.current = null;
+              if (Math.abs(dy) < 28) return;
+              dragged.current = true;
+              snap(level + Math.sign(dy) * (Math.abs(dy) > 160 ? 2 : 1));
+            }}
+            onClick={(e) => {
+              if (e.detail && dragged.current) return;
+              if (mobile && !expanded && page === "Map" && !selected && !summary) navigate("Plan");
+              snap(
+                expanded ? 0 : mobile && !selected && !summary && window.innerHeight > 600 ? 1 : 2,
+              );
+            }}
+          >
+            <span className="panel__title">
+              {mobile && page !== "Map" && (expanded || (!summary && !selected))
+                ? labels[page]
+                : "Ghost Bus Miami"}
             </span>
-            <ul>
-              {legend.map((item) => (
-                <li key={item.key}>
-                  <span className="dot" style={{ background: item.color }} />
-                  <span>{item.label}</span>
-                  <span className="legend__count">{item.count}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={showOutOfService}
-              onChange={(e) => onShowOutOfService(e.target.checked)}
-            />
-            Show buses not in service
-          </label>
-        </details>
+            {!expanded &&
+              (summary ??
+                (selected ? (
+                  <RouteBadge route={selected} />
+                ) : (
+                  <span className="panel__cta" aria-hidden>
+                    {mobile && page !== "Map" ? tr("Open", "Abrir") : tr("Where to?", "¿Adónde?")}
+                  </span>
+                )))}
+            <span className="visually-hidden">
+              {expanded
+                ? tr("Minimize panel", "Minimizar panel")
+                : tr("Open panel", "Abrir panel") + (selected ? " " + routeLabel(selected) : "")}
+            </span>
+            <span className={`panel__arrow ${expanded ? "panel__arrow--up" : ""}`} aria-hidden />
+          </button>
+        </h1>
 
-        <MyAlerts />
-      </div>
-    </aside>
+        {mobile && expanded && (
+          <button className="resize" onClick={() => snap(half ? 2 : 1)}>
+            {half ? tr("Expand", "Ampliar") : tr("Half screen", "Mitad")}
+          </button>
+        )}
+        <div
+          ref={content}
+          onFocusCapture={(e) => {
+            if (mobile && half && e.target instanceof HTMLInputElement) snap(2);
+          }}
+          className="panel__content"
+          id="panel-content"
+          inert={!expanded}
+        >
+          <p className="panel__tagline">
+            {tr(
+              "Where your bus is, and how much to trust it.",
+              "Dónde está tu autobús y qué tan confiable es.",
+            )}
+          </p>
+
+          <div hidden={mobile && page !== "Plan"}>{planner}</div>
+          {mobile && page === "Stops" && props.stops}
+          {mobile && page === "Saved" && props.saved}
+          {!mobile && (
+            <details className="section">
+              <summary className="section__title">{labels.Saved}</summary>
+              {props.saved}
+            </details>
+          )}
+          <div hidden={mobile && page !== "Map" && page !== "Reports"}>
+            <RoutePicker
+              routes={routes}
+              activeByRoute={activeByRoute}
+              selectedRouteId={selectedRouteId}
+              onSelectRoute={onSelectRoute}
+            />
+            {selectedRouteId && (
+              <details className="section" open>
+                <summary className="section__title">
+                  {tr("Route report card", "Informe de la ruta")}
+                </summary>
+                <p className="section__hint">
+                  {tr(
+                    "Click a stop on the map to see its next buses.",
+                    "Toca una parada para ver los próximos autobuses.",
+                  )}
+                </p>
+                <RouteReportCard routeId={selectedRouteId} />
+              </details>
+            )}
+          </div>
+          <div hidden={mobile && page !== "Reports"}>
+            <details className="section" open={!selectedRouteId}>
+              <summary className="section__title">
+                {tr("How buses actually did", "Resultados del servicio")}
+              </summary>
+              <TodayCard onSelectRoute={onSelectRoute} />
+            </details>
+
+            <details className="section">
+              <summary className="section__title">
+                {tr("All route report cards", "Informes de todas las rutas")}
+              </summary>
+              <ReportCardList onSelectRoute={onSelectRoute} />
+            </details>
+          </div>
+          <div hidden={mobile && page !== "Map"}>
+            <details className="section" open>
+              <summary className="section__title">{tr("Map key", "Leyenda")}</summary>
+              <div
+                className="segmented"
+                role="radiogroup"
+                aria-label={tr("Color buses by", "Colorear autobuses por")}
+              >
+                {COLOR_MODES.map((m) => (
+                  <button
+                    key={m.mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={colorMode === m.mode}
+                    className="segmented__option"
+                    onClick={() => onColorMode(m.mode)}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <div className="legend">
+                <span className="field__label">
+                  {COLOR_MODES.find((m) => m.mode === colorMode)?.caption}
+                </span>
+                <ul>
+                  {legend.map((item) => (
+                    <li key={item.key}>
+                      <span className="dot" style={{ background: item.color }} />
+                      <span>{item.label}</span>
+                      <span className="legend__count">{item.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={showOutOfService}
+                  onChange={(e) => onShowOutOfService(e.target.checked)}
+                />
+                {tr("Show buses not in service", "Mostrar autobuses fuera de servicio")}
+              </label>
+            </details>
+          </div>
+          <div hidden={mobile && page !== "Saved"}>
+            <MyAlerts />
+            <Preferences />
+          </div>
+        </div>
+      </aside>
+      {mobile && (
+        <nav className="dock" aria-label={tr("Navigation", "Navegación")}>
+          {pages.map((item, i) => (
+            <button
+              key={item}
+              aria-current={item === page ? "page" : undefined}
+              onClick={() => {
+                navigate(item);
+                snap(
+                  item === "Map"
+                    ? page === "Map" && !expanded
+                      ? 1
+                      : 0
+                    : item === "Plan" && window.innerHeight > 600
+                      ? 1
+                      : 2,
+                );
+              }}
+            >
+              <svg
+                width="23"
+                height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d={icons[i]} />
+              </svg>
+              {labels[item]}
+            </button>
+          ))}
+        </nav>
+      )}
+    </>
   );
 }
