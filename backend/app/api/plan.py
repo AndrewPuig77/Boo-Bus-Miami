@@ -355,12 +355,62 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple, max_walk_
     return {"options": options, "note": None}
 
 
+# Comparable stop observations, batched across all candidates. Match the local weekday
+# and time within an hour, using Miami local time.
+STOP_HISTORY = """
+WITH points AS (
+    SELECT * FROM unnest(%(routes)s::text[], %(dirs)s::int[], %(stops)s::text[],
+                         %(times)s::timestamptz[]) WITH ORDINALITY
+    AS p(route_id, direction_id, stop_id, target, i)
+), observations AS (
+    SELECT p.i, a.delay_s, a.scheduled_at,
+           a.scheduled_at AT TIME ZONE 'America/New_York' AS local_at,
+           p.target AT TIME ZONE 'America/New_York' AS local_target
+    FROM points p JOIN stop_arrivals a ON a.stop_id = p.stop_id
+        AND a.route_id = p.route_id AND a.direction_id IS NOT DISTINCT FROM p.direction_id
+    WHERE a.service_date >= %(since)s AND a.observed_at < %(now)s
+)
+SELECT i, (array_agg(delay_s ORDER BY scheduled_at DESC))[1:100] AS delays
+FROM observations
+WHERE extract(isodow FROM local_at) = extract(isodow FROM local_target)
+  AND abs(extract(epoch FROM (local_at::time - local_target::time))) <= 3600
+GROUP BY i
+"""
+
+
+async def add_stop_history(pool, legs, now):
+    points = {}
+    for leg in legs:
+        for key in ("board", "alight"):
+            stop = leg[key]
+            point = (leg["route_id"], leg["direction_id"], stop["stop_id"], stop["at"])
+            points.setdefault(point, []).append(stop)
+    routes, dirs, stops, times = zip(*points, strict=True)
+    rows = await fetch_all(
+        pool,
+        STOP_HISTORY,
+        {
+            "routes": list(routes),
+            "dirs": list(dirs),
+            "stops": list(stops),
+            "times": list(times),
+            "since": current_service_day(now) - timedelta(days=90),
+            "now": now,
+        },
+    )
+    groups = list(points.values())
+    for row in rows:
+        for stop in groups[row["i"] - 1]:
+            stop["delays_s"] = sorted(row["delays"])
+
+
 async def add_reliability(request: Request, options: list[dict], now: datetime) -> str:
     """Each bus leg's route record and live state. Returns the live-data mode."""
     pool = request.app.state.pool
     bus_legs = [leg for o in options for leg in o["legs"] if leg["type"] == "bus"]
     route_ids = list({leg["route_id"] for leg in bus_legs if leg["route_id"]})
     names = await route_names(pool, route_ids)
+    await add_stop_history(pool, bus_legs, now)
     since = current_service_day(now) - timedelta(days=HISTORY_DAYS)
     totals = {
         r["route_id"]: card(r, 0)
@@ -398,7 +448,17 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
         leg["route"] = names.get(route_id, {"route_id": route_id})
         c = totals.get(route_id)
         leg["record"] = (
-            {k: c[k] for k in ("grade", "judged", "showed_up_pct", "ghost_pct", "typical_delay_s")}
+            {
+                k: c[k]
+                for k in (
+                    "grade",
+                    "judged",
+                    "showed_up_pct",
+                    "on_time_pct",
+                    "ghost_pct",
+                    "typical_delay_s",
+                )
+            }
             if c and c["judged"]
             else None
         )
@@ -413,9 +473,13 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             status = "not_tracking"  # due soon but no bus on the road for it
         else:
             status = "scheduled"
+        age = None
+        if vehicle:
+            age = max(0, round((now - datetime.fromisoformat(vehicle["gps_ts"])).total_seconds()))
         route_now = running.get((route_id, leg["direction_id"]))
         leg["live"] = {
             "status": status,
+            "gps_age_s": age,
             "vehicle_id": vehicle["vehicle_id"] if vehicle else None,
             "delay_s": delays.get(vehicle["vehicle_id"]) if vehicle else None,
             "route_running_late_s": round(statistics.median(route_now)) if route_now else None,

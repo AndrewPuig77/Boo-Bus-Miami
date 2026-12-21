@@ -12,8 +12,15 @@ import {
 import type { Planner } from "../usePlanner";
 import { GradeBadge } from "./GradeBadge";
 import { PlaceField } from "./PlaceField";
-import { RideIcon, TripSummary, TripControls, WalkReview, atTime } from "./TripChoice";
-import { timing } from "../ranking";
+import {
+  ScoreDetails,
+  RideIcon,
+  TripSummary,
+  TripControls,
+  WalkReview,
+  atTime,
+} from "./TripChoice";
+import { timing, liveDelay } from "../ranking";
 import type { LatLon } from "../api";
 
 interface Props {
@@ -166,7 +173,7 @@ function Steps({
             </div>
             <div>
               {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
-              {leg.live.status === "tracking" && leg.live.delay_s !== null && (
+              {liveDelay(leg) != null && leg.live.delay_s !== null && (
                 <span className="steps__live">
                   {" "}
                   {tr("· now", "· ahora")} {delayText(leg.live.delay_s)}
@@ -194,6 +201,7 @@ function Steps({
 /** "Where to?": trips from here (or anywhere) to a place, best first, as steps in order. */
 export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
   const { from, setFrom, to, setTo, setPicking, state, selected, setSelected, refresh } = planner;
+  const arrivals = state.status === "done" ? state.plan.options.map((o) => timing(o).arrive) : [];
 
   return (
     <section className="planner" aria-label={tr("Plan a trip", "Planear viaje")}>
@@ -271,8 +279,8 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
           <details className="rank-help">
             <summary>{tr("How trips are ranked", "Cómo se ordenan los viajes")}</summary>
             {tr(
-              "Green starts with an A or B grade. Missing tracking near departure, 10% or more no-shows or over 5 minutes late moves it to amber. Red means D, F or over 15 minutes late. Mixed rides and unknown grades are amber. Arrival estimates assume current delays continue. Night mode prioritizes shorter walks within groups. Walking times are approximate.",
-              "Verde indica A o B. Pasa a ámbar si falta señal cerca de la salida, si el 10% o más no llega o si hay más de 5 minutos de retraso. Rojo indica D, F o más de 15 minutos de retraso. Viajes mixtos o sin nota aparecen en ámbar. Suponemos que los retrasos se mantienen. De noche priorizamos caminar menos en cada grupo. Caminatas estimadas.",
+              "Green starts at 80, amber at 60. Missing route history keeps a ride amber. Green requires transfer data for connections. We compare 30 days of service and up to 90 days of arrivals at the same stop, direction and weekday within one hour. The score is a guide, not an arrival probability.",
+              "Verde desde 80, ámbar desde 60. Sin historial de ruta se indica ámbar. Las conexiones requieren datos para aparecer en verde. Usamos 30 días de servicio y hasta 90 días de llegadas en la misma parada, dirección y día de la semana, con una hora de margen. La nota es orientativa.",
             )}
           </details>
           <ul className="trips" aria-label={tr("Trip options", "Opciones de viaje")}>
@@ -289,8 +297,8 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                   >
                     <TripSummary
                       option={option}
-                      first={timing(state.plan.options[0]).arrive}
-                      fastest={Math.min(...state.plan.options.map((o) => timing(o).arrive))}
+                      first={arrivals[0]}
+                      fastest={Math.min(...arrivals)}
                     />
                     {notes.map((n) => (
                       <span key={n.text} className={`trip__alert trip__alert--${n.tone}`}>
@@ -300,6 +308,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                   </button>
                   {open && (
                     <div className="trip__body">
+                      <ScoreDetails option={option} />
                       <Steps
                         option={option}
                         from={state.from}

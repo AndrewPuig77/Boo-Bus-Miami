@@ -10,6 +10,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import psycopg
 import pytest
 import redis
 from fastapi.testclient import TestClient
@@ -174,6 +175,8 @@ def test_plan_live_states(client, redis_url, monkeypatch):
     body = client.get("/api/plan", params={**START, **END}).json()
     assert body["mode"] == "live"
     # RA's bus is out; RB has buses out but not yet this trip's; RC never reports at all.
+    live = body["options"][0]["legs"][1]["live"]
+    assert live["gps_age_s"] is not None and live["gps_age_s"] >= 0
     assert states(body) == {"10": "tracking", "20": "scheduled", "30": "untracked"}
 
     monkeypatch.setattr(plan, "NOT_TRACKING_WITHIN", timedelta(hours=1))
@@ -197,3 +200,38 @@ def test_four_rides(client):
     option = options[0]
     assert option["transfers"] == 3 and option["walk_s"] == 0
     assert [leg["route_type"] for leg in option["legs"] if leg["type"] == "bus"] == [3, 1, 3, 3]
+
+
+def test_comparable_stop_history(schedule):
+    target = datetime.fromisoformat("2026-12-07T08:10:00-05:00")
+    with psycopg.connect(schedule) as conn:
+        conn.execute("CREATE TEMP TABLE stop_arrivals (LIKE public.stop_arrivals)")
+        for days, minutes, direction, delay in (
+            (7, 0, 0, 30),
+            (14, 60, 0, 40),
+            (7, 61, 0, 50),
+            (6, 0, 0, 60),
+            (7, 0, 1, 70),
+            (98, 0, 0, 80),
+            (0, 0, 0, 90),
+        ):
+            at = target - timedelta(days=days) + timedelta(minutes=minutes)
+            conn.execute(
+                """INSERT INTO stop_arrivals
+                (service_date, trip_id, stop_sequence, stop_id, route_id, direction_id,
+                 scheduled_at, observed_at, delay_s)
+                VALUES (%s, 'T', 1, 'S', 'R', %s, %s, %s, %s)""",
+                (at.date(), direction, at, at + timedelta(seconds=delay), delay),
+            )
+        rows = conn.execute(
+            plan.STOP_HISTORY,
+            {
+                "routes": ["R"],
+                "dirs": [0],
+                "stops": ["S"],
+                "times": [target],
+                "since": target.date() - timedelta(days=90),
+                "now": target,
+            },
+        ).fetchall()
+        assert rows == [(1, [30, 40])]

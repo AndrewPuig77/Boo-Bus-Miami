@@ -7,7 +7,7 @@ import {
   type RideLeg,
 } from "../api";
 import { tr } from "../language";
-import { delay, risk, streetStop, timing } from "../ranking";
+import { delay, liveDelay, risk, streetStop, timing, reliability, weights } from "../ranking";
 import type { Planner } from "../usePlanner";
 
 export function TripControls({ planner }: { planner: Planner }) {
@@ -134,7 +134,7 @@ export function TripSummary({
   first: number;
   fastest: number;
 }) {
-  const { tier, leave, arrive, live } = timing(option);
+  const { tier, score, leave, arrive, live } = timing(option);
   const diff = Math.round((first - arrive) / 60000);
   const labels = [
     tr("Reliable", "Fiable"),
@@ -146,7 +146,7 @@ export function TripSummary({
     <>
       <span className="trip-ranking">
         <strong className="tier" data-risk={tier}>
-          {labels[tier]}
+          {labels[tier]} · {score}/100
         </strong>
         {arrive === fastest && <strong>{tr("Earliest", "Primera llegada")}</strong>}
       </span>
@@ -184,7 +184,7 @@ export function TripSummary({
         </strong>
       )}
       {rides.map((r) =>
-        r.live.status === "tracking" && r.live.delay_s != null ? (
+        liveDelay(r) != null && r.live.delay_s != null ? (
           <span key={r.trip_id} className="trip-meta">
             {routeLabel(r.route)} · {atTime(r.board.at, r)} · {delayText(r.live.delay_s)}
           </span>
@@ -226,5 +226,61 @@ export function WalkReview({
         {tr("Review walk in Google Maps", "Ver caminata en Google Maps")} ↗
       </a>
     </div>
+  );
+}
+
+export function ScoreDetails({ option }: { option: PlanOption }) {
+  const { score, factors, missing } = reliability(option.legs);
+  const labels = {
+    show: tr("Trips that ran", "Viajes realizados"),
+    punctual: tr("On-time stops", "Puntualidad"),
+    delay: tr("Live timing", "Horario en vivo"),
+    transfer: tr("Making connections", "Conexiones"),
+    gps: tr("GPS freshness", "Señal GPS"),
+    slot: tr("Same day & time", "Mismo día y hora"),
+  };
+  const rides = option.legs.filter((r): r is RideLeg => r.type === "bus");
+  return (
+    <details className="score-detail">
+      <summary>
+        {tr("Reliability breakdown", "Detalle de fiabilidad")} · {score}/100
+      </summary>
+      <dl>
+        {(Object.keys(weights) as (keyof typeof weights)[]).map((k) => (
+          <div key={k}>
+            <dt>
+              {labels[k]} · {weights[k]}%
+            </dt>
+            <dd>
+              {k === "transfer" && rides.length === 1
+                ? tr("Direct", "Directo")
+                : Math.round(factors[k]) + "/100"}
+              {missing.has(k) ? " *" : ""}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {missing.size > 0 && (
+        <p>
+          {tr(
+            "* Missing observations count as 50/100 for that ride or connection.",
+            "* Los datos que faltan cuentan como 50/100 para ese tramo o conexión.",
+          )}
+        </p>
+      )}
+      <p>
+        {tr(
+          "Each factor uses the weakest ride. Connections use historical delays, walking time and two minutes to change. Direct trips get all 15 points.",
+          "Cada factor usa el peor tramo. Las conexiones consideran retrasos anteriores, caminata y dos minutos para cambiar. Los viajes directos reciben 15 puntos.",
+        )}
+      </p>
+      {rides.map((r) => (
+        <p key={r.trip_id}>
+          <b>{routeLabel(r.route)}</b> · {r.record?.judged ?? 0} {tr("trips", "viajes")} ·{" "}
+          {r.board.delays_s?.length ?? 0} {tr("comparable arrivals", "llegadas similares")}
+          {r.live.gps_age_s != null && " · GPS " + r.live.gps_age_s + " s"}
+        </p>
+      ))}
+    </details>
   );
 }

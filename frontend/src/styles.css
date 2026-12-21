@@ -2036,3 +2036,31 @@ details[open] > .section__title::after {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
+
+.score-detail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.score-detail summary {
+  color: var(--accent);
+  font-weight: 650;
+  cursor: pointer;
+  padding-block: 10px;
+}
+.score-detail dl {
+  margin: 0;
+}
+.score-detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding: 5px 0;
+}
+.score-detail dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--text);
+}

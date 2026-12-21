@@ -261,14 +261,15 @@ export interface RideLeg {
   direction_id: number | null;
   headsign: string | null;
   last_stop: string | null;
-  board: PlanStop & { at: string };
-  alight: PlanStop & { at: string };
+  board: PlanStop & { at: string; delays_s?: number[] };
+  alight: PlanStop & { at: string; delays_s?: number[] };
   stops: number;
   path: [number, number][]; // [lat, lon] of each stop on the ride
   record: {
     grade: Grade | null;
     judged: number;
     showed_up_pct: number | null;
+    on_time_pct?: number | null;
     ghost_pct: number | null;
     typical_delay_s: number | null;
   } | null;
@@ -279,6 +280,7 @@ export interface RideLeg {
     vehicle_id: string | null;
     delay_s: number | null;
     route_running_late_s: number | null;
+    gps_age_s?: number | null;
   };
 }
 
