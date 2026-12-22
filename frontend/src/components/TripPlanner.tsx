@@ -12,6 +12,7 @@ import {
   type RideLeg,
 } from "../api";
 import { endpointName, type Planner } from "../usePlanner";
+import { GhostTag } from "./GhostTag";
 import { PlaceField } from "./PlaceField";
 import {
   ScoreDetails,
@@ -335,7 +336,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
       <h3 className="card__problem">✕ {tr("Bus problems", "Problemas de autobuses")}</h3>
       {leftOut.map((leg) => (
         <p key={leg.trip_id}>
-          <strong>{ghostHeadline(leg)}</strong>{" "}
+          {leg.live.ghost_reason && <GhostTag />} <strong>{ghostHeadline(leg)}</strong>{" "}
           <span className="card__quiet">
             {tr("Scheduled for", "Programado para las")} {clockTime(leg.board.at)}
           </span>
@@ -509,7 +510,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
               <div className="card card--problem trip-trouble">
                 {problems(shown).map((leg) => (
                   <h3 key={leg.trip_id} className="card__problem">
-                    ✕ {ghostHeadline(leg)}
+                    {leg.live.ghost_reason ? <GhostTag /> : "✕"} {ghostHeadline(leg)}
                   </h3>
                 ))}
                 {shownLost === "problem" ? (

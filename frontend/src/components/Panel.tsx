@@ -6,6 +6,7 @@ import { routeLabel, type Route } from "../api";
 import type { ColorMode } from "../lateness";
 import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";
+import { RouteGhostWarning } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 import { RoutePicker } from "./RoutePicker";
 import { RouteReportCard } from "./RouteReportCard";
@@ -216,6 +217,7 @@ export function Panel(props: Props) {
               selectedRouteId={selectedRouteId}
               onSelectRoute={onSelectRoute}
             />
+            {selectedRouteId && <RouteGhostWarning routeId={selectedRouteId} />}
             {selectedRouteId && (
               <details className="section" open>
                 <summary className="section__title">

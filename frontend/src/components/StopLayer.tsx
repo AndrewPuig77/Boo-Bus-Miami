@@ -15,6 +15,7 @@ import {
   type Stop,
 } from "../api";
 import { alertForDeparture, useAlertsAvailable } from "../alerts";
+import { GhostTag, ghostAdvice, useGhosts } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 
 const MIN_TRIPS_FOR_MISS_RATE = 5;
@@ -162,33 +163,50 @@ interface RowProps {
 
 function DepartureRow({ departure: d, stopId, alertsAvailable }: RowProps) {
   const h = d.history;
+  // Its GPS can still be on, so this outranks "Tracking live" and how it usually does.
+  const ghost = useGhosts().byTrip.get(d.trip_id);
   return (
-    <li className={d.live.status === "canceled" ? "departure departure--canceled" : "departure"}>
+    <li
+      className={`departure ${ghost ? "departure--ghost" : d.live.status === "canceled" ? "departure--canceled" : ""}`}
+    >
       <div className="departure__line">
         <RouteBadge route={d.route} />
         <span className="departure__time">{clockTime(d.scheduled_at)}</span>
-        <span className={`live live--${d.live.status}`}>{LIVE_LABEL[d.live.status]}</span>
+        {ghost ? (
+          <GhostTag />
+        ) : (
+          <span className={`live live--${d.live.status}`}>{LIVE_LABEL[d.live.status]}</span>
+        )}
       </div>
       {d.headsign && <div className="departure__headsign">{destination(d.headsign)}</div>}
-      <div className="departure__history">
-        {h.early && h.late ? (
-          <>
-            {tr("Usually arrives", "Llegada habitual")}{" "}
-            <strong>
-              {clockTime(h.early)}–{clockTime(h.late)}
-            </strong>
-          </>
-        ) : (
-          tr("Not enough history for a range yet", "Aún no hay suficientes datos")
-        )}
-        {h.trips_judged >= MIN_TRIPS_FOR_MISS_RATE && h.missed_pct != null && h.missed_pct > 0 && (
-          <span className="departure__miss">
-            {" "}
-            · {Math.round(h.missed_pct)}
-            {tr("% of trips at this time never came", "% de los viajes a esta hora no llegaron")}
-          </span>
-        )}
-      </div>
+      {ghost ? (
+        <p className="departure__ghost">{ghostAdvice(ghost)}</p>
+      ) : (
+        <div className="departure__history">
+          {h.early && h.late ? (
+            <>
+              {tr("Usually arrives", "Llegada habitual")}{" "}
+              <strong>
+                {clockTime(h.early)}–{clockTime(h.late)}
+              </strong>
+            </>
+          ) : (
+            tr("Not enough history for a range yet", "Aún no hay suficientes datos")
+          )}
+          {h.trips_judged >= MIN_TRIPS_FOR_MISS_RATE &&
+            h.missed_pct != null &&
+            h.missed_pct > 0 && (
+              <span className="departure__miss">
+                {" "}
+                · {Math.round(h.missed_pct)}
+                {tr(
+                  "% of trips at this time never came",
+                  "% de los viajes a esta hora no llegaron",
+                )}
+              </span>
+            )}
+        </div>
+      )}
       {alertsAvailable && <AlertButton departure={d} stopId={stopId} />}
     </li>
   );

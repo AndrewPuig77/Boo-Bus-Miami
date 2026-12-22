@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { fetchReportCards, tidyName, type ReportCards } from "../api";
 import { GradeBadge } from "./GradeBadge";
+import { RouteGhostTag } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 
 const REFRESH_MS = 15 * 60 * 1000;
@@ -70,7 +71,9 @@ export function ReportCardList({ onSelectRoute }: { onSelectRoute: (id: string) 
             <button type="button" onClick={() => onSelectRoute(c.route_id)}>
               <GradeBadge grade={c.grade} />
               <RouteBadge route={c} />
-              <span className="ranking__name">{c.long_name ? tidyName(c.long_name) : ""}</span>
+              <span className="ranking__name">
+                {c.long_name ? tidyName(c.long_name) : ""} <RouteGhostTag routeId={c.route_id} />
+              </span>
               <span
                 className="ranking__value"
                 title={tr("Trips that showed up", "Viajes realizados")}
