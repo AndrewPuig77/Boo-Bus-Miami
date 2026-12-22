@@ -1,5 +1,6 @@
 import type { Preferences } from "./ranking";
 import { tr } from "./language";
+import { cityName } from "./routeNames";
 // Shapes of the backend's responses (backend/app/api) and small fetch helpers.
 
 export interface Vehicle {
@@ -431,14 +432,27 @@ const RAIL_SHORT: Record<string, string> = {
 };
 export function markerName(route: Pick<Route, "route_id" | "short_name">): string {
   const label = routeLabel(route);
-  return RAIL_SHORT[label.toUpperCase()] ?? label;
+  return RAIL_SHORT[label.toUpperCase()] ?? cityName(label) ?? label;
 }
 
 /** The name a rider would say out loud, where there is room for it. */
 export function routeName(route: Pick<Route, "route_id" | "short_name">): string {
   const label = routeLabel(route);
-  return RAIL_NAMES[label.toUpperCase()] ?? label;
+  return RAIL_NAMES[label.toUpperCase()] ?? cityName(label) ?? label;
 }
+
+/** "bus 9", "Coral Gables bus" or "Metrorail", for use in a sentence. */
+export function rideName(
+  route: Pick<Route, "route_id" | "short_name">,
+  routeType: number | null,
+): string {
+  const name = routeName(route);
+  if (routeType !== 3) return name;
+  return cityName(routeLabel(route))
+    ? tr(`${name} bus`, `autobús ${name}`)
+    : tr("bus ", "autobús ") + name;
+}
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Kept upper case when tidying names: directions and well-known abbreviations.
 const KEEP_UPPER = new Set([

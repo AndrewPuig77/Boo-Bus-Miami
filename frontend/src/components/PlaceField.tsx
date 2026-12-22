@@ -15,7 +15,9 @@ interface Props {
   onChange: (value: Endpoint | null) => void;
   allowMe: boolean;
   origin?: LatLon;
-  onPickOnMap: () => void;
+  onPickOnMap?: () => void;
+  /** The button that accepts a search result, when it isn't for a trip. */
+  action?: string;
   /** Offers "I'm on a bus or train", for the starting place. */
   buses?: LiveBuses;
   /** Told when the field opens or closes, so a tap on a bus can fill it. */
@@ -36,6 +38,7 @@ export function PlaceField({
   onChange,
   allowMe,
   onPickOnMap,
+  action,
   origin,
   buses,
   onEditing,
@@ -156,7 +159,7 @@ export function PlaceField({
     );
   }
 
-  if (riding && buses)
+  if (riding && buses && onPickOnMap)
     return (
       <div className="place place--editing">
         <span className="place__label">{label}</span>
@@ -188,25 +191,26 @@ export function PlaceField({
           }}
           aria-describedby={`${listId}-list`}
         />
-        <button
-          type="submit"
-          className="place__search"
-          disabled={text.trim().length < 3 || search.status === "searching"}
-        >
-          {search.status === "searching" ? "…" : tr("Search", "Buscar")}
-        </button>
+        {query.length > 0 && (
+          <button
+            type="submit"
+            className="place__search"
+            disabled={text.trim().length < 3 || search.status === "searching"}
+          >
+            {search.status === "searching" ? "…" : tr("Search", "Buscar")}
+          </button>
+        )}
         {value && (
           <button
             type="button"
             className="place__cancel"
-            aria-label={tr("Keep the current choice", "Mantener la selección")}
             onClick={() => {
               reset();
               setText("");
               setEditing(false);
             }}
           >
-            ×
+            {tr("Cancel", "Cancelar")}
           </button>
         )}
       </form>
@@ -226,7 +230,7 @@ export function PlaceField({
               </strong>
               <div>{selected.address}</div>
               <button type="button" onClick={() => choose({ ...selected, kind: "place" })}>
-                {allowMe ? tr("Start here", "Salir de aquí") : tr("Go here", "Ir aquí")}
+                {action ?? (allowMe ? tr("Start here", "Salir de aquí") : tr("Go here", "Ir aquí"))}
               </button>
               <button type="button" onClick={() => select(null)}>
                 {tr("Back to list", "Volver a la lista")}
@@ -262,7 +266,7 @@ export function PlaceField({
             </button>
           </li>
         )}
-        {!shown.length && (
+        {!shown.length && onPickOnMap && (
           <li>
             <button type="button" className="place__option" onClick={onPickOnMap}>
               <span className="place__icon place__icon--pin" aria-hidden />
@@ -301,18 +305,28 @@ export function PlaceField({
           <li className="place__note">
             {tr("Nothing found for “", "Sin resultados para “")}
             {search.query}
-            {tr(
-              "” in Miami-Dade. Try a street address, or choose on the map.",
-              "” en Miami-Dade. Prueba una dirección o elige en el mapa.",
-            )}
+            {onPickOnMap
+              ? tr(
+                  "” in Miami-Dade. Try a street address, or choose on the map.",
+                  "” en Miami-Dade. Prueba una dirección o elige en el mapa.",
+                )
+              : tr(
+                  "” in Miami-Dade. Try a street address.",
+                  "” en Miami-Dade. Prueba una dirección.",
+                )}
           </li>
         )}
         {!shown.length && search.status === "error" && (
           <li className="place__note" role="alert">
-            {tr(
-              "Place search isn't working right now. Choose on the map instead.",
-              "La búsqueda no está disponible. Elige en el mapa.",
-            )}
+            {onPickOnMap
+              ? tr(
+                  "Place search isn't working right now. Choose on the map instead.",
+                  "La búsqueda no está disponible. Elige en el mapa.",
+                )
+              : tr(
+                  "Place search isn't working right now. Try again later.",
+                  "La búsqueda no está disponible. Inténtalo más tarde.",
+                )}
           </li>
         )}
         {!shown.length && search.status === "idle" && text.trim().length > 0 && (

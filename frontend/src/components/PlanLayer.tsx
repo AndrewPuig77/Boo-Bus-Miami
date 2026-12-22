@@ -4,13 +4,14 @@ import { atTime } from "./TripChoice";
 import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
 import { divIcon } from "leaflet";
-import { Fragment, useEffect, useState } from "react";
-import { CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { Fragment, useEffect } from "react";
+import { CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import { markerName, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
-import { arrowsAlong, changeArrow, type Px } from "../arrows";
 import { useRidePaths } from "../ridePaths";
 import { useWalks, walkKey, walkLegs } from "../walks";
+import { MapArrows } from "./MapArrows";
+import { MapTags, type PlaceTag } from "./MapTags";
 import { isTrain, markerHtml } from "./ModeIcon";
 
 interface Props {
@@ -44,66 +45,15 @@ function rideLabel(r: RideLeg, color: string) {
   const metrorail = r.route_type === 1 || r.route_type === 2;
   return divIcon({
     className: "vehicle-marker",
-    html: markerHtml(
-      isTrain(r.route_type),
-      metrorail ? "" : markerName(r.route),
-      color,
-      "vehicle--label",
-    ),
+    html: markerHtml(isTrain(r.route_type), metrorail ? "" : markerName(r.route), color),
     iconSize: [0, 0],
   });
 }
 
-const ARROW_EVERY_PX = 75;
-// Dark, so it shows on any route's color.
-const ARROW = "#0f172a";
-// The ride's label sits on the line; an arrow under it would only peek out.
-const LABEL_PX = 34;
-
-function arrowIcon(angle: number, color: string, big: boolean) {
-  const size = big ? 30 : 22;
-  return divIcon({
-    className: "path-arrow",
-    html: `<svg width="${size}" height="${size}" viewBox="0 0 20 20" style="transform:rotate(${Math.round(angle)}deg)" aria-hidden="true"><path d="M4 2.5 17 10 4 17.5 7.5 10Z" fill="${color}" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke"/></svg>`,
-    iconSize: [size, size],
-  });
-}
-
-/** Arrowheads showing which way to travel along a line, or from one ride to the next. */
-function Arrows({
-  points,
-  color,
-  change = false,
-  label,
-}: {
-  points: Pt[];
-  color: string;
-  change?: boolean;
-  label?: Pt;
-}) {
-  const map = useMap();
-  const [, redraw] = useState(0);
-  useMapEvents({ moveend: () => redraw((n) => n + 1) });
-  const zoom = map.getZoom();
-  const line = points.map((p) => map.project(p, zoom));
-  const one = change ? changeArrow(line) : null;
-  const near = label && map.project(label, zoom);
-  const clear = (a: Px) => !near || Math.hypot(a.x - near.x, a.y - near.y) > LABEL_PX;
-  const view = map.getBounds().pad(0.2);
-  return (change ? (one ? [one] : []) : arrowsAlong(line, ARROW_EVERY_PX).filter(clear))
-    .map((a) => ({ ...a, at: map.unproject([a.x, a.y], zoom) }))
-    .filter((a) => view.contains(a.at))
-    .map((a, i) => (
-      <Marker
-        key={i}
-        position={a.at}
-        icon={arrowIcon(a.angle, color, change)}
-        interactive={false}
-        keyboard={false}
-        zIndexOffset={change ? 50 : -500}
-      />
-    ));
-}
+const routeLabelHere = (r: RideLeg) =>
+  r.route_type === 3 && /^\d/.test(markerName(r.route))
+    ? tr("bus ", "autobús ") + markerName(r.route)
+    : markerName(r.route);
 
 /** The chosen trip: dotted walks, each ride in its route's color, and where to get on and off. */
 export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
@@ -123,6 +73,17 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
     ];
     return { ...leg, real: !!path, points: path ? [ends[0], ...path, ends[1]] : ends };
   });
+
+  // Where to get on and off, in words. The destination and getting off matter most.
+  const tags: PlaceTag[] = [{ at: end, text: tr("Destination", "Destino") }];
+  for (const r of rides)
+    tags.push({ at: [r.alight.lat, r.alight.lon], text: tr("Get off here", "Baja aquí") });
+  for (const r of rides)
+    if (!r.on_board)
+      tags.push({
+        at: [r.board.lat, r.board.lon],
+        text: tr("Get on ", "Sube a ") + routeLabelHere(r),
+      });
 
   const key = journeyKey(option);
   useEffect(() => {
@@ -158,7 +119,7 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
         ),
       )}
       {walks.map((w, i) => (
-        <Arrows
+        <MapArrows
           key={`walk-arrows-${i}`}
           points={w.points}
           color={WALK}
@@ -203,7 +164,7 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
                 <Polyline positions={line} interactive={false} pathOptions={{ color, weight: 5 }} />
               </>
             )}
-            <Arrows points={full ? full.points : line} color={ARROW} label={middle} />
+            <MapArrows points={full ? full.points : line} label={middle} />
             {middle && (
               <Marker
                 position={middle}
@@ -247,6 +208,16 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
           {tr("Destination", "Destino")}
         </Tooltip>
       </CircleMarker>
+      <MapTags
+        tags={tags}
+        avoid={[
+          start,
+          ...rides.map((r) => {
+            const line = lineOf(r);
+            return line[Math.floor((line.length - 1) / 2)] ?? start;
+          }),
+        ]}
+      />
     </>
   );
 }

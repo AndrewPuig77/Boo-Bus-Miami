@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   fetchPlan,
-  routeName,
+  rideName,
   type LatLon,
   type Place,
   type Plan,
@@ -49,11 +49,12 @@ export function endpointName(e: Endpoint): string {
   if (e.kind === "me") return tr("My location", "Mi ubicación");
   if (e.kind === "pin") return tr("Point on the map", "Punto en el mapa");
   if (e.kind === "bus") {
-    const name = routeName(e.route);
+    const name = rideName(e.route, e.route.route_type);
+    const city = e.route.route_type === 3 && name.endsWith(" bus");
     return (
-      (e.route.route_type === 3
-        ? tr(`On bus ${name}`, `En el autobús ${name}`)
-        : tr("On ", "En ") + name) + (e.toward ? tr(" toward ", " hacia ") + e.toward : "")
+      (city ? "On the " : e.route.route_type === 3 ? tr("On ", "En el ") : tr("On ", "En ")) +
+      name +
+      (e.toward ? tr(" toward ", " hacia ") + e.toward : "")
     );
   }
   return e.name;

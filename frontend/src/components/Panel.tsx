@@ -289,6 +289,17 @@ export function Panel(props: Props) {
                       <span className="legend__count">{item.count}</span>
                     </li>
                   ))}
+                  <li>
+                    <span className="key-cross" aria-hidden>
+                      ✕
+                    </span>
+                    <span>
+                      {tr(
+                        "Bus with a problem. Don't wait for it.",
+                        "Autobús con problemas. No lo esperes.",
+                      )}
+                    </span>
+                  </li>
                 </ul>
               </div>
               <label className="check">

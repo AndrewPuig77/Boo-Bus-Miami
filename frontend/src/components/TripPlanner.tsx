@@ -3,6 +3,8 @@ import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
 import {
   clockTime,
+  capital,
+  rideName,
   routeName,
   delayText,
   tidyName,
@@ -69,7 +71,8 @@ function recordText(record: NonNullable<RideLeg["record"]>): string | null {
 }
 
 function ghostHeadline(leg: RideLeg): string {
-  const name = (leg.route_type === 3 ? tr("Bus ", "El autobús ") : "") + routeName(leg.route);
+  const ride = rideName(leg.route, leg.route_type);
+  const name = capital(leg.route_type === 3 ? tr("", "el ") + ride : ride);
   switch (leg.live.ghost_reason) {
     case "stopped":
       return name + tr(" isn't moving. Don't wait for it.", " no se mueve. No lo esperes.");
@@ -441,7 +444,7 @@ export function TripPlanner({
             <>
               <PlaceField
                 label={tr("From", "Origen")}
-                placeholder={tr("Starting address or place", "Lugar o dirección de origen")}
+                placeholder={tr("Address or place", "Dirección o lugar")}
                 value={from}
                 onChange={(e) => setFrom(e ?? { kind: "me" })}
                 allowMe
@@ -632,6 +635,33 @@ export function TripPlanner({
                 <button type="button" className="trip__map" onClick={onShowOnMap}>
                   {tr("Show on map", "Ver en el mapa")}
                 </button>
+                {(() => {
+                  // Getting on: from here the trip counts down the stops.
+                  const ride = opened.legs.find((l): l is RideLeg => l.type === "bus");
+                  if (state.savedAt || !ride || ride.on_board || ride.live.status !== "tracking")
+                    return null;
+                  return (
+                    <button
+                      type="button"
+                      className="big-button"
+                      onClick={() =>
+                        planner.setFrom({
+                          kind: "bus",
+                          trip_id: ride.trip_id,
+                          route: { ...ride.route, route_type: ride.route_type },
+                          toward: toward(ride),
+                          lat: ride.board.lat,
+                          lon: ride.board.lon,
+                          get_off: ride.alight.sequence,
+                        })
+                      }
+                    >
+                      {ride.route_type === 3
+                        ? tr("I'm on this bus now", "Ya voy en este autobús")
+                        : tr("I'm on this train now", "Ya voy en este tren")}
+                    </button>
+                  );
+                })()}
                 {!state.savedAt &&
                   opened.legs.some((l) => l.type === "bus" && l.route_type === 3) && (
                     <button className="saved-row" onClick={onFollow}>

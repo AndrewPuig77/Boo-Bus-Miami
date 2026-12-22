@@ -45,7 +45,7 @@ export function matchRoutes(routes: Route[], query: string): Route[] {
     .sort(
       (a, b) =>
         (q ? place(a) - place(b) : 0) ||
-        routeLabel(a).localeCompare(routeLabel(b), undefined, { numeric: true }),
+        routeName(a).localeCompare(routeName(b), undefined, { numeric: true }),
     );
 }
 

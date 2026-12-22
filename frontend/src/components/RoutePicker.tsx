@@ -1,7 +1,7 @@
 import { tr } from "../language";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 
-import { routeLabel, tidyName, type Route } from "../api";
+import { routeLabel, routeName, tidyName, type Route } from "../api";
 import { useFavorites } from "../storage";
 import { RouteGhostTag } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
@@ -26,6 +26,7 @@ function matches(route: Route, query: string): boolean {
   if (!q) return true;
   return (
     routeLabel(route).toLowerCase().startsWith(q) ||
+    routeName(route).toLowerCase().includes(q) ||
     (route.long_name ?? "").toLowerCase().includes(q)
   );
 }

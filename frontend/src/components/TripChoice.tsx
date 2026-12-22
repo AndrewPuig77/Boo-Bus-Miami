@@ -1,6 +1,8 @@
 import {
   clockTime,
   delayText,
+  capital,
+  rideName,
   routeName,
   tidyName,
   type LatLon,
@@ -16,7 +18,6 @@ import {
   walkMinutes,
   type Lost,
   type Priority,
-  risk,
   share,
   streetStop,
   timing,
@@ -126,6 +127,7 @@ export function TripControls({ planner }: { planner: Planner }) {
   );
 }
 
+/** The ride's number, edged in its route's color like its label and line on the map. */
 export function RideIcon({ leg }: { leg: RideLeg }) {
   const train = isTrain(leg.route_type);
   const mode =
@@ -138,7 +140,7 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
   return (
     <span
       className={`ride-icon ${train ? "ride-icon--train" : ""}`}
-      data-risk={leg.live.ghost_reason ? 2 : risk(leg)}
+      style={{ borderColor: `#${leg.route.color ?? "334155"}` }}
       title={mode + " " + label}
     >
       <ModeIcon train={train} />
@@ -389,7 +391,10 @@ export function FasterNote({ option }: { option: PlanOption }) {
   const { weak, arrive } = timing(option);
   const name =
     weak &&
-    (weak.ride.route_type === 3 ? tr("Bus ", "El autobús ") : "") + routeName(weak.ride.route);
+    capital(
+      (weak.ride.route_type === 3 ? tr("", "el ") : "") +
+        rideName(weak.ride.route, weak.ride.route_type),
+    );
   if (!weak || weak.missed < 5)
     return (
       <p className="faster-note">

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Circle, CircleMarker, Popup, useMap } from "react-leaflet";
 
 import { fetchNearbyStops, tidyName, type NearbyStop, type Route } from "../api";
+import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 import { StopDepartures } from "./StopLayer";
 
@@ -169,7 +170,7 @@ export function NearMe({
               bubblingMouseEvents={false}
               pathOptions={{ color: "#1e293b", weight: 3, fillColor: "#ffffff", fillOpacity: 1 }}
             >
-              <Popup>
+              <Popup {...CLEAR_OF_CONTROLS}>
                 <div className="near-stop">
                   <div className="near-stop__meta">
                     {Math.round(s.distance_m / 80) || 1} {tr("min walk ·", "min a pie ·")}{" "}

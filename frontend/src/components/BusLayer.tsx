@@ -1,6 +1,6 @@
 import { tr } from "../language";
-import { divIcon, type DivIcon } from "leaflet";
-import { useEffect, useState } from "react";
+import { divIcon, type DivIcon, type Popup as MapPopup, type PopupEvent } from "leaflet";
+import { useEffect, useRef, useState } from "react";
 import {
   CircleMarker,
   Marker,
@@ -18,6 +18,7 @@ import {
   fetchTrip,
   isOnTime,
   markerName,
+  routeName,
   tidyName,
   type Route,
   type TripDetail,
@@ -29,6 +30,7 @@ import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../l
 import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { isTrain, markerHtml } from "./ModeIcon";
+import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 
 interface Props {
@@ -39,6 +41,8 @@ interface Props {
   colorMode: ColorMode;
   /** A route or trip is chosen, so there are few enough vehicles to number them all. */
   numbered: boolean;
+  /** One route is on the map: its number on every bus would only hide the line. */
+  oneRoute?: boolean;
   /** The trips the rider is taking. The rest shrink to dots, so the path stays visible. */
   taking?: Set<string>;
   issues?: VehicleDelays["issues"];
@@ -146,7 +150,7 @@ function TripStats({
       <div className="bus-popup__row">
         <GradeBadge grade={route.grade} />
         <span>
-          {tr("Route", "Ruta")} {route.short_name ?? route.route_id}
+          {tr("Route", "Ruta")} {routeName(route)}
           {route.on_time_pct !== null && (
             <>
               {" "}
@@ -165,11 +169,13 @@ function TripStats({
 
 // From about here in, there is room for each vehicle's icon and number.
 const NUMBERED_ZOOM = 14;
+// And from here in, for bigger ones.
+const CLOSE_ZOOM = 16;
 
 // Reused, so an unchanged vehicle's marker isn't rebuilt on every update.
 const icons = new Map<string, DivIcon>();
-function vehicleIcon(train: boolean, label: string, color: string, faded: boolean) {
-  const html = markerHtml(train, label, color, faded ? "vehicle--faded" : "");
+function vehicleIcon(train: boolean, label: string, color: string, extra: string) {
+  const html = markerHtml(train, label, color, extra);
   let icon = icons.get(html);
   if (!icon) {
     icon = divIcon({ className: "vehicle-marker", html, iconSize: [0, 0], popupAnchor: [0, -14] });
@@ -197,6 +203,12 @@ export function BusLayer(props: Props) {
   useEffect(() => setOpenId(null), [clearSignal]);
   const openBus = openId ? vehicles.find((v) => v.vehicle_id === openId) : undefined;
   const { detail, failed } = useTripDetail(openBus?.trip_id ?? null);
+  // The popup grows once the trip's details arrive; bring its top back into view.
+  const popupRef = useRef<MapPopup | null>(null);
+  const loadedTrip = detail?.trip_id;
+  useEffect(() => {
+    if (loadedTrip) popupRef.current?.update();
+  }, [loadedTrip]);
   // GeoJSON is [lon, lat]; Leaflet wants [lat, lon].
   const path = detail?.shape?.coordinates.map(([lon, lat]) => [lat, lon] as [number, number]);
 
@@ -230,7 +242,7 @@ export function BusLayer(props: Props) {
           (trip && detail.shape ? pathBearing(detail.shape.coordinates, v) : undefined);
         const choosing = props.choosing && inService;
         const popup = choosing ? null : (
-          <Popup>
+          <Popup {...CLEAR_OF_CONTROLS}>
             <div className="bus-popup">
               {ghost && (
                 <strong className="ghost-notice">
@@ -254,8 +266,7 @@ export function BusLayer(props: Props) {
               </div>
               {route && route.long_name && (
                 <div className="bus-popup__row bus-popup__muted">
-                  {tr("Route", "Ruta")} {route.short_name ?? route.route_id} ·{" "}
-                  {tidyName(route.long_name)}
+                  {tr("Route", "Ruta")} {routeName(route)} · {tidyName(route.long_name)}
                 </div>
               )}
               {heading !== undefined && (
@@ -329,7 +340,10 @@ export function BusLayer(props: Props) {
         );
         const eventHandlers = {
           ...(choosing && { click: () => props.onBoard(v) }),
-          popupopen: () => setOpenId(v.vehicle_id),
+          popupopen: (e: PopupEvent) => {
+            popupRef.current = e.popup;
+            setOpenId(v.vehicle_id);
+          },
           popupclose: () => setOpenId((id) => (id === v.vehicle_id ? null : id)),
         };
         const train = isTrain(route?.route_type);
@@ -351,9 +365,16 @@ export function BusLayer(props: Props) {
               position={[v.lat, v.lon]}
               icon={vehicleIcon(
                 train,
-                numbers && !metrorail ? markerName(route) : "",
+                numbers && !metrorail && !props.oneRoute ? markerName(route) : "",
                 color,
-                faded,
+                [
+                  faded && "vehicle--faded",
+                  view.zoom >= CLOSE_ZOOM && "vehicle--close",
+                  // Solid, to tell the bus itself from the label on its line.
+                  props.taking?.has(v.trip_id ?? "") && "vehicle--taking",
+                ]
+                  .filter(Boolean)
+                  .join(" "),
               )}
               zIndexOffset={train ? 100 : 0}
               keyboard={false}
