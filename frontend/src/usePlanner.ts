@@ -1,7 +1,8 @@
+import { defaults, journeyKey, rank, settle, type Lost, type Preferences } from "./ranking";
 import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { fetchPlan, type LatLon, type Place, type Plan } from "./api";
 import { load, save } from "./storage";
@@ -66,10 +67,19 @@ function withoutLive(plan: Plan): Plan {
   return {
     ...plan,
     mode: "down",
-    options: plan.options.map((o) => ({
-      ...o,
-      legs: o.legs.map((leg) => (leg.type === "bus" ? { ...leg, live } : leg)),
-    })),
+    options: plan.options
+      .filter(
+        (o) =>
+          !o.legs.some((l) => l.type === "bus" && (l.live.possible_no_show || l.live.ghost_reason)),
+      )
+      .map((o) => ({
+        ...o,
+        legs: o.legs.map((leg) =>
+          leg.type === "bus"
+            ? { ...leg, live, next_departure_gap_s: null, forecast: undefined }
+            : leg,
+        ),
+      })),
   };
 }
 
@@ -77,7 +87,7 @@ const sameEndpoint = (a: Endpoint, b: Endpoint) => JSON.stringify(a) === JSON.st
 
 class PlanError extends Error {}
 
-function locate(): Promise<LatLon> {
+export function locate(): Promise<LatLon> {
   return new Promise((resolve, reject) => {
     if (!("geolocation" in navigator)) {
       reject(
@@ -112,6 +122,8 @@ function locate(): Promise<LatLon> {
 }
 
 export interface Planner {
+  preferences: Preferences;
+  changePreferences: (p: Preferences) => void;
   from: Endpoint;
   setFrom: (e: Endpoint) => void;
   to: Endpoint | null;
@@ -121,7 +133,16 @@ export interface Planner {
   state: PlanState;
   selected: number | null;
   setSelected: (i: number | null) => void;
+  /** Start over from the current results. */
   refresh: () => void;
+  /** Look for changes now, without moving the list. */
+  check: () => void;
+  /** Fresh results differ from the list on screen; showNewer() switches to them. */
+  newer: boolean;
+  showNewer: () => void;
+  /** Trips on screen that no longer work, by journeyKey. */
+  lost: Record<string, Lost>;
+  updating: boolean;
 }
 
 export function usePlanner(): Planner {
@@ -132,50 +153,105 @@ export function usePlanner(): Planner {
   const [picking, setPicking] = useState<PickTarget | null>(null);
   const [state, setState] = useState<PlanState>({ status: "idle" });
   const [selected, setSelected] = useState<number | null>(null);
+  const [preferences, change] = useState(() => ({
+    ...defaults,
+    ...load<Partial<Preferences>>("routing", {}),
+  }));
   const [run, setRun] = useState(0);
+  const [newer, setNewer] = useState(false);
+  const [lost, setLost] = useState<Record<string, Lost>>({});
+  const [updating, setUpdating] = useState(false);
+  const actions = useRef({ check: () => {}, showNewer: () => {} });
+  // The places the list on screen is for, so changing how it's sorted doesn't blank it.
+  const shownFor = useRef<string | null>(null);
 
   useEffect(() => {
     const restoring = run === 0 && from === initialTrip?.from && to === initialTrip.to;
     setSelected(null);
     if (!to || to.kind === "me") {
       save(SAVED_TRIP, null);
+      shownFor.current = null;
+      setNewer(false);
+      setLost({});
+      setUpdating(false);
       setState({ status: "idle" });
       return;
     }
     let cancelled = false;
     const controller = new AbortController();
-    (async () => {
+    const places = JSON.stringify([from, to]);
+    const keep = shownFor.current === places;
+    setUpdating(keep);
+    let previous: Plan | undefined;
+    let waiting: { plan: Plan; start: LatLon } | undefined;
+    let offline = false;
+    let busy = false;
+    function publish(plan: Plan, start: LatLon, savedAt?: number) {
+      const old = previous;
+      previous = plan;
+      waiting = undefined;
+      offline = savedAt !== undefined;
+      shownFor.current = places;
+      setNewer(false);
+      setLost({});
+      setState({ status: "done", plan, from: start, to: destination, savedAt });
+      setSelected((index) => {
+        if (old && index === null && old.options.length) return null;
+        const chosen = index === null ? null : old?.options[index];
+        if (chosen) {
+          const next = plan.options.findIndex((o) => journeyKey(o) === journeyKey(chosen));
+          if (next >= 0) return next;
+        }
+        if (restoring || !plan.options.length) return null;
+        return Math.max(
+          0,
+          plan.options.findIndex((o) => journeyKey(o) === plan.best),
+        );
+      });
+    }
+    const destination = to;
+    async function update() {
+      if (cancelled || busy) return;
+      busy = true;
       try {
         let start: LatLon = from.kind === "me" ? { lat: 0, lon: 0 } : from;
         if (from.kind === "me") {
-          setState({ status: "locating" });
+          if (!previous && !keep) setState({ status: "locating" });
           start = await locate();
         }
         if (cancelled) return;
-        setState({ status: "loading" });
-        const plan = await fetchPlan(start, to, controller.signal);
+        if (!previous && !keep) setState({ status: "loading" });
+        const raw = await fetchPlan(start, destination, preferences, controller.signal);
+        const plan = rank(raw, preferences);
         if (cancelled) return;
-        setState({ status: "done", plan, from: start, to });
+        const settled = previous && !offline ? settle(previous, plan) : null;
+        if (settled?.changed) {
+          previous = settled.plan;
+          waiting = { plan, start };
+          setState({ status: "done", plan: settled.plan, from: start, to: destination });
+          setNewer(true);
+          setLost(settled.lost);
+        } else publish(plan, start);
         save(SAVED_TRIP, {
           from,
-          to,
+          to: destination,
           start,
-          plan,
+          plan: raw,
           savedAt: Date.now(),
         } satisfies SavedTrip);
-        // Show the best trip on the map straight away.
-        setSelected(!restoring && plan.options.length ? 0 : null);
       } catch (err) {
         if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
         // No signal: fall back to the last trip found for the same places.
         const saved = savedTrip();
-        if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, to)) {
+        if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, destination)) {
           const { start, savedAt } = saved;
-          const plan = withoutLive(saved.plan);
-          setState({ status: "done", plan, from: start, to, savedAt });
-          setSelected(!restoring && plan.options.length ? 0 : null);
+          const plan = rank(withoutLive(saved.plan), preferences, Date.now());
+          publish(plan, start, savedAt);
           return;
         }
+        shownFor.current = null;
+        setNewer(false);
+        setLost({});
         setState({
           status: "error",
           message:
@@ -186,15 +262,38 @@ export function usePlanner(): Planner {
                   "No se pudo calcular el viaje. Comprueba tu conexión e inténtalo de nuevo.",
                 ),
         });
+      } finally {
+        busy = false;
+        if (!cancelled) setUpdating(false);
       }
-    })();
+    }
+    actions.current = {
+      check: () => void update(),
+      showNewer: () => {
+        if (waiting) publish(waiting.plan, waiting.start);
+      },
+    };
+    void update();
+    const tick = () => {
+      if (!document.hidden && previous) void update();
+    };
+    const timer = window.setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
     return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
       cancelled = true;
       controller.abort();
     };
-  }, [from, to, run, initialTrip]);
+  }, [from, to, run, initialTrip, preferences]);
 
   return {
+    preferences,
+    changePreferences: (p) => {
+      save("routing", p);
+      change(p);
+      setRun((n) => n + 1);
+    },
     from,
     setFrom,
     to,
@@ -205,5 +304,10 @@ export function usePlanner(): Planner {
     selected,
     setSelected,
     refresh: () => setRun((n) => n + 1),
+    check: () => actions.current.check(),
+    newer,
+    showNewer: () => actions.current.showNewer(),
+    lost,
+    updating,
   };
 }

@@ -1,3 +1,4 @@
+import type { Preferences } from "./ranking";
 import { tr } from "./language";
 // Shapes of the backend's responses (backend/app/api) and small fetch helpers.
 
@@ -169,6 +170,7 @@ export interface TripDetail {
     on_time_pct: number | null;
     showed_up_pct: number | null;
   };
+  stop_path?: [number, number][] | null; // Full stop sequence when no street geometry exists
   shape: { type: "LineString"; coordinates: [number, number][] } | null;
   progress: { stops_total: number; stops_passed: number };
   // The last stop the bus has passed, and how late it was there.
@@ -210,7 +212,9 @@ export interface NearbyStop extends Omit<Stop, "directions"> {
   distance_m: number;
   route_ids: string[];
 }
+export type GhostReason = "stopped" | "late" | "unconfirmed";
 export interface VehicleDelays {
+  issues?: Record<string, { trip_id: string; reason: GhostReason }>;
   server_time: string;
   delays: Record<string, number>; // vehicle_id -> seconds late (negative: early)
 }
@@ -238,6 +242,7 @@ export interface Place {
 }
 
 export interface PlanStop {
+  wheelchair?: boolean | null;
   stop_id: string;
   name: string | null;
   code: string | null;
@@ -254,6 +259,14 @@ export interface WalkLeg {
 }
 
 export interface RideLeg {
+  forecast?: {
+    adjustment_s: number;
+    segments: number;
+    traffic_s: number;
+    incident: "crash" | "blockage" | "congestion" | null;
+  };
+  next_departure_gap_s?: number | null;
+  wheelchair?: boolean | null;
   type: "bus";
   trip_id: string;
   route: RouteInfo;
@@ -261,24 +274,28 @@ export interface RideLeg {
   direction_id: number | null;
   headsign: string | null;
   last_stop: string | null;
-  board: PlanStop & { at: string };
-  alight: PlanStop & { at: string };
+  board: PlanStop & { at: string; delays_s?: number[] };
+  alight: PlanStop & { at: string; delays_s?: number[] };
   stops: number;
   path: [number, number][]; // [lat, lon] of each stop on the ride
   record: {
     grade: Grade | null;
     judged: number;
     showed_up_pct: number | null;
+    on_time_pct?: number | null;
     ghost_pct: number | null;
     typical_delay_s: number | null;
   } | null;
   live: {
+    possible_no_show?: boolean;
+    ghost_reason?: GhostReason;
     // scheduled: not due yet. not_tracking: due soon, but no bus is on the road for it.
     // untracked: a route that never reports positions. unknown: live data is down.
     status: "tracking" | "not_tracking" | "scheduled" | "untracked" | "unknown";
     vehicle_id: string | null;
     delay_s: number | null;
     route_running_late_s: number | null;
+    gps_age_s?: number | null;
   };
 }
 
@@ -296,12 +313,16 @@ export type PlanNote =
   "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule";
 
 export interface Plan {
+  possibleNoShows?: RideLeg[];
   server_time: string;
   distance_m: number;
   walk_only_s: number;
   mode: LiveMode | null;
   options: PlanOption[];
   note: PlanNote | null;
+  /** Set by rank(): the trip to show first, and a quicker but less reliable one worth offering. */
+  best?: string;
+  faster?: string;
 }
 
 export interface LatLon {
@@ -311,9 +332,18 @@ export interface LatLon {
 
 export const fetchPlaces = (query: string, signal?: AbortSignal) =>
   getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
-export const fetchPlan = (from: LatLon, to: LatLon, signal?: AbortSignal) =>
+/** The way on foot between two points: its real length and its path, as [lat, lon]. */
+export interface Walk {
+  distance_m: number;
+  path: [number, number][];
+}
+export const fetchWalk = (from: LatLon, to: LatLon) =>
+  getJson<Walk>(
+    `/api/walk?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}`,
+  );
+export const fetchPlan = (from: LatLon, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
   getJson<Plan>(
-    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}`,
+    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}`,
     signal,
   );
 
@@ -328,6 +358,32 @@ export function clockTime(iso: string): string {
 
 export function routeLabel(route: Pick<Route, "route_id" | "short_name">): string {
   return route.short_name ?? route.route_id;
+}
+
+const RAIL_NAMES: Record<string, string> = {
+  // Metrorail is one route in the county's schedule; "toward" tells the lines apart.
+  "2600": "Metrorail",
+  MMI: tr("Metromover Inner Loop", "Metromover circuito interior"),
+  MMO: tr("Metromover Outer Loop", "Metromover circuito exterior"),
+  MIA: tr("Airport train", "Tren del aeropuerto"),
+};
+
+// Short enough to sit on a moving marker.
+const RAIL_SHORT: Record<string, string> = {
+  "2600": "Metrorail",
+  MMI: tr("Mover Inner", "Mover int."),
+  MMO: tr("Mover Outer", "Mover ext."),
+  MIA: tr("Airport", "Aeropuerto"),
+};
+export function markerName(route: Pick<Route, "route_id" | "short_name">): string {
+  const label = routeLabel(route);
+  return RAIL_SHORT[label.toUpperCase()] ?? label;
+}
+
+/** The name a rider would say out loud, where there is room for it. */
+export function routeName(route: Pick<Route, "route_id" | "short_name">): string {
+  const label = routeLabel(route);
+  return RAIL_NAMES[label.toUpperCase()] ?? label;
 }
 
 // Kept upper case when tidying names: directions and well-known abbreviations.
@@ -381,3 +437,16 @@ export function delayText(seconds: number): string {
 export function isOnTime(seconds: number): boolean {
   return seconds >= -60 && seconds <= 300;
 }
+
+export interface Incident {
+  lat: number;
+  lon: number;
+  reported_at: string;
+  kind: "crash" | "blockage" | "congestion";
+  road: string;
+  detail: string;
+  blocked: boolean;
+}
+
+export const fetchIncidents = (signal: AbortSignal) =>
+  getJson<Incident[]>("/api/incidents", signal);

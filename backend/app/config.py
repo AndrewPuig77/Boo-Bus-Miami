@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     retention_months: int = 11
 
     # API: vehicles not heard from in this long are left off the map.
+    traffic_reports: bool = False
     vehicle_max_age_s: int = 1800
 
     # Commute alerts (browser push). Generate a key pair with `python -m app.alerts.keys`;
@@ -41,6 +42,10 @@ class Settings(BaseSettings):
     # to name itself in the User-Agent. Empty URL turns place search off.
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
     geocoder_user_agent: str = "ghost-bus-miami (+https://github.com/AndrewPuig77/ghost-bus-miami)"
+
+    # Walking distances and paths (OSRM, foot profile). The public server allows light use, at
+    # most one request a second. Empty goes back to straight-line estimates.
+    walk_router_url: str = "https://routing.openstreetmap.de/routed-foot"
 
     @property
     def psycopg_dsn(self) -> str:

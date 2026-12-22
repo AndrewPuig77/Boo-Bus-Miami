@@ -7,12 +7,15 @@ Shared clients (Redis, the Postgres pool, the update broadcaster) are created on
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
-from app.api import alerts, live, plan, reliability, schedule, trips
+from app.api import alerts, live, plan, reliability, schedule, trips, walking
+from app.api.forecast import Forecast, repeat
+from app.api.road_events import current
 from app.config import Settings, get_settings
 
 
@@ -33,7 +36,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Start serving once the update relay is subscribed (or after 5s regardless).
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(ready.wait(), 5)
-                yield
+                forecast = app.state.forecast = Forecast()
+                jobs = [
+                    asyncio.create_task(repeat(forecast.history, pool, 21600)),
+                    asyncio.create_task(repeat(forecast.traffic, pool, 60)),
+                ]
+                if cfg.traffic_reports:
+                    jobs.append(asyncio.create_task(repeat(forecast.incidents, pool, 180)))
+                try:
+                    yield
+                finally:
+                    for job in jobs:
+                        job.cancel()
+                    await asyncio.gather(*jobs, return_exceptions=True)
         finally:
             relay.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -47,6 +62,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alerts.router)
     app.include_router(trips.router)
     app.include_router(plan.router)
+    app.include_router(walking.router)
+
+    @app.get("/api/incidents")
+    async def incidents():
+        return current(app.state.forecast.events, datetime.now(UTC))
 
     @app.get("/health")
     def health() -> dict[str, str]:

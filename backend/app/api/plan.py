@@ -1,10 +1,10 @@
-"""Trip planner: which buses get you from one place to another, with at most one transfer.
+"""Trip planner: which buses get you from one place to another, with up to three transfers.
 
 - /api/places?q=: addresses and places in Miami-Dade, looked up on OpenStreetMap's
   Nominatim. Its usage policy allows one lookup a second and no search-as-you-type, so
   lookups are spaced out, cached, and only made when someone submits a search.
 - /api/plan: the best trips leaving in the next 90 minutes, each as its steps in order
-  (walk, bus, maybe a short walk to a second bus, walk), with how each bus is doing now
+  (walking and up to four rides), with how each bus is doing now
   and how its route has done lately.
 
 Planning runs on the timetable. A trip that looks fast on a route whose buses often don't
@@ -13,17 +13,19 @@ show up is marked as such, which is the point of planning here instead of anywhe
 
 import asyncio
 import json
-import math
 import statistics
 import time as clock
 from datetime import datetime, timedelta
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import sql
 from redis.exceptions import RedisError
 
-from app.api import trips
+from app.api import trips, walking
+from app.api.connections import longer_paths
+from app.api.disruptions import metres_between
 from app.api.live import current_mode, current_vehicles, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
@@ -31,7 +33,8 @@ from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin, services_c
 
 router = APIRouter()
 
-# Walking: straight-line distance stretched for street corners, at an easy pace.
+# Walking, at an easy pace. Distances to and from stops follow real paths when the walking
+# server answers; otherwise they are straight lines stretched for street corners.
 WALK_SPEED_MS = 1.2
 WALK_DETOUR = 1.25
 WALK_RADIUS_M = 800  # about a 12-minute walk to or from a stop
@@ -43,10 +46,9 @@ MIN_TRANSFER_S = 120  # time to get off one bus and be ready for the next
 BOARD_WITHIN = timedelta(minutes=90)
 ARRIVE_WITHIN = timedelta(hours=4)
 FIRST_BUSES_PER_ROUTE = 2  # first-leg trips tried per route and direction
-MAX_DIRECT = 3
-MAX_TRANSFER = 3
-# A transfer is shown next to direct buses only if it saves at least this much time.
-TRANSFER_MUST_SAVE_S = 5 * 60
+# Keep alternatives available for live ranking, even when a direct ride exists.
+MAX_DIRECT = 10
+MAX_TRANSFER = 12
 NOT_TRACKING_WITHIN = timedelta(minutes=15)
 HISTORY_DAYS = 30
 
@@ -55,18 +57,18 @@ def walk_seconds(metres: float) -> int:
     return round(metres * WALK_DETOUR / WALK_SPEED_MS)
 
 
-def metres_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = p2 - p1, math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * 6_371_000 * math.asin(math.sqrt(a))
+def path_seconds(metres: float) -> int:
+    """Time to walk a distance measured along the path itself."""
+    return round(metres / WALK_SPEED_MS)
 
 
 NEAR_STOPS = """
 WITH here AS (SELECT ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography AS pt)
-SELECT s.stop_id, ST_Distance(s.geom, here.pt) AS distance_m
+SELECT s.stop_id, ST_Distance(s.geom, here.pt) AS distance_m,
+       ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon
 FROM stops s, here
 WHERE s.feed_version_id = %(v)s AND ST_DWithin(s.geom, here.pt, %(radius)s)
+  AND (NOT %(accessible)s OR s.wheelchair IS TRUE)
 ORDER BY s.geom <-> here.pt
 LIMIT %(limit)s
 """
@@ -82,7 +84,7 @@ board AS (
            coalesce(st.departure_secs, st.arrival_secs) AS dep
     FROM o
     JOIN stop_times st ON st.feed_version_id = %(v)s AND st.stop_id = o.stop_id
-    JOIN trips t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
+    JOIN eligible t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
     JOIN services ON services.service_id = t.service_id
     WHERE coalesce(st.departure_secs, st.arrival_secs) BETWEEN %(now)s + o.walk_s AND %(board_by)s
 )"""
@@ -99,6 +101,7 @@ FROM board b
 JOIN stop_times a ON a.feed_version_id = %(v)s AND a.trip_id = b.trip_id
     AND a.stop_sequence > b.stop_sequence
 JOIN d ON d.stop_id = a.stop_id
+WHERE b.walk_s + d.walk_s <= %(max_walk)s
 ORDER BY b.trip_id, coalesce(a.arrival_secs, a.departure_secs) + d.walk_s, b.walk_s, b.dep DESC
 """
 
@@ -135,7 +138,7 @@ last_trips AS (
            coalesce(st.arrival_secs, st.departure_secs) AS arr2, d.walk_s AS walk_from
     FROM d
     JOIN stop_times st ON st.feed_version_id = %(v)s AND st.stop_id = d.stop_id
-    JOIN trips t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
+    JOIN eligible t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
     JOIN services ON services.service_id = t.service_id
     WHERE coalesce(st.arrival_secs, st.departure_secs) BETWEEN %(now)s AND %(arrive_by)s
     ORDER BY st.trip_id, coalesce(st.arrival_secs, st.departure_secs) + d.walk_s
@@ -154,6 +157,7 @@ near AS (
     FROM xstops xs
     JOIN stops s1 ON s1.feed_version_id = %(v)s AND s1.stop_id = xs.alight1
     JOIN stops s2 ON s2.feed_version_id = %(v)s
+        AND (NOT %(accessible)s OR (s1.wheelchair AND s2.wheelchair))
         AND ST_DWithin(s2.geom, s1.geom, %(xfer_radius)s)
 ),
 options AS (
@@ -164,6 +168,7 @@ options AS (
     JOIN leg2 l2 ON l2.board2 = n.board2
         AND l2.dep2 >= l1.arr1 + %(min_xfer)s + round(n.xfer_m * %(walk_factor)s)
     WHERE l1.route1 <> l2.route2
+      AND l1.walk_to + l2.walk_from + round(n.xfer_m * %(walk_factor)s) <= %(max_walk)s
     ORDER BY l1.route1, l1.dir1, l2.route2, l2.dir2,
              l2.arr2 + l2.walk_from, l1.walk_to + l2.walk_from + n.xfer_m, l1.dep1 DESC,
              l2.dep2 - l1.arr1
@@ -174,7 +179,7 @@ LIMIT %(limit)s
 """
 
 STOPS_BY_ID = """
-SELECT stop_id, name, code, round(ST_Y(geom::geometry)::numeric, 6)::float8 AS lat,
+SELECT stop_id, name, code, wheelchair, round(ST_Y(geom::geometry)::numeric, 6)::float8 AS lat,
        round(ST_X(geom::geometry)::numeric, 6)::float8 AS lon
 FROM stops WHERE feed_version_id = %s AND stop_id = ANY(%s)
 """
@@ -182,7 +187,10 @@ FROM stops WHERE feed_version_id = %s AND stop_id = ANY(%s)
 # Rail headsigns are service notes ("single track after 8 PM"), so the last stop is
 # kept too, to say which way a train is going.
 TRIPS_BY_ID = """
-SELECT t.trip_id, t.route_id, t.direction_id, t.headsign, r.route_type,
+SELECT t.trip_id, t.route_id, t.direction_id, t.headsign, r.route_type, t.wheelchair,
+       (SELECT coalesce(st.departure_secs, st.arrival_secs) FROM stop_times st
+        WHERE st.feed_version_id=t.feed_version_id AND st.trip_id=t.trip_id
+        ORDER BY st.stop_sequence LIMIT 1) AS start_secs,
        (SELECT s.name FROM stop_times st
         JOIN stops s ON s.feed_version_id = st.feed_version_id AND s.stop_id = st.stop_id
         WHERE st.feed_version_id = t.feed_version_id AND st.trip_id = t.trip_id
@@ -192,9 +200,28 @@ JOIN routes r ON r.feed_version_id = t.feed_version_id AND r.route_id = t.route_
 WHERE t.feed_version_id = %s AND t.trip_id = ANY(%s)
 """
 
+# Next scheduled ride serving the same stop pair in order on this service day.
+# Reuse the eligibility filter so a wheelchair search never advertises an unusable backup.
+BACKUPS = """
+WITH {services}
+SELECT p.i, min(coalesce(b.departure_secs, b.arrival_secs)) - p.dep AS gap_s
+FROM unnest(%(trips)s::text[], %(boards)s::text[], %(ends)s::text[], %(deps)s::int[])
+    WITH ORDINALITY AS p(trip_id, board, alight, dep, i)
+JOIN trips orig ON orig.feed_version_id = %(v)s AND orig.trip_id = p.trip_id
+JOIN stop_times b ON b.feed_version_id = %(v)s AND b.stop_id = p.board
+    AND coalesce(b.departure_secs, b.arrival_secs) > p.dep
+JOIN eligible t ON t.feed_version_id = b.feed_version_id AND t.trip_id = b.trip_id
+    AND t.route_id = orig.route_id AND t.direction_id IS NOT DISTINCT FROM orig.direction_id
+    AND t.trip_id <> orig.trip_id
+JOIN services ON services.service_id = t.service_id
+JOIN stop_times a ON a.feed_version_id = t.feed_version_id AND a.trip_id = t.trip_id
+    AND a.stop_id = p.alight AND a.stop_sequence > b.stop_sequence
+GROUP BY p.i, p.dep
+"""
+
 # The stops each ride passes, in order, to draw the ride on the map.
 RIDE_PATHS = """
-SELECT r.i, st.stop_sequence,
+SELECT r.i, st.stop_sequence, st.stop_id, coalesce(st.arrival_secs,st.departure_secs) AS secs,
        round(ST_Y(s.geom::geometry)::numeric, 6)::float8 AS lat,
        round(ST_X(s.geom::geometry)::numeric, 6)::float8 AS lon
 FROM unnest(%(trips)s::text[], %(lo)s::int[], %(hi)s::int[])
@@ -206,11 +233,18 @@ ORDER BY r.i, st.stop_sequence
 """
 
 
-async def near_stops(pool, version: int, lat: float, lon: float) -> list[dict]:
+async def near_stops(pool, version: int, lat: float, lon: float, accessible: bool) -> list[dict]:
     rows = await fetch_all(
         pool,
         NEAR_STOPS,
-        {"v": version, "lat": lat, "lon": lon, "radius": WALK_RADIUS_M, "limit": WALK_STOPS},
+        {
+            "v": version,
+            "lat": lat,
+            "lon": lon,
+            "radius": WALK_RADIUS_M,
+            "limit": WALK_STOPS,
+            "accessible": accessible,
+        },
     )
     for r in rows:
         r["walk_s"] = walk_seconds(r["distance_m"])
@@ -227,18 +261,39 @@ def ride_rows(rows: list[dict], legs: int) -> list[list[tuple]]:
     return [[ride(r, n) for n in range(1, legs + 1)] for r in rows]
 
 
-async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
+async def measure_walks(request, start: tuple, end: tuple, origin: list, dest: list) -> None:
+    """Replace the estimated walks to and from stops with real ones, where known."""
+    stops = [*origin, *dest]
+    found = await walking.distances(request, [start, end], [(s["lat"], s["lon"]) for s in stops])
+    for i, s in enumerate(stops):
+        metres = found[0 if i < len(origin) else 1][i]
+        if metres is not None:
+            s["walk_s"] = path_seconds(metres)
+
+
+async def plan_day(
+    request,
+    pool,
+    day,
+    now: datetime,
+    start: tuple,
+    end: tuple,
+    max_walk_s: int,
+    mode: str,
+    accessible: bool,
+) -> dict:
     """Options on one service day's schedule, or a note on why there are none."""
     version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
     if not version:
         return {"options": [], "note": "no_schedule"}
     v = version[0]["id"]
-    origin_stops = await near_stops(pool, v, *start)
-    dest_stops = await near_stops(pool, v, *end)
+    origin_stops = await near_stops(pool, v, *start, accessible)
+    dest_stops = await near_stops(pool, v, *end, accessible)
     if not origin_stops:
         return {"options": [], "note": "no_stops_near_start"}
     if not dest_stops:
         return {"options": [], "note": "no_stops_near_end"}
+    await measure_walks(request, start, end, origin_stops, dest_stops)
 
     origin = service_day_origin(day)
     now_s = int((now - origin).total_seconds())
@@ -256,9 +311,27 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
         "xfer_radius": TRANSFER_RADIUS_M,
         "min_xfer": MIN_TRANSFER_S,
         "walk_factor": WALK_DETOUR / WALK_SPEED_MS,
-        "limit": MAX_TRANSFER * 4,
+        "limit": MAX_TRANSFER,
+        "max_walk": max_walk_s,
+        "accessible": accessible,
+        "mode": mode,
     }
-    prefix = sql.SQL(_PREFIX).format(services=services_cte(day))
+    # Filter before taking the first departure per route in every search round.
+    services = services_cte(day) + sql.SQL("""
+    , eligible AS NOT MATERIALIZED (
+        SELECT t.* FROM trips t
+        JOIN routes r USING (feed_version_id, route_id)
+        WHERE t.feed_version_id = %(v)s AND (NOT %(accessible)s OR t.wheelchair IS TRUE)
+          AND NOT EXISTS (
+              SELECT 1 FROM trip_status ts
+              WHERE ts.service_date = %(day)s AND ts.trip_id = t.trip_id
+                AND ts.status = 'canceled'
+          )
+          AND (%(mode)s = 'all' OR (%(mode)s = 'bus' AND r.route_type = 3)
+               OR (%(mode)s = 'metro' AND r.route_type IN (1, 2)))
+    )
+    """)
+    prefix = sql.SQL(_PREFIX).format(services=services)
     direct = await fetch_all(pool, prefix + sql.SQL(_DIRECT), params)
     # Fastest bus per route and direction.
     best: dict[tuple, dict] = {}
@@ -267,17 +340,14 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
     direct = list(best.values())[:MAX_DIRECT]
     transfer = await fetch_all(pool, prefix + sql.SQL(_TRANSFER), params)
 
-    if direct:
-        fastest = min(r["arr1"] + r["walk_from"] for r in direct)
-        transfer = [
-            r for r in transfer if r["arr2"] + r["walk_from"] <= fastest - TRANSFER_MUST_SAVE_S
-        ]
-    transfer = transfer[:MAX_TRANSFER]
-
     rides = ride_rows(direct, 1) + ride_rows(transfer, 2)
-    walks = [(r["walk_to"], r["walk_from"], None) for r in direct] + [
-        (r["walk_to"], r["walk_from"], r["xfer_m"]) for r in transfer
+    walks = [(r["walk_to"], r["walk_from"], ()) for r in direct] + [
+        (r["walk_to"], r["walk_from"], (r["xfer_m"],)) for r in transfer
     ]
+    if len(rides) < 3:
+        for _, path, last_walk in await longer_paths(pool, services, params, walk_seconds):
+            rides.append(list(path.rides))
+            walks.append((path.initial, last_walk, path.changes))
     if not rides:
         return {"options": [], "note": "no_buses"}
 
@@ -286,7 +356,20 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
     trip_ids = list({leg[0] for ride in rides for leg in ride})
     trip_info = {t["trip_id"]: t for t in await fetch_all(pool, TRIPS_BY_ID, (v, trip_ids))}
     flat = [leg for ride in rides for leg in ride]
+    backups = await fetch_all(
+        pool,
+        sql.SQL(BACKUPS).format(services=services),
+        {
+            **params,
+            "trips": [leg[0] for leg in flat],
+            "boards": [leg[1] for leg in flat],
+            "ends": [leg[4] for leg in flat],
+            "deps": [leg[3] for leg in flat],
+        },
+    )
+    gaps = {row["i"]: row["gap_s"] for row in backups}
     paths: dict[int, list] = {}
+    segments: dict[int, list] = {}
     for p in await fetch_all(
         pool,
         RIDE_PATHS,
@@ -297,6 +380,8 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
             "hi": [leg[5] for leg in flat],
         },
     ):
+        stamp = origin + timedelta(seconds=p["secs"]) if p["secs"] is not None else None
+        segments.setdefault(p["i"], []).append((p["stop_id"], stamp))
         paths.setdefault(p["i"], []).append([p["lat"], p["lon"]])
 
     def at(secs: int) -> datetime:
@@ -308,13 +393,14 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
 
     options = []
     n = 0
-    for ride, (walk_to, walk_from, xfer_m) in zip(rides, walks, strict=True):
+    for ride, (walk_to, walk_from, changes) in zip(rides, walks, strict=True):
         legs: list[dict] = []
         first, last = ride[0], ride[-1]
         legs.append({"type": "walk", "to": place(first[1]), "duration_s": walk_to})
         for i, (trip_id, board, _, dep, alight, _, arr) in enumerate(ride):
             n += 1
-            if i == 1:
+            if i:
+                xfer_m = changes[i - 1]
                 legs.append(
                     {
                         "type": "walk",
@@ -334,11 +420,18 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
                     "direction_id": info.get("direction_id"),
                     "headsign": info.get("headsign"),
                     "route_type": info.get("route_type"),
+                    "wheelchair": info.get("wheelchair"),
+                    "next_departure_gap_s": gaps.get(n),
+                    "_day": day,
+                    "_start": at(info["start_secs"])
+                    if info.get("start_secs") is not None
+                    else None,
                     "last_stop": info.get("last_stop"),
                     "board": {**place(board), "at": at(dep)},
                     "alight": {**place(alight), "at": at(arr)},
                     "stops": max(len(path) - 1, 1),
                     "path": path,
+                    "_segments": segments.get(n, []),
                 }
             )
         legs.append({"type": "walk", "to": None, "duration_s": walk_from})
@@ -347,11 +440,60 @@ async def plan_day(pool, day, now: datetime, start: tuple, end: tuple) -> dict:
                 "transfers": len(ride) - 1,
                 "leave_at": at(first[3] - walk_to),
                 "arrive_at": at(last[6] + walk_from),
-                "walk_s": walk_to + walk_from + (walk_seconds(xfer_m) if xfer_m else 0),
+                "walk_s": walk_to + walk_from + sum(map(walk_seconds, changes)),
                 "legs": legs,
             }
         )
     return {"options": options, "note": None}
+
+
+# Comparable stop observations, batched across all candidates. Match the local weekday
+# and time within an hour, using Miami local time.
+STOP_HISTORY = """
+WITH points AS (
+    SELECT * FROM unnest(%(routes)s::text[], %(dirs)s::int[], %(stops)s::text[],
+                         %(times)s::timestamptz[]) WITH ORDINALITY
+    AS p(route_id, direction_id, stop_id, target, i)
+), observations AS (
+    SELECT p.i, a.delay_s, a.scheduled_at,
+           a.scheduled_at AT TIME ZONE 'America/New_York' AS local_at,
+           p.target AT TIME ZONE 'America/New_York' AS local_target
+    FROM points p JOIN stop_arrivals a ON a.stop_id = p.stop_id
+        AND a.route_id = p.route_id AND a.direction_id IS NOT DISTINCT FROM p.direction_id
+    WHERE a.service_date >= %(since)s AND a.observed_at < %(now)s
+)
+SELECT i, (array_agg(delay_s ORDER BY scheduled_at DESC))[1:100] AS delays
+FROM observations
+WHERE extract(isodow FROM local_at) = extract(isodow FROM local_target)
+  AND abs(extract(epoch FROM (local_at::time - local_target::time))) <= 3600
+GROUP BY i
+"""
+
+
+async def add_stop_history(pool, legs, now):
+    points = {}
+    for leg in legs:
+        for key in ("board", "alight"):
+            stop = leg[key]
+            point = (leg["route_id"], leg["direction_id"], stop["stop_id"], stop["at"])
+            points.setdefault(point, []).append(stop)
+    routes, dirs, stops, times = zip(*points, strict=True)
+    rows = await fetch_all(
+        pool,
+        STOP_HISTORY,
+        {
+            "routes": list(routes),
+            "dirs": list(dirs),
+            "stops": list(stops),
+            "times": list(times),
+            "since": current_service_day(now) - timedelta(days=90),
+            "now": now,
+        },
+    )
+    groups = list(points.values())
+    for row in rows:
+        for stop in groups[row["i"] - 1]:
+            stop["delays_s"] = sorted(row["delays"])
 
 
 async def add_reliability(request: Request, options: list[dict], now: datetime) -> str:
@@ -360,6 +502,7 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     bus_legs = [leg for o in options for leg in o["legs"] if leg["type"] == "bus"]
     route_ids = list({leg["route_id"] for leg in bus_legs if leg["route_id"]})
     names = await route_names(pool, route_ids)
+    await add_stop_history(pool, bus_legs, now)
     since = current_service_day(now) - timedelta(days=HISTORY_DAYS)
     totals = {
         r["route_id"]: card(r, 0)
@@ -374,12 +517,15 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     mode = await current_mode(redis)
     by_trip: dict[str, dict] = {}
     delays: dict[str, int] = {}
+    issues = {}
     if mode != "down":
         max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
             vehicles = await current_vehicles(redis, max_age)
             by_trip = {v["trip_id"]: v for v in vehicles if v.get("trip_id")}
-            delays = (await trips.vehicle_delays(request))["delays"]
+            snapshot = await trips.vehicle_delays(request)
+            delays = snapshot["delays"]
+            issues = snapshot.get("issues", {})
         except RedisError:
             mode = "down"
     # How late each route and direction is running right now, from its buses on the road.
@@ -392,12 +538,32 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             key = (v.get("route_id"), v.get("direction_id"))
             running.setdefault(key, []).append(delays[v["vehicle_id"]])
 
+    # A missing ping alone is not evidence of a no-show. Require a healthy feed,
+    # another recent vehicle on the route and a trip already due to be underway.
+    active_routes = {
+        v.get("route_id")
+        for v in by_trip.values()
+        if timedelta(0) <= now - datetime.fromisoformat(v["gps_ts"]) <= timedelta(seconds=90)
+    }
+    suspects = []
+
     for leg in bus_legs:
+        service_day, start = leg.pop("_day", None), leg.pop("_start", None)
         route_id = leg.pop("route_id")
         leg["route"] = names.get(route_id, {"route_id": route_id})
         c = totals.get(route_id)
         leg["record"] = (
-            {k: c[k] for k in ("grade", "judged", "showed_up_pct", "ghost_pct", "typical_delay_s")}
+            {
+                k: c[k]
+                for k in (
+                    "grade",
+                    "judged",
+                    "showed_up_pct",
+                    "on_time_pct",
+                    "ghost_pct",
+                    "typical_delay_s",
+                )
+            }
             if c and c["judged"]
             else None
         )
@@ -412,13 +578,53 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             status = "not_tracking"  # due soon but no bus on the road for it
         else:
             status = "scheduled"
+        age = None
+        if vehicle:
+            age = max(0, round((now - datetime.fromisoformat(vehicle["gps_ts"])).total_seconds()))
         route_now = running.get((route_id, leg["direction_id"]))
         leg["live"] = {
             "status": status,
+            "gps_age_s": age,
             "vehicle_id": vehicle["vehicle_id"] if vehicle else None,
             "delay_s": delays.get(vehicle["vehicle_id"]) if vehicle else None,
             "route_running_late_s": round(statistics.median(route_now)) if route_now else None,
         }
+        issue = issues.get(vehicle["vehicle_id"]) if vehicle else None
+        if issue and issue["trip_id"] == leg["trip_id"]:
+            leg["live"]["ghost_reason"] = issue["reason"]
+        if (
+            mode == "live"
+            and status == "not_tracking"
+            and leg["route_type"] == 3
+            and route_id in active_routes
+            and start is not None
+            and now - start >= timedelta(minutes=5)
+            and timedelta(0) <= leg["board"]["at"] - now <= timedelta(minutes=5)
+        ):
+            suspects.append((leg, service_day, start))
+
+    if suspects:
+        # A bus seen earlier may simply have lost its GPS connection.
+        rows = await fetch_all(
+            pool,
+            """
+            SELECT p.i FROM unnest(%s::text[], %s::date[], %s::timestamptz[])
+                WITH ORDINALITY AS p(trip_id, day, started, i)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM vehicle_positions v
+                WHERE v.trip_id = p.trip_id AND (v.service_date = p.day OR v.service_date IS NULL)
+                  AND v.gps_ts BETWEEN p.started - interval '15 minutes' AND %s
+            )
+            """,
+            (
+                [leg["trip_id"] for leg, _, _ in suspects],
+                [d for _, d, _ in suspects],
+                [s for _, _, s in suspects],
+                now,
+            ),
+        )
+        for row in rows:
+            suspects[row["i"] - 1][0]["live"]["possible_no_show"] = True
     return mode
 
 
@@ -429,6 +635,9 @@ async def plan(
     from_lon: float = Query(ge=-180, le=180),
     to_lat: float = Query(ge=-90, le=90),
     to_lon: float = Query(ge=-180, le=180),
+    max_walk_s: int = Query(default=2100, ge=0, le=2100),
+    transit: Literal["all", "bus", "metro"] = "all",
+    accessible: bool = False,
 ) -> dict:
     """Bus trips from one point to another leaving soon, best first."""
     now = utcnow()
@@ -438,8 +647,13 @@ async def plan(
         "distance_m": round(straight),
         "walk_only_s": walk_seconds(straight),
     }
-    if straight < TOO_CLOSE_M:
-        return {**body, "options": [], "note": "walk"}
+    if not accessible and transit == "all" and straight < TOO_CLOSE_M:
+        # A canal or highway in between can turn a short hop into a long way round.
+        [[metres]] = await walking.distances(request, [(from_lat, from_lon)], [(to_lat, to_lon)])
+        if metres is not None:
+            body["walk_only_s"] = path_seconds(metres)
+        if body["walk_only_s"] <= min(max_walk_s, 2 * walk_seconds(TOO_CLOSE_M)):
+            return {**body, "options": [], "note": "walk"}
 
     pool = request.app.state.pool
     local_now = now.astimezone(TZ)
@@ -450,7 +664,17 @@ async def plan(
     options: list[dict] = []
     note = None
     for day in days:
-        found = await plan_day(pool, day, now, (from_lat, from_lon), (to_lat, to_lon))
+        found = await plan_day(
+            request,
+            pool,
+            day,
+            now,
+            (from_lat, from_lon),
+            (to_lat, to_lon),
+            max_walk_s,
+            transit,
+            accessible,
+        )
         options.extend(found["options"])
         note = note or found["note"]
     options.sort(key=lambda o: (o["arrive_at"], o["transfers"], o["walk_s"]))
@@ -460,6 +684,7 @@ async def plan(
             o[k] = o[k].isoformat()
         for leg in o["legs"]:
             if leg["type"] == "bus":
+                request.app.state.forecast.apply(leg, now)
                 leg["board"]["at"] = leg["board"]["at"].isoformat()
                 leg["alight"]["at"] = leg["alight"]["at"].isoformat()
     return {**body, "mode": mode, "options": options, "note": None if options else note}
@@ -469,7 +694,7 @@ async def plan(
 
 # Miami-Dade County, as west,north,east,south.
 MIAMI_DADE_VIEWBOX = "-80.88,25.98,-80.11,25.13"
-PLACES_LIMIT = 6
+PLACES_LIMIT = 40
 PLACES_CACHE_S = 30 * 24 * 3600
 LOOKUP_GAP_S = 1.1  # Nominatim: at most one request per second
 _lookup = {"lock": asyncio.Lock(), "last": 0.0}
@@ -504,7 +729,7 @@ async def places(request: Request, q: str = Query(min_length=3, max_length=120))
     if not settings.geocoder_url:
         raise HTTPException(503, "Place search is turned off")
     query = " ".join(q.split())
-    key = f"places:{query.lower()}"
+    key = f"places:v2:{query.lower()}"
     redis = request.app.state.redis
     try:
         cached = await redis.get(key)

@@ -20,20 +20,20 @@ def vehicle_feed() -> rt.FeedMessage:
     feed.header.timestamp = T0 + 5
 
     # On a trip, with most fields set.
-    e = feed.entity.add(id="21165")
+    e = feed.entity.add(id="bus-a")
     v = e.vehicle
-    v.vehicle.id = "21165"
+    v.vehicle.id = "bus-a"
     v.position.latitude, v.position.longitude = 25.7, -80.3
     v.position.speed = 8.5
     v.timestamp = T0
-    v.trip.trip_id, v.trip.route_id, v.trip.start_date = "6315472", "31120", "20261112"
+    v.trip.trip_id, v.trip.route_id, v.trip.start_date = "trip-1", "route-1", "20261112"
     v.trip.direction_id = 0
-    v.stop_id = "12015"
+    v.stop_id = "stop-1"
     v.current_stop_sequence = 100
     v.current_status = rt.VehiclePosition.IN_TRANSIT_TO
 
     # Not on a trip, no vehicle descriptor or timestamp: id and time fall back.
-    e = feed.entity.add(id="20213")
+    e = feed.entity.add(id="bus-b")
     e.vehicle.position.latitude, e.vehicle.position.longitude = 25.8, -80.25
 
     # No usable position: skipped.
@@ -46,16 +46,16 @@ def vehicle_feed() -> rt.FeedMessage:
 
 def test_parse_vehicle_positions_round_trip():
     pings = parse_vehicle_positions(parse_feed(vehicle_feed().SerializeToString()))
-    assert [p.vehicle_id for p in pings] == ["21165", "20213"]
+    assert [p.vehicle_id for p in pings] == ["bus-a", "bus-b"]
 
     on_trip, idle = pings
     assert on_trip.gps_ts == datetime.fromtimestamp(T0, UTC)
     assert (on_trip.lat, on_trip.lon) == pytest.approx((25.7, -80.3), abs=1e-5)  # float32
     assert on_trip.speed == 8.5 and on_trip.bearing is None
-    assert (on_trip.trip_id, on_trip.route_id) == ("6315472", "31120")
+    assert (on_trip.trip_id, on_trip.route_id) == ("trip-1", "route-1")
     assert on_trip.service_date == date(2026, 11, 12)
     assert on_trip.direction_id == 0  # zero is a real value, not "missing"
-    assert (on_trip.stop_id, on_trip.current_stop_sequence) == ("12015", 100)
+    assert (on_trip.stop_id, on_trip.current_stop_sequence) == ("stop-1", 100)
     assert on_trip.current_status == rt.VehiclePosition.IN_TRANSIT_TO
 
     assert idle.gps_ts == datetime.fromtimestamp(T0 + 5, UTC)  # header timestamp
@@ -81,13 +81,13 @@ def test_parse_trip_updates_statuses():
     feed = rt.FeedMessage()
     feed.header.gtfs_realtime_version = "2.0"
     cases = [
-        ("T1", rt.TripDescriptor.SCHEDULED, "21165"),
+        ("T1", rt.TripDescriptor.SCHEDULED, "bus-a"),
         ("T2", rt.TripDescriptor.CANCELED, ""),
         ("T3", rt.TripDescriptor.ADDED, "v9"),
     ]
     for trip_id, relationship, vehicle in cases:
         tu = feed.entity.add(id=trip_id).trip_update
-        tu.trip.trip_id, tu.trip.route_id, tu.trip.start_date = trip_id, "31120", "20261113"
+        tu.trip.trip_id, tu.trip.route_id, tu.trip.start_date = trip_id, "route-1", "20261113"
         tu.trip.schedule_relationship = relationship
         if vehicle:
             tu.vehicle.id = vehicle
@@ -96,7 +96,7 @@ def test_parse_trip_updates_statuses():
 
     updates = parse_trip_updates(parse_feed(feed.SerializeToString()))
     assert [(u.trip_id, u.status, u.vehicle_id) for u in updates] == [
-        ("T1", "scheduled", "21165"),
+        ("T1", "scheduled", "bus-a"),
         ("T2", "canceled", None),
         ("T3", "added", "v9"),
     ]

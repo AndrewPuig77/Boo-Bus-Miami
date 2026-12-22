@@ -61,7 +61,7 @@ export function StatusBar({ service, connection, serverNow, shown, legend }: Pro
         <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
         <span>{message}</span>
         <span className="status-bar__count">
-          {shown} {shown === 1 ? tr("bus", "autobús") : tr("buses", "autobuses")}
+          {shown} {shown === 1 ? tr("vehicle", "vehículo") : tr("vehicles", "vehículos")}
         </span>
       </div>
       {shown > 0 && (

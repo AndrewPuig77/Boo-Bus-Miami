@@ -69,7 +69,7 @@ export function RouteReportCard({ routeId }: { routeId: string }) {
           <dd>{pct(report.showed_up_pct)}</dd>
         </div>
         <div className="stats--bad">
-          <dt>{tr("Ghost", "Fantasma")}</dt>
+          <dt>{tr("No-shows", "No llegaron")}</dt>
           <dd>{pct(report.ghost_pct)}</dd>
         </div>
         <div>

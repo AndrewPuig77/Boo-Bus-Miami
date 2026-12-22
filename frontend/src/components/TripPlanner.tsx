@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
 import {
   clockTime,
+  routeName,
   delayText,
   destination,
   tidyName,
@@ -9,16 +11,29 @@ import {
   type PlanOption,
   type RideLeg,
 } from "../api";
-import type { Planner } from "../usePlanner";
-import { GradeBadge } from "./GradeBadge";
+import { endpointName, type Planner } from "../usePlanner";
 import { PlaceField } from "./PlaceField";
-import { RouteBadge } from "./RouteBadge";
+import {
+  ScoreDetails,
+  RideIcon,
+  TripSummary,
+  FasterNote,
+  AccessChoices,
+  TripControls,
+  WalkDistance,
+  WalkReview,
+  atTime,
+} from "./TripChoice";
+import { defaults, journeyKey, timing, liveDelay, recommendation } from "../ranking";
+import type { LatLon } from "../api";
 
 interface Props {
   planner: Planner;
   onFollow: () => void;
   /** Show the chosen trip on the map (minimizes the panel on phones). */
   onShowOnMap: () => void;
+  /** Put everything back to how the app opens. */
+  onReset: () => void;
 }
 
 // A route that misses at least this share of its trips gets a warning.
@@ -31,17 +46,6 @@ export function minutes(seconds: number): string {
   return `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
 }
 
-/** Metrorail and Metromover by name; buses by their number. */
-export function rideBadgeRoute(leg: RideLeg) {
-  const name =
-    leg.route_type === 0
-      ? "Mover"
-      : leg.route_type === 1 || leg.route_type === 2
-        ? "Metrorail"
-        : null;
-  return name ? { ...leg.route, short_name: name } : leg.route;
-}
-
 /** Which way the ride goes. Rail headsigns are service notes, so trains use their last stop. */
 function toward(leg: RideLeg): string {
   if (leg.route_type !== 3 && leg.last_stop) {
@@ -52,6 +56,32 @@ function toward(leg: RideLeg): string {
 
 function stopName(s: { name: string | null; stop_id: string }): string {
   return s.name ? tidyName(s.name) : tr("Stop ", "Parada ") + s.stop_id;
+}
+
+/** A route's grade in words: does it come, and does it keep to time? */
+function recordText(record: NonNullable<RideLeg["record"]>): string | null {
+  if (!record.grade) return null;
+  if ((record.ghost_pct ?? 0) >= GHOST_WARNING_PCT)
+    return tr("Often doesn't come", "A menudo no pasa");
+  if (record.on_time_pct == null) return null;
+  if (record.on_time_pct >= 80) return tr("Usually on time", "Suele ser puntual");
+  if (record.on_time_pct >= 60) return tr("Sometimes not on time", "A veces no es puntual");
+  return tr("Often not on time", "A menudo no es puntual");
+}
+
+function ghostHeadline(leg: RideLeg): string {
+  const name = (leg.route_type === 3 ? tr("Bus ", "El autobús ") : "") + routeName(leg.route);
+  switch (leg.live.ghost_reason) {
+    case "stopped":
+      return name + tr(" isn't moving. Don't wait for it.", " no se mueve. No lo esperes.");
+    case "late":
+      return name + tr(" is very late. Don't wait for it.", " va muy tarde. No lo esperes.");
+    case undefined:
+    case null:
+      return name + tr(" may not come.", " podría no pasar.");
+    default:
+      return name + tr(" had a problem. Don't wait for it.", " tuvo un problema. No lo esperes.");
+  }
 }
 
 const NOTES: Record<PlanNote, string> = {
@@ -78,13 +108,10 @@ function alerts(option: PlanOption): Alert[] {
   const out: Alert[] = [];
   const rides = option.legs.filter((l): l is RideLeg => l.type === "bus");
   const first = rides[0];
-  if (first?.live.status === "tracking") {
-    const late = first.live.delay_s;
+  if (first?.live.status === "tracking" && first.live.delay_s === null) {
     out.push({
-      tone: late !== null && late > LATE_WARNING_S ? "warn" : "good",
-      text:
-        tr(`Your ${modeWord(first)} is on the road`, `Tu ${modeWord(first)} está en servicio`) +
-        (late !== null ? ", " + delayText(late) : ""),
+      tone: "good",
+      text: tr("Live tracking available", "Seguimiento en vivo disponible"),
     });
   } else if (first?.live.status === "not_tracking") {
     out.push({
@@ -96,7 +123,7 @@ function alerts(option: PlanOption): Alert[] {
     });
   }
   for (const r of rides) {
-    const label = rideBadgeRoute(r).short_name ?? r.route.route_id;
+    const label = routeName(r.route);
     const ghost = r.record?.ghost_pct;
     if (ghost != null && ghost >= GHOST_WARNING_PCT) {
       out.push({
@@ -108,7 +135,7 @@ function alerts(option: PlanOption): Alert[] {
       });
     }
     const running = r.live.route_running_late_s;
-    if (running != null && running > LATE_WARNING_S) {
+    if (r.live.delay_s == null && running != null && running > LATE_WARNING_S) {
       out.push({
         tone: "warn",
         text: label + tr(" is running about ", " · ") + delayText(running),
@@ -122,47 +149,25 @@ function modeWord(leg: RideLeg): string {
   return leg.route_type === 3 ? tr("bus", "autobús") : tr("train", "tren");
 }
 
-function OptionSummary({ option }: { option: PlanOption }) {
-  const duration = (Date.parse(option.arrive_at) - Date.parse(option.leave_at)) / 1000;
-  return (
-    <>
-      <span className="trip__times">
-        <span>
-          {clockTime(option.leave_at)} → {clockTime(option.arrive_at)}
-        </span>
-        <span className="trip__duration">{minutes(duration)}</span>
-      </span>
-      <span className="trip__chain">
-        {option.legs.map((leg, i) => (
-          <span key={i} className="trip__link">
-            {i > 0 && (
-              <span className="trip__sep" aria-hidden>
-                ›
-              </span>
-            )}
-            {leg.type === "walk" ? (
-              <span className="trip__walk">
-                <span aria-hidden>🚶</span>
-                <span className="visually-hidden">{tr("Walk", "Camina")}</span>{" "}
-                {Math.max(1, Math.round(leg.duration_s / 60))}
-              </span>
-            ) : (
-              <RouteBadge route={rideBadgeRoute(leg)} />
-            )}
-          </span>
-        ))}
-      </span>
-    </>
-  );
-}
-
-function Steps({ option }: { option: PlanOption }) {
+function Steps({
+  option,
+  from,
+  to,
+  night,
+}: {
+  option: PlanOption;
+  from: LatLon;
+  to: LatLon;
+  night: boolean;
+}) {
   const legs = option.legs;
   return (
     <ol className="steps">
       {legs.map((leg, i) => {
         if (leg.type === "walk") {
-          if (leg.duration_s < 30 && leg.to) {
+          const previous = legs[i - 1];
+          if (!leg.duration_s && !leg.to) return null;
+          if (!leg.duration_s && leg.to) {
             return (
               <li key={i} className="steps__item steps__item--walk">
                 {tr("Stay at", "Quédate en")} {stopName(leg.to)}
@@ -173,10 +178,20 @@ function Steps({ option }: { option: PlanOption }) {
             <li key={i} className="steps__item steps__item--walk">
               {tr("Walk", "Camina")} {minutes(leg.duration_s)} {tr("to", "hasta")}{" "}
               {leg.to ? <strong>{stopName(leg.to)}</strong> : tr("your destination", "tu destino")}
+              <WalkDistance
+                from={previous?.type === "bus" ? previous.alight : from}
+                to={leg.to ?? to}
+              />
+              <WalkReview
+                from={previous?.type === "bus" ? previous.alight : from}
+                to={leg.to ?? to}
+                night={night}
+              />
               {!leg.to && (
                 <span className="steps__time">
                   {" "}
-                  {tr("· arrive", "· llegada")} {clockTime(option.arrive_at)}
+                  {tr("· arrive", "· llegada")}{" "}
+                  {clockTime(new Date(timing(option).arrive).toISOString())}
                 </span>
               )}
             </li>
@@ -186,16 +201,18 @@ function Steps({ option }: { option: PlanOption }) {
         return (
           <li key={i} className="steps__item steps__item--ride">
             <div className="steps__ride">
-              <RouteBadge route={rideBadgeRoute(leg)} />
+              <RideIcon leg={leg} />
               <span>
                 {tr("toward", "hacia")} <strong>{toward(leg)}</strong>
               </span>
-              {record && <GradeBadge grade={record.grade} />}
             </div>
+            {record && recordText(record) && (
+              <div className="steps__record">{recordText(record)}</div>
+            )}
             <div>
-              {tr("Get on at", "Sube a las")} {clockTime(leg.board.at)}
-              {leg.live.status === "tracking" && leg.live.delay_s !== null && (
-                <span className="steps__live">
+              {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
+              {liveDelay(leg) != null && leg.live.delay_s !== null && (
+                <span className="steps__live" data-warning={Math.abs(leg.live.delay_s) >= 30}>
                   {" "}
                   {tr("· now", "· ahora")} {delayText(leg.live.delay_s)}
                 </span>
@@ -210,7 +227,7 @@ function Steps({ option }: { option: PlanOption }) {
               {tr("Ride", "Viaja")} {leg.stops}{" "}
               {leg.stops === 1 ? tr("stop", "parada") : tr("stops", "paradas")}
               {tr(", get off at", ", baja en")} <strong>{stopName(leg.alight)}</strong> (
-              {clockTime(leg.alight.at)})
+              {atTime(leg.alight.at, leg)})
             </div>
           </li>
         );
@@ -219,35 +236,202 @@ function Steps({ option }: { option: PlanOption }) {
   );
 }
 
-/** "Where to?": trips from here (or anywhere) to a place, best first, as steps in order. */
-export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
-  const { from, setFrom, to, setTo, setPicking, state, selected, setSelected, refresh } = planner;
+/** A section that stays closed until it's wanted. */
+function Fold({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <details className="card fold">
+      <summary>
+        <span>
+          <h3>{title}</h3>
+          <small>{note}</small>
+        </span>
+        <span className="fold__toggle" aria-hidden>
+          <span>{tr("Show", "Ver")} ▼</span>
+          <span>{tr("Hide", "Ocultar")} ▲</span>
+        </span>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+/** "Where to?": the best trip from here (or anywhere) to a place, then everything else. */
+export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) {
+  const { from, setFrom, to, setTo, setPicking, state, setSelected, refresh } = planner;
+  const { newer, lost, updating } = planner;
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const results = useRef<HTMLDivElement>(null);
+  const p = planner.preferences;
+  useEffect(() => setEditing(false), [from, to]);
+
+  const plan = state.status === "done" ? state.plan : null;
+  const options = plan?.options ?? [];
+  const find = (key?: string | null) => options.find((o) => journeyKey(o) === key);
+  // The trip held on screen as best, even if it has since run into trouble.
+  const best = find(plan?.best) ?? options[0];
+  const faster = find(plan?.faster);
+  // Best overall puts the best trip first and the quicker one next; other orders are as sorted.
+  const listed = (
+    p.priority === "reliable"
+      ? [best, faster, ...options.filter((o) => o !== best && o !== faster)]
+      : options
+  ).filter((o): o is PlanOption => !!o && !(o === best && lost[journeyKey(o)]));
+  const working = options.filter((o) => !lost[journeyKey(o)]);
+  // Other trips are described against the best one that still works.
+  const reference = best && {
+    option: best,
+    ...timing(lost[journeyKey(best)] ? (recommendation(working, p.night)?.option ?? best) : best),
+  };
+  const opened = find(expanded);
+  const shown = opened ?? best;
+  const filtered =
+    state.status === "done" &&
+    state.plan.note !== "no_schedule" &&
+    (p.accessible || p.transit !== "all");
+
+  const showTop = () =>
+    requestAnimationFrame(() => {
+      results.current?.scrollIntoView();
+      results.current?.focus({ preventScroll: true });
+    });
+  const open = (option: PlanOption) => {
+    setExpanded(journeyKey(option));
+    setSelected(options.indexOf(option));
+    showTop();
+  };
+  const backToTrips = () => {
+    const from = expanded;
+    setExpanded(null);
+    // Return to the trip that was open, not the top of the page.
+    requestAnimationFrame(() => {
+      const cards = results.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [];
+      const card = [...cards].find((c) => c.dataset.key === from);
+      card?.scrollIntoView({ block: "center" });
+      card?.querySelector("button")?.focus({ preventScroll: true });
+    });
+  };
+  const showNewer = () => {
+    setExpanded(null);
+    planner.showNewer();
+    showTop();
+  };
+
+  const problems = (option?: PlanOption) =>
+    option && lost[journeyKey(option)] === "problem"
+      ? option.legs.filter(
+          (l): l is RideLeg =>
+            l.type === "bus" && (!!l.live.ghost_reason || l.live.possible_no_show === true),
+        )
+      : [];
+  const shownLost = shown && lost[journeyKey(shown)];
+  // Buses already explained on a card above aren't listed again.
+  const explained = [...problems(shown), ...(opened ? [] : problems(faster))];
+  const leftOut = (plan?.possibleNoShows ?? []).filter(
+    (l) => !explained.some((t) => t.trip_id === l.trip_id),
+  );
+  const busProblems = leftOut.length > 0 && (
+    <section className="card" role="status">
+      <h3 className="card__problem">✕ {tr("Bus problems", "Problemas de autobuses")}</h3>
+      {leftOut.map((leg) => (
+        <p key={leg.trip_id}>
+          <strong>{ghostHeadline(leg)}</strong>{" "}
+          <span className="card__quiet">
+            {tr("Scheduled for", "Programado para las")} {clockTime(leg.board.at)}
+          </span>
+        </p>
+      ))}
+      {!options.length && (
+        <button type="button" className="big-button" onClick={refresh}>
+          {tr("Check again", "Volver a comprobar")}
+        </button>
+      )}
+    </section>
+  );
+  const active =
+    Number(p.transit !== "all") +
+    Number(p.accessible) +
+    Number(p.walk !== defaults.walk) +
+    Number(p.night);
+  const saves =
+    best && faster ? Math.round((timing(best).arrive - timing(faster).arrive) / 60000) : 0;
+  // Fresh times can end the advantage while the trip is still held on screen.
+  const lessReliable =
+    best &&
+    faster &&
+    (timing(faster).tier > timing(best).tier || timing(faster).score < timing(best).score);
+  const paired =
+    !!best && !!faster && !lost[journeyKey(best)] && !lost[journeyKey(faster)] && saves > 0;
+  const directions = (option: PlanOption, main: boolean) => (
+    <button
+      type="button"
+      className={`big-button ${main ? "big-button--main" : ""}`}
+      onClick={() => open(option)}
+    >
+      {tr("See directions", "Ver indicaciones")}
+    </button>
+  );
 
   return (
     <section className="planner" aria-label={tr("Plan a trip", "Planear viaje")}>
-      <PlaceField
-        label={tr("From", "Origen")}
-        placeholder={tr("Starting address or place", "Lugar o dirección de origen")}
-        value={from}
-        onChange={(e) => setFrom(e ?? { kind: "me" })}
-        allowMe
-        onPickOnMap={() => setPicking("from")}
-      />
-      <PlaceField
-        label={tr("To", "Destino")}
-        placeholder={tr("Address or place", "Dirección o lugar")}
-        value={to}
-        onChange={setTo}
-        allowMe={false}
-        onPickOnMap={() => setPicking("to")}
-      />
-
-      <Shortcuts planner={planner} />
+      {!opened && (
+        <section className="card">
+          <h3>
+            {tr("Your trip", "Tu viaje")}
+            {updating && <small role="status"> {tr("Updating…", "Actualizando…")}</small>}
+          </h3>
+          {to && !editing && state.status !== "error" ? (
+            <div className="your-trip">
+              <span>
+                <strong>{endpointName(from)}</strong>
+                <br />
+                {tr("to", "a")} <strong>{endpointName(to)}</strong>
+              </span>
+              <span className="card__pair">
+                <button type="button" className="big-button" onClick={() => setEditing(true)}>
+                  {tr("Change", "Cambiar")}
+                </button>
+                <button type="button" className="big-button" onClick={onReset}>
+                  ✕ {tr("Exit trip", "Salir")}
+                </button>
+              </span>
+            </div>
+          ) : (
+            <>
+              <PlaceField
+                label={tr("From", "Origen")}
+                placeholder={tr("Starting address or place", "Lugar o dirección de origen")}
+                value={from}
+                onChange={(e) => setFrom(e ?? { kind: "me" })}
+                allowMe
+                onPickOnMap={() => setPicking("from")}
+              />
+              <PlaceField
+                label={tr("To", "Destino")}
+                placeholder={tr("Address or place", "Dirección o lugar")}
+                origin={
+                  from.kind === "me" ? (state.status === "done" ? state.from : undefined) : from
+                }
+                value={to}
+                onChange={setTo}
+                allowMe={false}
+                onPickOnMap={() => setPicking("to")}
+              />
+              {!to && <Shortcuts planner={planner} />}
+              {editing && (
+                <button type="button" className="big-button" onClick={() => setEditing(false)}>
+                  {tr("Done", "Listo")}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
       {state.status === "locating" && (
         <p className="planner__status">{tr("Finding your location…", "Buscando tu ubicación…")}</p>
       )}
       {state.status === "loading" && (
-        <p className="planner__status">{tr("Finding buses…", "Buscando autobuses…")}</p>
+        <p className="planner__status">{tr("Finding trips…", "Buscando viajes…")}</p>
       )}
       {state.status === "error" && (
         <p className="planner__status planner__status--error" role="alert">
@@ -267,6 +451,34 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
           </button>
         </p>
       )}
+      {state.status === "done" &&
+        !state.plan.possibleNoShows?.length &&
+        !state.plan.options.length &&
+        filtered && (
+          <p role="status" className="planner__status">
+            {planner.preferences.accessible
+              ? tr(
+                  "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
+                  "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
+                )
+              : tr(
+                  "No trips match these choices. Try another type of transit or allow more walking.",
+                  "No hay viajes con estas opciones. Prueba otro transporte o permite caminar más.",
+                )}
+          </p>
+        )}
+      {state.status === "done" &&
+        !filtered &&
+        !state.plan.possibleNoShows?.length &&
+        !state.plan.options.length &&
+        (!state.plan.note || state.plan.note === "no_buses") && (
+          <p role="status" className="planner__status">
+            {tr(
+              "No reachable trips within your walking limit. Try more walking or refresh.",
+              "No hay viajes con ese límite a pie. Aumenta el límite o actualiza.",
+            )}
+          </p>
+        )}
       {state.status === "done" && state.plan.note === "walk" && (
         <p className="planner__status">
           {tr("It's only about", "Son unos")} {minutes(state.plan.walk_only_s)}{" "}
@@ -276,60 +488,219 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
           )}
         </p>
       )}
-      {state.status === "done" && state.plan.note && state.plan.note !== "walk" && (
-        <p className="planner__status">{NOTES[state.plan.note]}</p>
-      )}
+      {state.status === "done" &&
+        !filtered &&
+        state.plan.note &&
+        state.plan.note !== "walk" &&
+        state.plan.note !== "no_buses" && (
+          <p className="planner__status">{NOTES[state.plan.note]}</p>
+        )}
 
-      {state.status === "done" && state.plan.options.length > 0 && (
-        <>
-          <ul className="trips" aria-label={tr("Trip options", "Opciones de viaje")}>
-            {state.plan.options.map((option, i) => {
-              const open = selected === i;
-              const notes = alerts(option);
-              return (
-                <li key={i} className={`trip ${open ? "trip--open" : ""}`}>
-                  <button
-                    type="button"
-                    className="trip__head"
-                    aria-expanded={open}
-                    onClick={() => setSelected(open ? null : i)}
+      {!best && busProblems}
+      {state.status === "done" && best && reference && (
+        <div className="results" ref={results} tabIndex={-1}>
+          {opened && (
+            <button type="button" className="big-button back-to-trips" onClick={backToTrips}>
+              ‹ {tr("Back to trips", "Volver a los viajes")}
+            </button>
+          )}
+          <div role="status">
+            {shownLost ? (
+              <div className="card card--problem trip-trouble">
+                {problems(shown).map((leg) => (
+                  <h3 key={leg.trip_id} className="card__problem">
+                    ✕ {ghostHeadline(leg)}
+                  </h3>
+                ))}
+                {shownLost === "problem" ? (
+                  <p>
+                    {tr("This trip may not work now.", "Este viaje podría no funcionar ahora.")}
+                  </p>
+                ) : (
+                  <h3>
+                    {tr("This trip is no longer available", "Este viaje ya no está disponible")}
+                  </h3>
+                )}
+                <button type="button" className="big-button big-button--main" onClick={showNewer}>
+                  {working.length
+                    ? tr("See the new best trip", "Ver el nuevo mejor viaje")
+                    : tr("See what's available", "Ver qué hay disponible")}
+                </button>
+              </div>
+            ) : (
+              newer && (
+                <button type="button" className="big-button big-button--main" onClick={showNewer}>
+                  {tr("New times available", "Hay nuevos horarios")}
+                </button>
+              )
+            )}
+          </div>
+          {opened ? (
+            <article className="card trip trip--open" data-key={expanded}>
+              <div className="trip__head">
+                <TripSummary
+                  option={opened}
+                  best={reference}
+                  lost={lost[journeyKey(opened)]}
+                  view="open"
+                />
+              </div>
+              <div className="trip__body">
+                <strong>
+                  {tr("Trip time", "Duración")} ·{" "}
+                  {minutes((timing(opened).arrive - timing(opened).leave) / 1000)}
+                </strong>
+                {(shownLost ? [] : alerts(opened)).map((n) => (
+                  <p
+                    key={n.text}
+                    className={n.tone === "warn" ? "trip__alert--warn" : "trip__alert--good"}
                   >
-                    <OptionSummary option={option} />
-                    {notes.map((n) => (
-                      <span key={n.text} className={`trip__alert trip__alert--${n.tone}`}>
-                        {n.text}
-                      </span>
-                    ))}
-                  </button>
-                  {open && (
-                    <div className="trip__body">
-                      <Steps option={option} />
-                      <button type="button" className="trip__map" onClick={onShowOnMap}>
-                        {tr("Show on map", "Ver en el mapa")}
-                      </button>
-                      {!state.savedAt &&
-                        option.legs.some((l) => l.type === "bus" && l.route_type === 3) && (
-                          <button className="saved-row" onClick={onFollow}>
-                            {tr("Follow my bus", "Seguir mi autobús")}
-                          </button>
-                        )}
+                    {n.text}
+                  </p>
+                ))}
+                <Steps option={opened} from={state.from} to={state.to} night={p.night} />
+                <button type="button" className="trip__map" onClick={onShowOnMap}>
+                  {tr("Show on map", "Ver en el mapa")}
+                </button>
+                {!state.savedAt &&
+                  opened.legs.some((l) => l.type === "bus" && l.route_type === 3) && (
+                    <button className="saved-row" onClick={onFollow}>
+                      {tr("Follow my bus", "Seguir mi autobús")}
+                    </button>
+                  )}
+                <ScoreDetails option={opened} />
+              </div>
+            </article>
+          ) : (
+            <>
+              {listed.length > 0 && (
+                <section className="card card--trips">
+                  <h3>
+                    {tr("Trips", "Viajes")} <small>({listed.length})</small>
+                  </h3>
+                  {options.length > 1 && (
+                    <div
+                      className="show-first"
+                      role="group"
+                      aria-label={tr("Show first", "Mostrar primero")}
+                    >
+                      <strong>{tr("Show first:", "Mostrar primero:")}</strong>
+                      {(
+                        [
+                          ["reliable", tr("Best overall", "Mejor en general")],
+                          ["earliest", tr("Arrives first", "Llega antes")],
+                          ["walk", tr("Less walking", "Caminar menos")],
+                          ["transfers", tr("Fewer transfers", "Menos transbordos")],
+                        ] as const
+                      ).map(([priority, label]) => (
+                        <button
+                          key={priority}
+                          type="button"
+                          className="big-button"
+                          aria-pressed={p.priority === priority}
+                          onClick={() => planner.changePreferences({ ...p, priority })}
+                        >
+                          {p.priority === priority && "✓ "}
+                          {label}
+                        </button>
+                      ))}
                     </div>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-          <p className="planner__footer">
-            {tr("Leaving now · times from the schedule ·", "Salida ahora · horario previsto ·")}{" "}
-            <button type="button" className="link-button" onClick={refresh}>
-              {tr("Refresh", "Actualizar")}
-            </button>{" "}
-            ·{" "}
-            <button type="button" className="link-button" onClick={() => setTo(null)}>
-              {tr("Clear trip", "Borrar viaje")}
-            </button>
-          </p>
-        </>
+                  <ul className="trips">
+                    {listed.map((option) => {
+                      const key = journeyKey(option);
+                      if (option === best)
+                        return (
+                          <li
+                            key={key}
+                            data-key={key}
+                            className={`card card--best ${reference.tier ? "card--unsure" : ""}`}
+                          >
+                            <h3>
+                              {paired && lessReliable
+                                ? tr("Best trip: most reliable", "Mejor viaje: más confiable")
+                                : tr("Best trip", "Mejor viaje")}
+                            </h3>
+                            <TripSummary option={best} best={reference} view="best" />
+                            {directions(best, true)}
+                          </li>
+                        );
+                      if (option === faster)
+                        return (
+                          <li key={key} data-key={key} className="card card--faster">
+                            {!paired && !lost[journeyKey(faster)] && (
+                              <h3>{tr("Another trip", "Otro viaje")}</h3>
+                            )}
+                            {paired && (
+                              <>
+                                <h3>
+                                  {lessReliable
+                                    ? tr(
+                                        "Faster, but less reliable",
+                                        "Más rápido, pero menos confiable",
+                                      )
+                                    : tr("Faster trip", "Viaje más rápido")}
+                                </h3>
+                                <strong className="card__saves">
+                                  {tr("Saves", "Ahorra")} {saves} min
+                                </strong>
+                              </>
+                            )}
+                            <TripSummary
+                              option={faster}
+                              best={reference}
+                              lost={lost[journeyKey(faster)]}
+                              view="faster"
+                            />
+                            {!lost[journeyKey(faster)] && <FasterNote option={faster} />}
+                            {!lost[journeyKey(faster)] && directions(faster, false)}
+                          </li>
+                        );
+                      return (
+                        <li key={key} data-key={key} className="trip">
+                          <button type="button" className="trip__head" onClick={() => open(option)}>
+                            <TripSummary option={option} best={reference} lost={lost[key]} />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+              {busProblems}
+            </>
+          )}
+        </div>
+      )}
+      {!opened && (
+        <Fold
+          title={tr("More options", "Más opciones")}
+          note={
+            active
+              ? `${active} ${active === 1 ? tr("choice on", "opción activa") : tr("choices on", "opciones activas")}`
+              : tr("Wheelchair, walking, save, refresh", "Silla de ruedas, caminata, guardar")
+          }
+        >
+          <AccessChoices planner={planner} />
+          <TripControls planner={planner} />
+          {to && (
+            <>
+              <h4>{tr("Save this place", "Guardar este lugar")}</h4>
+              <Shortcuts planner={planner} />
+              <h4>{tr("This trip", "Este viaje")}</h4>
+              <button type="button" className="big-button" onClick={refresh}>
+                {tr("Refresh", "Actualizar")}
+              </button>
+            </>
+          )}
+          <details className="rank-help">
+            <summary>{tr("How trips are ranked", "Cómo se ordenan los viajes")}</summary>
+            {tr(
+              "Live delays over 5 minutes or early arrivals over 1 minute rule out green. Within a color, current on-time trips come first. A quicker, less reliable trip is offered beside the best one when it still saves about 10 minutes after counting the time likely lost if a bus does not come or a connection is missed. Green starts at 80, amber at 60. Missing route history keeps a ride amber. Green requires transfer data for connections. We compare 30 days of service and up to 90 days of arrivals at the same stop, direction and weekday within one hour. The score is a guide, not an arrival probability.",
+              "Con más de 5 minutos de retraso o más de 1 de adelanto no se indica verde. Dentro de cada color se priorizan los viajes puntuales en vivo. Junto al mejor viaje se ofrece otro más rápido y menos confiable si aún ahorra unos 10 minutos tras contar el tiempo que se perdería si un autobús no pasa o se pierde una conexión. Verde desde 80, ámbar desde 60. Sin historial de ruta se indica ámbar. Las conexiones requieren datos para aparecer en verde. Usamos 30 días de servicio y hasta 90 días de llegadas en la misma parada, dirección y día de la semana, con una hora de margen. La nota es orientativa.",
+            )}
+          </details>
+        </Fold>
       )}
     </section>
   );

@@ -1,13 +1,11 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
-import { save } from "../storage";
-import { spanish } from "../language";
 
 interface InstallEvent extends Event {
   prompt(): Promise<void>;
 }
 
-export function Preferences() {
+export function InstallApp() {
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const [installed, setInstalled] = useState(
     () => matchMedia("(display-mode: standalone)").matches,
@@ -27,16 +25,6 @@ export function Preferences() {
   }, []);
   return (
     <section className="section">
-      <button
-        className="saved-row"
-        lang={spanish ? "en" : "es"}
-        onClick={() => {
-          save("language", spanish ? "en" : "es");
-          window.location.reload();
-        }}
-      >
-        {spanish ? "Switch to English" : "Cambiar a español"}
-      </button>
       {!installed &&
         (install ? (
           <button

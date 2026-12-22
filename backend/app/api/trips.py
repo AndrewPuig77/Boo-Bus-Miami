@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request
 from redis.exceptions import RedisError
 
+from app.api.disruptions import bus_issues
 from app.api.live import current_vehicles, utcnow
 from app.api.reliability import JUDGED, ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
@@ -123,7 +124,8 @@ async def vehicle_delays(request: Request) -> dict:
         )
     except RedisError:
         vehicles = []
-    vehicles = [v for v in vehicles if v.get("trip_id") and v.get("stop_id")]
+    fleet = [v for v in vehicles if v.get("trip_id")]
+    vehicles = [v for v in fleet if v.get("stop_id")]
 
     today = current_service_day(now)
     version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": today})
@@ -150,7 +152,10 @@ async def vehicle_delays(request: Request) -> dict:
         if delay is not None:
             delays[v["vehicle_id"]] = delay
 
-    body = {"server_time": now.isoformat(), "delays": delays}
+    issues = (
+        await bus_issues(state, fleet, version[0]["id"], origins[0], now, delays) if version else {}
+    )
+    body = {"server_time": now.isoformat(), "delays": delays, "issues": issues}
     _delays_cache.update(at=now, body=body)
     return body
 
@@ -232,6 +237,7 @@ async def trip(request: Request, trip_id: str) -> dict:
             "showed_up_pct": report["showed_up_pct"] if report else None,
         },
         "shape": shape,
+        "stop_path": [[r["lat"], r["lon"]] for r in rows] if len(coords) < 2 else None,
         "progress": {"stops_total": len(stops), "stops_passed": passed},
         "latest": (
             {

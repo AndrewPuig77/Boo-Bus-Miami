@@ -977,10 +977,6 @@ details[open] > .section__title::after {
     padding: 0 var(--space-3) var(--space-3);
   }
 
-  .panel__tagline {
-    display: none;
-  }
-
   .legend ul {
     display: flex;
     flex-wrap: wrap;
@@ -1326,50 +1322,6 @@ details[open] > .section__title::after {
   cursor: pointer;
 }
 
-.trip__times {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  font-weight: 700;
-}
-
-.trip__duration {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.trip__chain {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  font-size: 13px;
-}
-
-.trip__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.trip__sep {
-  padding: 0 2px;
-  color: var(--muted);
-}
-
-.trip__walk {
-  color: var(--muted);
-}
-
-.trip__alert {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.trip__alert::before {
-  content: "● ";
-}
-
 .trip__alert--good {
   color: var(--good);
 }
@@ -1447,17 +1399,6 @@ details[open] > .section__title::after {
 .steps__live {
   color: var(--warn-text);
   font-weight: 600;
-}
-
-.planner__footer {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.planner__footer .link-button {
-  margin-top: 0;
-  font-size: 12px;
 }
 
 /* The minimized bar's trip summary */
@@ -1661,9 +1602,6 @@ details[open] > .section__title::after {
     padding: 4px 18px 24px;
     overscroll-behavior: contain;
   }
-  .panel__tagline {
-    display: none;
-  }
   .resize {
     position: absolute;
     right: 48px;
@@ -1724,10 +1662,7 @@ details[open] > .section__title::after {
   .panel .section__hint,
   .app .departure__history,
   .app .departure__headsign,
-  .app .planner__footer {
-    font-size: 14px;
-  }
-  .app .departure__time {
+  .app   .app .departure__time {
     font-size: 17px;
   }
   .app .departure__line {
@@ -1788,22 +1723,33 @@ details[open] > .section__title::after {
   font-size: 14px;
 }
 
-.follow {
+.map-actions {
   position: absolute;
   z-index: 1000;
   left: 50%;
-  transform: translateX(-50%);
   top: calc(82px + env(safe-area-inset-top));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   width: max-content;
   max-width: 95%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.map-exit, .follow {
+  pointer-events: auto;
+  min-height: 48px;
   border: none;
   border-radius: 24px;
-  padding: 12px 16px;
+  padding: 10px 18px;
   background: var(--accent);
   color: var(--bg);
-  font: 600 15px system-ui;
+  font: 650 17px system-ui;
   box-shadow: var(--shadow);
+  cursor: pointer;
 }
+.map-exit { background: var(--bg); color: var(--text); }
 
 @media (max-width: 600px), (max-height: 500px) {
   .app .panel__bar {
@@ -1926,4 +1872,389 @@ details[open] > .section__title::after {
   .dock button {
     font-size: 11px;
   }
+}
+
+.journey {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  min-width: 0;
+  font-size: 14px;
+}
+.journey legend {
+  font-weight: 700;
+  padding-inline: 5px;
+}
+.journey label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  flex-wrap: wrap;
+}
+.journey input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--accent);
+}
+.access-choices {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  font-size: 16px;
+}
+.access-choices label {
+  cursor: pointer;
+}
+.access-choices small {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.journey select {
+  margin-left: auto;
+  min-height: 44px;
+  border: none;
+  background: var(--bg);
+  color: var(--accent);
+  font: 600 16px system-ui;
+  max-width: 100%;
+}
+.journey small,
+.rank-help {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.rank-help {
+  margin-bottom: 10px;
+}
+.rank-help summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.trip__head {
+  padding: 14px 12px;
+  gap: 8px;
+}
+[data-risk="0"] {
+  --signal: #096346;
+}
+[data-risk="1"] {
+  --signal: #875009;
+}
+[data-risk="2"] {
+  --signal: #a22b35;
+}
+.ride-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 7px;
+  background: var(--signal);
+  padding: 4px 7px;
+  color: white;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.rank-help summary {
+  cursor: pointer;
+  font-size: 16px;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 12px 0;
+}
+.trip-verdict,
+.trip-clock,
+.ride-status {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+.trip-verdict {
+  justify-content: space-between;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--signal);
+}
+.trip-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+}
+.trip-reasons > span {
+  border-radius: 16px;
+  padding: 3px 9px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 650;
+  color: var(--signal);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  .trip-reasons [data-risk="0"] { color: var(--good); }
+  .trip-reasons [data-risk="1"] { color: var(--warn-text); }
+  .trip-reasons [data-risk="2"] { color: var(--bad); }
+}
+.trip-chevron {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: 0 5px 4px;
+}
+[aria-expanded="true"] .trip-chevron {
+  transform: rotate(225deg);
+  margin-top: 7px;
+}
+.trip-clock {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 15px;
+  color: var(--muted);
+}
+.trip-clock b {
+  display: block;
+  font-size: 20px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ride-status {
+  flex-wrap: wrap;
+  font-size: 17px;
+}
+.ride-status .ride-icon {
+  font-size: 16px;
+}
+.ride-status [data-warning="true"] {
+  color: var(--warn-text);
+}
+.walk-total {
+  font-size: 15px;
+  color: var(--muted);
+}
+.trip:has(.trip-verdict[data-risk="0"]) {
+  border-left: 4px solid var(--good);
+}
+@media (prefers-color-scheme: dark) {
+  .trip-verdict[data-risk="0"] {
+    color: var(--good);
+  }
+  .trip-verdict[data-risk="1"] {
+    color: var(--warn-text);
+  }
+  .trip-verdict[data-risk="2"] {
+    color: var(--bad);
+  }
+}
+.walk-review {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+}
+.trip__body {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.score-detail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.score-detail summary {
+  color: var(--accent);
+  font-weight: 650;
+  cursor: pointer;
+  padding-block: 10px;
+}
+.score-detail dl {
+  margin: 0;
+}
+.score-detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding: 5px 0;
+}
+.score-detail dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.leaflet-tooltip.ghost-cross {
+  background: white;
+  color: #ba101b;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font: 900 25px/24px Arial, sans-serif;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.ghost-notice { color: var(--bad); display:block; font-size:16px; }
+
+.incident-pin, .incident-toggle { display:flex; align-items:center; }
+.incident-pin { justify-content:center; }
+.incident-pin span {
+  font-size:21px; line-height:30px; width:32px; text-align:center;
+  background:white; border-radius:50%; box-shadow:0 1px 6px #0005;
+}
+.incident-info { display:grid; gap:5px; font-size:15px; overflow-wrap:anywhere; padding-right:6px; }
+.incident-info b { color:var(--bad); }
+.incident-toggle { min-height:44px; gap:8px; font-size:16px; cursor:pointer; }
+.incident-toggle input { width:20px; height:20px; accent-color:var(--accent); }
+
+.place-map { width:100%; height:clamp(180px,29dvh,285px); border-radius:14px; z-index:0; }
+.place-summary,.place-source { display:block; color:var(--muted); font-size:14px; margin:8px 0; }
+.place-pin { display:grid; place-items:center; }
+.place-pin i {
+  width:24px; height:24px; background:#0759a7; border:3px solid white;
+  border-radius:50%; box-shadow:0 1px 5px #0007;
+}
+.place-pin--active i { width:34px; height:34px; background:#ba3c00; }
+.place-distance { white-space:nowrap; margin-left:auto; color:var(--accent); font-size:15px; }
+.place--editing .place__list { max-height:36dvh; overflow-y:auto; }
+.place--editing .place__option { min-height:56px; border-bottom:1px solid var(--border); }
+.place--editing .place__option .place__address { font-size:14px; }
+.place--editing .place__text { min-width:0; overflow-wrap:anywhere; }
+.place-confirm { padding:12px 0; font-size:16px; line-height:1.4; }
+.place-confirm button { margin:10px 8px 0 0; min-height:46px; padding:8px 12px; font:inherit; font-weight:650; cursor:pointer; border:1px solid var(--accent); border-radius:12px; background:var(--bg); color:var(--accent); }
+.place-confirm button:first-of-type { background:var(--accent); color:var(--bg); }
+
+.place-cluster {
+  display:grid; place-items:center; color:white; background:#005f54;
+  border:3px double white; border-radius:50%; font:700 16px system-ui; box-shadow:0 1px 4px #0004;
+}
+
+/* Large print and large targets: many riders are older, outdoors, or in a hurry. */
+.leaflet-container .leaflet-control-zoom a { width:44px; height:44px; line-height:44px; font-size:24px; }
+.steps { font-size:18px; line-height:1.45; }
+.steps__item { padding-left:26px; }
+.steps__item::before { top:18px; }
+.steps__item:not(:last-child)::after { top:30px; bottom:-16px; }
+.steps .ride-icon { font-size:17px; }
+.steps__detail, .steps__time { color:var(--text); }
+.steps__record { font-weight:650; }
+.steps__live { color:var(--good); }
+.steps__live[data-warning="true"] { color:var(--warn-text); }
+.score-detail { font-size:16px; }
+.trip-note { font-size:17px; line-height:1.4; }
+.place .place__change { font-size:16px; }
+
+/* Actions in the planner look like buttons, not links. */
+.big-button, .planner .link-button {
+  display:inline-flex; align-items:center; justify-content:center; min-height:52px; margin:0; padding:8px 14px;
+  border:2px solid var(--accent); border-radius:12px; background:var(--bg); color:var(--accent);
+  font:650 17px/1.25 system-ui; text-align:center; cursor:pointer;
+}
+.big-button { width:100%; min-height:56px; margin:6px 0; font-size:18px; }
+.big-button--main, .big-button[aria-pressed="true"], .setting button[aria-pressed="true"] { background:var(--accent); color:var(--bg); }
+.back-to-trips { justify-content:flex-start; }
+.shortcuts .link-button { width:100%; min-height:48px; padding:6px 8px; font-size:16px; }
+.place .place__change { align-self:center; border:2px solid var(--accent); border-radius:10px; padding:8px 12px; }
+.show-first { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0 0 12px; font-size:17px; }
+.show-first > strong { grid-column:1 / -1; }
+.show-first .big-button { margin:0; min-height:52px; font-size:17px; }
+
+/* The planner is a stack of separate sections, each with its own heading. */
+.planner { gap:12px; padding:10px; border-radius:16px; background:color-mix(in srgb, var(--muted) 12%, var(--bg)); }
+.results { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; min-width:0; scroll-margin-top:8px; outline:none; }
+.results > [role="status"]:empty { display:none; }
+.results > .big-button, .results > [role="status"] > .big-button { margin:0; }
+.card { min-width:0; padding:14px; border:1px solid var(--border-strong); border-radius:16px; background:var(--bg); overflow-wrap:anywhere; }
+.card h3 { margin:0; font-size:20px; line-height:1.3; }
+.card h3 small, .card__quiet { font-size:15px; font-weight:400; color:var(--muted); }
+.card h4 { margin:16px 0 6px; font-size:17px; }
+.card p { margin:6px 0 0; font-size:17px; line-height:1.4; }
+.card--trips { padding:14px 10px 10px; }
+.card--trips > h3 { padding:0 4px 8px; }
+.card--trips .trips { gap:12px; }
+.card--trips .card { padding:12px; }
+.card--trips .trip { border-radius:16px; }
+.card--best { border:3px solid var(--good); }
+.card--best.card--unsure { border-color:var(--accent); }
+.planner .planner__status { margin:0; padding:4px 6px; font-size:17px; line-height:1.4; }
+.card--faster { border:2px solid var(--warn-text); }
+.card--problem { border:3px solid var(--bad); }
+.card h3.card__problem { color:var(--bad); }
+.card--best, .card--faster { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.card__saves { font-size:18px; color:var(--good); }
+.card .faster-note { margin:0; width:100%; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--warn-text) 10%, var(--bg)); }
+.card__pair { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.your-trip { display:grid; gap:10px; margin-top:4px; font-size:18px; line-height:1.4; }
+.your-trip > span { min-width:0; }
+.your-trip .big-button { margin:0; min-height:52px; }
+.fold summary { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; cursor:pointer; list-style:none; }
+.fold summary::-webkit-details-marker { display:none; }
+.fold summary small { display:block; font-size:16px; color:var(--muted); }
+.fold__toggle { flex:none; font-size:17px; font-weight:700; color:var(--accent); }
+.fold:not([open]) .fold__toggle > :last-child, .fold[open] .fold__toggle > :first-child { display:none; }
+.fold[open] > summary { margin-bottom:12px; }
+.fold .rank-help summary { display:list-item; list-style:revert; }
+.card.trip { padding:0; }
+
+/* Personal settings */
+.settings { padding-top:6px; }
+.setting { border:0; margin:0 0 22px; padding:0; min-width:0; }
+.setting legend { font-size:19px; font-weight:700; padding:0 0 8px; }
+.setting__options { display:grid; gap:8px; }
+.setting button {
+  min-height:56px; padding:8px 14px; border:2px solid var(--accent); border-radius:12px;
+  background:var(--bg); color:var(--accent); font:650 18px/1.25 system-ui; text-align:left; cursor:pointer;
+}
+.setting button.setting--large { font-size:22px; }
+.setting button.setting--largest { font-size:27px; }
+.setting__note { color:var(--muted); font-size:16px; }
+@media(max-width: 760px){
+  .settings-link {
+    position:absolute; right:138px; top:14px; border:0; background:none; color:var(--accent); font-weight:650; font-size:15px;
+  }
+}
+
+/* Text size enlarges everything in the panel; maps keep their own scale. */
+:root { --text-zoom:1; }
+:root[data-text="large"] { --text-zoom:1.25; }
+:root[data-text="largest"] { --text-zoom:1.5; }
+.panel__content > *, .demo-zoom { zoom:var(--text-zoom); }
+.panel__content .place-map, .demo-zoom .leaflet-container { zoom:calc(1 / var(--text-zoom)); }
+:root[data-text="large"] .dock button { font-size:14px; }
+:root[data-text="largest"] .dock button { font-size:15px; }
+:root[data-text="largest"] .trip-clock { flex-direction:column; align-items:flex-start; }
+:root[data-text="largest"] .card__pair,
+:root[data-text="largest"] .show-first { grid-template-columns:minmax(0, 1fr); }
+.ride-icon svg { flex:none; }
+.ride-icon--train { border-radius:999px; padding-inline:10px; }
+
+/* Vehicles on the map: a square-cornered bus or a rounded train, with the route's number. */
+.vehicle-marker { overflow:visible; }
+.vehicle {
+  position:absolute; transform:translate(-50%, -50%); display:flex; align-items:center; gap:3px;
+  padding:3px 6px 3px 4px; border:2px solid #fff; border-radius:6px; background:var(--vehicle); color:#fff;
+  font:750 14px/1 system-ui; white-space:nowrap; box-shadow:0 1px 4px #0007;
+}
+.vehicle svg { width:19px; height:19px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; }
+.vehicle--train { border-radius:999px; padding:4px 9px 4px 6px; border-color:#0b1f3a; box-shadow:0 0 0 2px #fff, 0 1px 5px #0008; }
+.vehicle:not(:has(b)) { padding:3px; }
+.vehicle:not(:has(b)) svg { width:15px; height:15px; }
+.vehicle--faded { opacity:.6; }
+.vehicle--label { background:#fff; color:#0f172a; border-color:var(--vehicle); }
+.vehicle--label.vehicle--train { border-color:var(--vehicle); }
+/* With a trip on the map, streets and parks show enough to walk by. */
+.map .leaflet-tile-pane { transition:filter .2s; }
+.app--trip .map .leaflet-tile-pane { filter:grayscale(.25) brightness(1.03); }
+@media (prefers-color-scheme: dark) {
+  .app--trip .map .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) grayscale(.35) brightness(.95) contrast(.9); }
 }

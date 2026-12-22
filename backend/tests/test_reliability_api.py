@@ -117,6 +117,7 @@ def test_trip_while_running(client, monkeypatch):
         trips, "utcnow", lambda: datetime.fromisoformat("2026-11-30T08:30:00-05:00")
     )
     body = client.get("/api/trips/T1").json()
+    assert body["shape"] or len(body["stop_path"]) >= 2
     assert body["service_date"] == "2026-11-30"
     assert body["route"]["short_name"] == "1"
     assert body["route"]["grade"] == "F"

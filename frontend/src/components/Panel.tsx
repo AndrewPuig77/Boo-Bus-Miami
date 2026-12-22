@@ -1,5 +1,5 @@
 import { tr } from "../language";
-import { Preferences } from "./Preferences";
+import { Settings } from "./Settings";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { routeLabel, type Route } from "../api";
@@ -11,7 +11,7 @@ import { RoutePicker } from "./RoutePicker";
 import { RouteReportCard } from "./RouteReportCard";
 import { TodayCard } from "./TodayCard";
 
-export type Page = "Map" | "Plan" | "Stops" | "Saved" | "Reports";
+export type Page = "Map" | "Plan" | "Stops" | "Saved" | "Reports" | "Settings";
 
 interface Props {
   mobile: boolean;
@@ -25,6 +25,8 @@ interface Props {
   onSelectRoute: (routeId: string) => void;
   showOutOfService: boolean;
   onShowOutOfService: (show: boolean) => void;
+  incidents: boolean;
+  onIncidents: (enabled: boolean) => void;
   colorMode: ColorMode;
   onColorMode: (mode: ColorMode) => void;
   legend: LegendItem[];
@@ -99,6 +101,7 @@ export function Panel(props: Props) {
     Stops: tr("Stops", "Paradas"),
     Saved: tr("Saved", "Guardados"),
     Reports: tr("Reports", "Informes"),
+    Settings: tr("Settings", "Ajustes"),
   };
   const icons = [
     "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16",
@@ -165,6 +168,17 @@ export function Panel(props: Props) {
           </button>
         </h1>
 
+        {mobile && expanded && page !== "Settings" && (
+          <button
+            className="settings-link"
+            onClick={() => {
+              navigate("Settings");
+              snap(2);
+            }}
+          >
+            {labels.Settings}
+          </button>
+        )}
         {mobile && expanded && (
           <button className="resize" onClick={() => snap(half ? 2 : 1)}>
             {half ? tr("Expand", "Ampliar") : tr("Half screen", "Mitad")}
@@ -179,10 +193,10 @@ export function Panel(props: Props) {
           id="panel-content"
           inert={!expanded}
         >
-          <p className="panel__tagline">
+          <p className="panel__tagline" hidden={mobile && page !== "Map"}>
             {tr(
-              "Where your bus is, and how much to trust it.",
-              "Dónde está tu autobús y qué tan confiable es.",
+              "See where your bus is, how late it is, and how often it actually shows up.",
+              "Mira dónde está tu autobús, cuánto se retrasa y con qué frecuencia llega.",
             )}
           </p>
 
@@ -253,6 +267,14 @@ export function Panel(props: Props) {
                   </button>
                 ))}
               </div>
+              <label className="incident-toggle">
+                <input
+                  type="checkbox"
+                  checked={props.incidents}
+                  onChange={(e) => props.onIncidents(e.target.checked)}
+                />
+                {tr("Show crashes and roadblocks", "Mostrar choques y bloqueos")}
+              </label>
               <div className="legend">
                 <span className="field__label">
                   {COLOR_MODES.find((m) => m.mode === colorMode)?.caption}
@@ -279,8 +301,14 @@ export function Panel(props: Props) {
           </div>
           <div hidden={mobile && page !== "Saved"}>
             <MyAlerts />
-            <Preferences />
           </div>
+          {mobile && page === "Settings" && <Settings />}
+          {!mobile && (
+            <details className="section">
+              <summary className="section__title">{labels.Settings}</summary>
+              <Settings />
+            </details>
+          )}
         </div>
       </aside>
       {mobile && (
