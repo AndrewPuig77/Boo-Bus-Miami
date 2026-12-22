@@ -2264,6 +2264,11 @@ details[open] > .section__title::after {
 .vehicle--taking { border-color:#fff; background:color-mix(in srgb, var(--vehicle) 80%, #000); color:#fff; }
 .vehicle:not(:has(b)) svg:not(.caution) { width:15px; height:15px; }
 .vehicle .caution { position:absolute; top:-14px; left:-13px; width:24px; height:22px; filter:drop-shadow(0 0 1px #fff) drop-shadow(0 1px 1px #0008); }
+.vehicle--mine::after {
+  content:""; position:absolute; inset:-9px; border:4px solid var(--accent); border-radius:16px; animation:mine 1.4s ease-out 4;
+}
+@keyframes mine { from { transform:scale(1.5); opacity:0; } 60% { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .vehicle--mine::after { animation:none; } }
 .vehicle--faded { opacity:.6; }
 /* White boxes glare on a dark map. The light outline keeps navy and purple edges visible. */
 @media (prefers-color-scheme: dark) {

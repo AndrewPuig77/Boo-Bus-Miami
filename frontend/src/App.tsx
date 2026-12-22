@@ -14,6 +14,7 @@ import {
   tidyName,
   destination,
   toward,
+  type LatLon,
   type RideLeg,
   type Vehicle,
   type VehicleDelays,
@@ -22,6 +23,7 @@ import {
 } from "./api";
 import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
+import { BusFocus } from "./components/BusFocus";
 import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
@@ -190,6 +192,8 @@ export default function App() {
         )
       : undefined;
 
+  const mine = !planOption && planner.from.kind === "bus" ? planner.from.trip_id : undefined;
+
   // A trip on the map replaces the chosen route; picking a route puts the trip away.
   useEffect(() => {
     if (planOption) setSelectedRouteId("");
@@ -238,9 +242,15 @@ export default function App() {
 
   // "I'm on this bus": the trip starts from it, wherever it was chosen.
   const [editingFrom, setEditingFrom] = useState(false);
+  // The map shows the bus chosen, so the rider can check it's theirs.
+  const [busAt, setBusAt] = useState<LatLon | null>(null);
+  const [halfSignal, setHalfSignal] = useState(0);
   const board = async (v: Vehicle, heading?: string) => {
     if (!v.trip_id) return;
     planner.setPicking(null);
+    setSelectedRouteId("");
+    setBusAt({ lat: v.lat, lon: v.lon });
+    setHalfSignal((n) => n + 1);
     map.current?.closePopup();
     // Saying which way it's going lets the rider check it's the right one.
     if (!heading) {
@@ -429,9 +439,10 @@ export default function App() {
               setPage("Reports");
               setPanelOpen(true);
             }}
-            taking={planTripIds}
+            taking={mine ? new Set([mine]) : planTripIds}
+            mine={mine}
             oneRoute={!!selectedRouteId}
-            numbered={planRouteIds.size > 0 || !!selectedRouteId}
+            numbered={planRouteIds.size > 0 || !!selectedRouteId || !!mine}
             colorMode={colorMode}
             delays={delays}
             issues={snapshot?.issues}
@@ -449,6 +460,7 @@ export default function App() {
               followPath={followPath}
             />
           )}
+          <BusFocus at={busAt} />
           <Follow vehicle={tracked} />
           <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
           {/* First tap closes an open bus or stop; the next one leaves the route. */}
@@ -596,6 +608,7 @@ export default function App() {
           onColorMode={setColorMode}
           legend={legend}
           expanded={panelOpen}
+          halfSignal={halfSignal}
           onExpanded={setPanelOpen}
           planner={
             <TripPlanner

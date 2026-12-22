@@ -33,6 +33,8 @@ interface Props {
   onColorMode: (mode: ColorMode) => void;
   legend: LegendItem[];
   expanded: boolean;
+  /** Bumped to open the panel over only half a phone's screen. */
+  halfSignal: number;
   onExpanded: (expanded: boolean) => void;
   /** The trip planner, first in the panel. */
   planner: ReactNode;
@@ -85,6 +87,12 @@ export function Panel(props: Props) {
 
   const { mobile, page, navigate } = props;
   const [half, setHalf] = useState(false);
+  // A bus was just chosen: leave half the screen for the map, so it can be seen.
+  useEffect(() => {
+    if (!props.halfSignal) return;
+    setHalf(true);
+    if (content.current) content.current.scrollTop = 0;
+  }, [props.halfSignal]);
   const start = useRef<number | null>(null);
   const dragged = useRef(false);
   const content = useRef<HTMLDivElement>(null);

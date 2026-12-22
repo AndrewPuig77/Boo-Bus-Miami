@@ -47,6 +47,8 @@ interface Props {
   oneRoute?: boolean;
   /** The trips the rider is taking. The rest shrink to dots, so the path stays visible. */
   taking?: Set<string>;
+  /** The bus the rider just said they're on, before there's a trip: bigger, with a ring. */
+  mine?: string;
   issues?: VehicleDelays["issues"];
   delays: Record<string, number>;
   headings: Map<string, number>;
@@ -386,12 +388,13 @@ export function BusLayer(props: Props) {
                   view.zoom >= CLOSE_ZOOM && "vehicle--close",
                   // Solid, to tell the bus itself from the label on its line.
                   props.taking?.has(v.trip_id ?? "") && "vehicle--taking",
+                  props.mine === v.trip_id && "vehicle--close vehicle--mine",
                 ]
                   .filter(Boolean)
                   .join(" "),
                 veryLate,
               )}
-              zIndexOffset={veryLate ? 200 : train ? 100 : 0}
+              zIndexOffset={props.mine === v.trip_id ? 300 : veryLate ? 200 : train ? 100 : 0}
               keyboard={false}
               eventHandlers={eventHandlers}
             >
