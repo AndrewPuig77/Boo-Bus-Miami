@@ -212,9 +212,9 @@ export interface NearbyStop extends Omit<Stop, "directions"> {
   distance_m: number;
   route_ids: string[];
 }
-export type GhostReason="stopped"|"late"|"unconfirmed";
+export type GhostReason = "stopped" | "late" | "unconfirmed";
 export interface VehicleDelays {
-  issues?:Record<string,{trip_id:string;reason:GhostReason}>;
+  issues?: Record<string, { trip_id: string; reason: GhostReason }>;
   server_time: string;
   delays: Record<string, number>; // vehicle_id -> seconds late (negative: early)
 }
@@ -260,10 +260,10 @@ export interface WalkLeg {
 
 export interface RideLeg {
   forecast?: {
-    adjustment_s:number;
-    segments:number;
-    traffic_s:number;
-    incident:"crash"|"blockage"|"congestion"|null;
+    adjustment_s: number;
+    segments: number;
+    traffic_s: number;
+    incident: "crash" | "blockage" | "congestion" | null;
   };
   next_departure_gap_s?: number | null;
   wheelchair?: boolean | null;
@@ -320,6 +320,9 @@ export interface Plan {
   mode: LiveMode | null;
   options: PlanOption[];
   note: PlanNote | null;
+  /** Set by rank(): the trip to show first, and a quicker but less reliable one worth offering. */
+  best?: string;
+  faster?: string;
 }
 
 export interface LatLon {
@@ -329,6 +332,15 @@ export interface LatLon {
 
 export const fetchPlaces = (query: string, signal?: AbortSignal) =>
   getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
+/** The way on foot between two points: its real length and its path, as [lat, lon]. */
+export interface Walk {
+  distance_m: number;
+  path: [number, number][];
+}
+export const fetchWalk = (from: LatLon, to: LatLon) =>
+  getJson<Walk>(
+    `/api/walk?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}`,
+  );
 export const fetchPlan = (from: LatLon, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
   getJson<Plan>(
     `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}`,
@@ -355,6 +367,18 @@ const RAIL_NAMES: Record<string, string> = {
   MMO: tr("Metromover Outer Loop", "Metromover circuito exterior"),
   MIA: tr("Airport train", "Tren del aeropuerto"),
 };
+
+// Short enough to sit on a moving marker.
+const RAIL_SHORT: Record<string, string> = {
+  "2600": "Metrorail",
+  MMI: tr("Mover Inner", "Mover int."),
+  MMO: tr("Mover Outer", "Mover ext."),
+  MIA: tr("Airport", "Aeropuerto"),
+};
+export function markerName(route: Pick<Route, "route_id" | "short_name">): string {
+  const label = routeLabel(route);
+  return RAIL_SHORT[label.toUpperCase()] ?? label;
+}
 
 /** The name a rider would say out loud, where there is room for it. */
 export function routeName(route: Pick<Route, "route_id" | "short_name">): string {

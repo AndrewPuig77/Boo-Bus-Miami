@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Ghost Bus Miami · App demo</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- The real app with made-up buses and times, so it works without the server.
+         Walking paths were saved from OpenStreetMap's walking router (ODbL). -->
+    <script type="module">
+      const WALKS = {"25.7743,-80.1937;25.7762,-80.1958":{"distance_m":424,"path":[[25.7743,-80.19367],[25.77504,-80.1937],[25.77505,-80.1937],[25.77506,-80.1937],[25.77507,-80.19371],[25.77508,-80.1937],[25.77512,-80.1937],[25.77516,-80.19371],[25.77517,-80.19371],[25.77517,-80.19373],[25.77517,-80.19374],[25.77516,-80.1941],[25.77516,-80.19425],[25.77516,-80.19441],[25.77515,-80.19477],[25.77516,-80.19481],[25.77515,-80.19506],[25.77515,-80.19508],[25.77516,-80.19509],[25.77516,-80.1951],[25.77517,-80.1951],[25.77557,-80.19512],[25.77596,-80.19512],[25.77597,-80.19513],[25.77597,-80.19517],[25.77597,-80.19521],[25.77597,-80.19523],[25.77596,-80.19527],[25.77596,-80.19533],[25.77595,-80.19534],[25.77596,-80.19535],[25.77596,-80.19536],[25.77597,-80.19537],[25.77597,-80.19539],[25.77596,-80.19575],[25.77596,-80.19579],[25.77608,-80.19579],[25.77608,-80.19585]]},"25.7504,-80.2118;25.7444,-80.2105":{"distance_m":1086,"path":[[25.75036,-80.2118],[25.75033,-80.21188],[25.75032,-80.2119],[25.75032,-80.21191],[25.7503,-80.21191],[25.75026,-80.21189],[25.75023,-80.21187],[25.7502,-80.21186],[25.75019,-80.2119],[25.75017,-80.21189],[25.75015,-80.21189],[25.75012,-80.21189],[25.75008,-80.21192],[25.75005,-80.21196],[25.74992,-80.21185],[25.74993,-80.21183],[25.74992,-80.2118],[25.74991,-80.21178],[25.74989,-80.21176],[25.74987,-80.21176],[25.74985,-80.21176],[25.74989,-80.21162],[25.74987,-80.21155],[25.74991,-80.21141],[25.74997,-80.21127],[25.74983,-80.21121],[25.74981,-80.2112],[25.7498,-80.21119],[25.74979,-80.21118],[25.74979,-80.21117],[25.74979,-80.21116],[25.74979,-80.21115],[25.7498,-80.21113],[25.74981,-80.2111],[25.74982,-80.21107],[25.74983,-80.21103],[25.74996,-80.21054],[25.74996,-80.21053],[25.74995,-80.21053],[25.74994,-80.21052],[25.74994,-80.21053],[25.74993,-80.21053],[25.7498,-80.21104],[25.7498,-80.21105],[25.74935,-80.21093],[25.74927,-80.21091],[25.74925,-80.21091],[25.74923,-80.21092],[25.7492,-80.21093],[25.74917,-80.21095],[25.74914,-80.21095],[25.74908,-80.21092],[25.749,-80.21085],[25.74891,-80.21076],[25.74887,-80.21065],[25.7487,-80.21063],[25.74861,-80.21054],[25.74862,-80.21044],[25.74859,-80.21041],[25.74851,-80.21052],[25.74852,-80.21053],[25.74851,-80.21055],[25.74848,-80.21059],[25.74847,-80.21062],[25.74843,-80.21068],[25.74841,-80.2107],[25.74838,-80.21073],[25.74837,-80.21076],[25.74834,-80.21073],[25.74776,-80.21023],[25.74773,-80.21024],[25.74768,-80.21025],[25.74765,-80.21026],[25.74762,-80.21026],[25.7476,-80.21026],[25.74731,-80.21066],[25.74724,-80.21076],[25.74719,-80.21071],[25.74712,-80.21065],[25.74684,-80.21105],[25.74658,-80.2108],[25.74655,-80.21077],[25.74643,-80.21071],[25.7462,-80.21074],[25.74604,-80.21094],[25.74595,-80.21097],[25.74586,-80.21092],[25.7458,-80.21086],[25.74571,-80.21084],[25.74567,-80.21091],[25.74555,-80.21102],[25.74533,-80.21127],[25.74528,-80.21122],[25.74473,-80.21073],[25.74476,-80.21067],[25.74474,-80.21059],[25.74472,-80.21057],[25.7447,-80.21055],[25.74465,-80.21055],[25.74461,-80.21058],[25.74458,-80.21063]]},"25.7743,-80.1937;25.7743,-80.1902":{"distance_m":368,"path":[[25.7743,-80.19367],[25.77427,-80.19367],[25.77425,-80.19367],[25.77423,-80.19367],[25.77421,-80.19365],[25.77422,-80.1936],[25.77422,-80.19355],[25.77425,-80.19353],[25.77424,-80.19352],[25.77424,-80.19351],[25.77423,-80.19347],[25.77427,-80.19208],[25.77428,-80.19206],[25.77428,-80.19205],[25.77428,-80.19204],[25.77426,-80.19201],[25.77426,-80.19193],[25.77426,-80.19186],[25.77429,-80.19185],[25.77428,-80.19184],[25.77428,-80.19182],[25.7743,-80.19121],[25.77433,-80.19039],[25.77433,-80.19038],[25.77434,-80.19037],[25.77431,-80.19034],[25.77432,-80.19027],[25.77432,-80.1902],[25.7743,-80.1902]]},"25.7478,-80.2093;25.7444,-80.2105":{"distance_m":585,"path":[[25.74795,-80.20943],[25.74775,-80.20973],[25.74773,-80.20976],[25.74765,-80.20988],[25.74756,-80.21],[25.74753,-80.21004],[25.74717,-80.21056],[25.74714,-80.21061],[25.74712,-80.21065],[25.74684,-80.21105],[25.74658,-80.2108],[25.74655,-80.21077],[25.74643,-80.21071],[25.7462,-80.21074],[25.74604,-80.21094],[25.74595,-80.21097],[25.74586,-80.21092],[25.7458,-80.21086],[25.74571,-80.21084],[25.74567,-80.21091],[25.74555,-80.21102],[25.74533,-80.21127],[25.74528,-80.21122],[25.74473,-80.21073],[25.74476,-80.21067],[25.74474,-80.21059],[25.74472,-80.21057],[25.7447,-80.21055],[25.74465,-80.21055],[25.74461,-80.21058],[25.74458,-80.21063]]}};
+      const S = {"gov": [25.77615, -80.19585, "Government Center Station"], "brk": [25.76385, -80.19555, "Brickell Station"], "viz": [25.75035, -80.2118, "Vizcaya Station"], "b1": [25.7743, -80.1902, "Biscayne Blvd & NE 1 St"], "b2": [25.7664, -80.193, "Brickell Ave & SE 6 St"], "b3": [25.7556, -80.1988, "S Miami Ave & SW 15 Rd"], "b4": [25.7478, -80.2093, "S Miami Ave & SW 32 Rd"]};
+      const START = [25.7743, -80.1937];
+      const VIZCAYA = { name: "Vizcaya Museum", address: "3251 S Miami Ave", lat: 25.7444, lon: -80.2105 };
+      const base = new Date();
+      const at = (min) => new Date(base.getTime() + min * 60000).toISOString();
+      const route = (id, name, long, type, color) => ({ route_id: id, short_name: name, long_name: long, route_type: type, color, text_color: "FFFFFF" });
+      const ROUTES = [
+        route("rail", "2600", "REGULAR METRORAIL SERVICE", 2, "FF8040"),
+        route("mmi", "MMI", "METROMOVER INNER LOOP", 0, "FF8000"),
+        route("mmo", "MMO", "METROMOVER OUTER LOOP", 0, "008000"),
+        route("12", "12", "NORTHSIDE - VIZCAYA", 3, "0B6BB0"),
+        route("8", "8", "BRICKELL - FIU", 3, "A8326E"),
+        route("120", "120", "BEACH MAX", 3, "6A3FA0"),
+        route("3", "3", "BISCAYNE", 3, "2F7D32"),
+      ];
+      const byId = Object.fromEntries(ROUTES.map((r) => [r.route_id, r]));
+      const line = (...keys) => keys.map((k) => S[k].slice(0, 2));
+      const stop = (k) => ({ stop_id: k, name: S[k][2], code: null, lat: S[k][0], lon: S[k][1], wheelchair: true });
+      function ride(id, trip, keys, from, to, live, record, gap) {
+        const r = byId[id];
+        return {
+          type: "bus", trip_id: trip, route: r, route_type: r.route_type, direction_id: 0,
+          headsign: S[keys.at(-1)][2], last_stop: S[keys.at(-1)][2], wheelchair: true, next_departure_gap_s: gap * 60,
+          board: { ...stop(keys[0]), at: at(from), delays_s: [0, 0, 20, 60, 90] },
+          alight: { ...stop(keys.at(-1)), at: at(to), delays_s: [0, 0, 30, 60, 120] },
+          stops: keys.length - 1, path: line(...keys), record: { judged: 300, typical_delay_s: 40, ...record },
+          live: { status: "tracking", vehicle_id: trip, delay_s: 0, route_running_late_s: null, gps_age_s: 10, ...live },
+        };
+      }
+      const good = { grade: "A", showed_up_pct: 98, on_time_pct: 94, ghost_pct: 1 };
+      const weak = { grade: "C", showed_up_pct: 80, on_time_pct: 75, ghost_pct: 20 };
+      const seconds = (a, b) => Math.round(WALKS[a + ";" + b].distance_m / 1.2);
+      const spot = (p) => p.slice(0, 2).map((n) => n.toFixed(4)).join(",");
+      const end = [VIZCAYA.lat, VIZCAYA.lon];
+      function trip(leg, a, b) {
+        const w1 = seconds(spot(START), spot(S[a])), w2 = seconds(spot(S[b]), spot(end));
+        return {
+          transfers: 0, walk_s: w1 + w2,
+          leave_at: new Date(Date.parse(leg.board.at) - w1 * 1000).toISOString(),
+          arrive_at: new Date(Date.parse(leg.alight.at) + w2 * 1000).toISOString(),
+          legs: [{ type: "walk", to: stop(a), duration_s: w1 }, leg, { type: "walk", to: null, duration_s: w2 }],
+        };
+      }
+      const plan = () => ({
+        server_time: new Date().toISOString(), distance_m: 3700, walk_only_s: 3900, mode: "live", note: null,
+        options: [
+          trip(ride("rail", "T1", ["gov", "brk", "viz"], 32, 40, { delay_s: 30 }, good, 15), "gov", "viz"),
+          trip(ride("12", "B12", ["b1", "b2", "b3", "b4"], 9, 23, { status: "scheduled", vehicle_id: null, delay_s: null, gps_age_s: null }, weak, 30), "b1", "b4"),
+          trip(ride("rail", "T2", ["gov", "brk", "viz"], 47, 55, { delay_s: 0 }, good, 15), "gov", "viz"),
+        ],
+      });
+      const TRACKS = [
+        ["T1", "rail", line("viz", "brk", "gov"), 30], ["T2", "rail", line("gov", "brk", "viz"), 0],
+        ["T3", "rail", [[25.6847, -80.3130], [25.7050, -80.2890], [25.7502, -80.2118]], 40],
+        ["M1", "mmi", [[25.7755, -80.1880], [25.7700, -80.1900], [25.7762, -80.1958]], 0],
+        ["M2", "mmo", [[25.7896, -80.1890], [25.7755, -80.1880], [25.7600, -80.1950]], 0],
+        ["B1", "12", line("b1", "b2", "b3", "b4"), 420], ["B2", "12", line("b4", "b3", "b2", "b1"), 60],
+        ["B3", "8", [[25.7660, -80.1930], [25.7658, -80.2100], [25.7655, -80.2400]], 1000],
+        ["B4", "120", [[25.7762, -80.1958], [25.7905, -80.1880], [25.7910, -80.1300]], -120],
+        ["B5", "3", [[25.7762, -80.1900], [25.8100, -80.1880], [25.8500, -80.1850]], 0],
+        ["B6", "3", [[25.8900, -80.1600], [25.8300, -80.1850], [25.7762, -80.1900]], 500],
+      ];
+      function positions() {
+        const t = (Date.now() - base.getTime()) / 1000;
+        return TRACKS.map(([id, r, path, late], i) => {
+          const p = ((t / 240 + i * 0.13) % 1) * (path.length - 1), n = Math.floor(p), f = p - n;
+          const [a, b] = [path[n], path[n + 1]];
+          return { vehicle_id: id, trip_id: id, route_id: r, direction_id: 0, stop_id: null, bearing: null, speed: 8,
+            gps_ts: new Date().toISOString(), lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f };
+        });
+      }
+      const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      const real = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(typeof input === "string" ? input : (input.url ?? input), location.href);
+        if (!url.pathname.startsWith("/api/")) return real(input, init);
+        const q = url.searchParams, path = url.pathname.slice(4), now = new Date().toISOString();
+        if (path === "/routes") return reply(ROUTES);
+        if (path === "/status") return reply({ server_time: now, mode: "live", feeds: { "gtfs-rt-vehicle-positions": { last_attempt: now, last_ok: now, last_error: null } } });
+        if (path === "/vehicles/delays") return reply({ server_time: now, delays: Object.fromEntries(TRACKS.map((x) => [x[0], x[3]])), issues: {} });
+        if (path === "/plan") return reply(plan());
+        if (path === "/incidents" || path === "/stops/nearby") return reply([]);
+        if (path === "/places") return reply([VIZCAYA]);
+        if (path === "/walk") {
+          const key = [["from_lat", "from_lon"], ["to_lat", "to_lon"]].map((k) => spot(k.map((n) => Number(q.get(n))))).join(";");
+          return WALKS[key] ? reply(WALKS[key]) : reply({ detail: "Not in the demo" }, 503);
+        }
+        const shape = path.match(/^\/routes\/([^/]+)\/(shapes|stops)$/);
+        if (shape?.[2] === "stops") return reply([]);
+        if (shape) return reply({ type: "FeatureCollection", features: TRACKS.filter((x) => x[1] === shape[1]).slice(0, 1).map((x) => ({ type: "Feature", geometry: { type: "LineString", coordinates: x[2].map(([a, b]) => [b, a]) }, properties: { shape_id: "1", direction_id: 0, headsign: null, trips: 1 } })) });
+        return reply({ detail: "Not in the demo" }, 404);
+      };
+      window.WebSocket = class {
+        constructor() {
+          const send = (type) => this.onmessage?.({ data: JSON.stringify({ type, server_time: new Date().toISOString(), vehicles: positions() }) });
+          setTimeout(() => { this.onopen?.(); send("snapshot"); }, 200);
+          this.timer = setInterval(() => send("update"), 3000);
+        }
+        close() { clearInterval(this.timer); }
+      };
+      // Everyone in the demo starts downtown.
+      Object.defineProperty(navigator, "geolocation", { value: {
+        getCurrentPosition: (ok) => setTimeout(() => ok({ coords: { latitude: START[0], longitude: START[1], accuracy: 10 } }), 200),
+        watchPosition: () => 0, clearWatch() {},
+      } });
+      const saved = JSON.parse(localStorage.getItem("ghostbus:shortcuts") ?? "{}");
+      if (!saved.Home) localStorage.setItem("ghostbus:shortcuts", JSON.stringify({ ...saved, Home: { kind: "place", ...VIZCAYA } }));
+      await import("/src/main.tsx");
+    </script>
+  </body>
+</html>

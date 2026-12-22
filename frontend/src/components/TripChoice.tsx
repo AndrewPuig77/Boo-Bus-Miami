@@ -11,7 +11,12 @@ import {
   arrivalDelay,
   delay,
   liveDelay,
+  transfers,
+  walkMinutes,
+  type Lost,
+  type Priority,
   risk,
+  share,
   streetStop,
   timing,
   reliability,
@@ -19,6 +24,8 @@ import {
   weights,
 } from "../ranking";
 import type { Planner } from "../usePlanner";
+import { feetOrMiles, useWalks, walkKey } from "../walks";
+import { ModeIcon, isTrain } from "./ModeIcon";
 
 export function AccessChoices({ planner }: { planner: Planner }) {
   const p = planner.preferences;
@@ -65,22 +72,6 @@ export function TripControls({ planner }: { planner: Planner }) {
   return (
     <fieldset className="journey">
       <legend>{tr("Trip preferences", "Preferencias de viaje")}</legend>
-      <label>
-        {tr("Sort by", "Ordenar por")}
-        <select
-          value={p.priority}
-          onChange={(e) =>
-            change({
-              ...p,
-              priority: e.target.value === "earliest" ? "earliest" : "reliable",
-              night: e.target.value === "earliest" ? false : p.night,
-            })
-          }
-        >
-          <option value="reliable">{tr("Reliability first", "Fiabilidad")}</option>
-          <option value="earliest">{tr("Earliest arrival", "Llegada más temprana")}</option>
-        </select>
-      </label>
       <label>
         <input
           type="checkbox"
@@ -135,7 +126,7 @@ export function TripControls({ planner }: { planner: Planner }) {
 }
 
 export function RideIcon({ leg }: { leg: RideLeg }) {
-  const train = [0, 1, 2].includes(leg.route_type ?? 3);
+  const train = isTrain(leg.route_type);
   const mode =
     leg.route_type === 0
       ? "Metromover"
@@ -144,23 +135,12 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
         : tr("Bus", "Autobús");
   const label = routeName(leg.route);
   return (
-    <span className="ride-icon" data-risk={risk(leg)} title={mode + " " + label}>
-      <svg
-        viewBox="0 0 24 24"
-        width="21"
-        height="21"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        {train ? (
-          <path d="M5 14V6Q5 2 12 2T19 6V14Q19 17 16 17H8Q5 17 5 14ZM5 10H19M12 4V10M8 13H10M14 13H16M9 17L4 23M15 17L20 23M7 20H17" />
-        ) : (
-          <path d="M5 18V5Q5 3 8 3H16Q19 3 19 5V18H5ZM5 6H19M5 13H19M8 15.5H10M14 15.5H16M7 18V21H9V18M15 18V21H17V18M2 7V11M22 7V11" />
-        )}
-      </svg>
+    <span
+      className={`ride-icon ${train ? "ride-icon--train" : ""}`}
+      data-risk={leg.live.ghost_reason ? 2 : risk(leg)}
+      title={mode + " " + label}
+    >
+      <ModeIcon train={train} />
       <span className="visually-hidden">{mode} </span>
       {label}
     </span>
@@ -176,6 +156,9 @@ export function atTime(iso: string, leg: RideLeg) {
 }
 
 function rideStatus(leg: RideLeg) {
+  if (leg.live.ghost_reason === "stopped") return tr("Not moving", "No se mueve");
+  if (leg.live.ghost_reason) return tr("Has a problem", "Tiene un problema");
+  if (leg.live.possible_no_show) return tr("May not come", "Podría no pasar");
   const seconds = liveDelay(leg);
   if (seconds != null) {
     const label =
@@ -235,22 +218,71 @@ const incidentNotes = {
 export function TripSummary({
   option,
   best,
+  lost,
+  first,
+  view = "row",
 }: {
   option: PlanOption;
+  /** Set when this trip no longer works but is still on screen. */
+  lost?: Lost;
+  /** What this trip is first for, when the rider asked for less walking or fewer transfers. */
+  first?: Priority;
+  /** row: a tappable list entry. best, faster: under a heading that already says what it is. */
+  view?: "row" | "open" | "best" | "faster";
   best: { option: PlanOption; tier: number; arrive: number; score: number };
 }) {
   const { tier, leave, arrive, score } = timing(option);
   const rides = option.legs.filter((leg): leg is RideLeg => leg.type === "bus");
   const sooner = Math.floor(arrive / 60000) < Math.floor(best.arrive / 60000);
-  const recommended = option === best.option && tier === 0;
+  const recommended = !lost && option === best.option && tier === 0;
   const reasons = tripReasons(option.legs);
   const incident = rides.find((leg) => leg.forecast?.incident)?.forecast?.incident;
   // Say why a trip with a problem nearby is still the one to take, in place of the bare tag.
   const note = recommended && incident ? incidentNotes[incident] : null;
-  const tags = note ? reasons.filter((reason) => reason !== incident) : reasons;
+  // The faster trip's note already says what could go wrong.
+  const tags =
+    view === "faster"
+      ? reasons.filter(
+          (reason) => !["missed", "longWait", "transferRisk", "tight"].includes(reason),
+        )
+      : note
+        ? reasons.filter((reason) => reason !== incident)
+        : reasons;
   const historicalRisk = reasons.some((reason) =>
     ["missed", "late", "irregular", "early"].includes(reason),
   );
+  const pick =
+    first === "walk"
+      ? tr("Least walking", "Menos caminata")
+      : first === "transfers"
+        ? transfers(option)
+          ? tr("Fewest transfers", "Menos transbordos")
+          : tr("No transfers", "Sin transbordos")
+        : null;
+  if (lost) {
+    return (
+      <>
+        <span className="trip-verdict" data-risk={2}>
+          <strong>
+            {lost === "problem"
+              ? tr("This trip has a problem", "Este viaje tiene un problema")
+              : tr("No longer available", "Ya no está disponible")}
+          </strong>
+          {view === "row" && <span className="trip-chevron" aria-hidden />}
+        </span>
+        {rides.map((leg) => (
+          <span className="ride-status" key={leg.trip_id}>
+            <RideIcon leg={leg} />
+            {lost === "problem" && (
+              <strong data-warning={!!leg.live.ghost_reason || leg.live.possible_no_show === true}>
+                {rideStatus(leg)}
+              </strong>
+            )}
+          </span>
+        ))}
+      </>
+    );
+  }
   const headline = recommended
     ? tr("Recommended", "Recomendado")
     : sooner && tier === 1 && historicalRisk
@@ -276,10 +308,18 @@ export function TripSummary({
                   : tr("Less reliable", "Menos fiable");
   return (
     <>
-      <span className="trip-verdict" data-risk={tier}>
-        <strong>{headline}</strong>
-        <span className="trip-chevron" aria-hidden />
-      </span>
+      {view !== "faster" && !(view === "best" && recommended) && (
+        <span className="trip-verdict" data-risk={tier}>
+          <strong>{headline}</strong>
+          {view === "row" && <span className="trip-chevron" aria-hidden />}
+        </span>
+      )}
+      {pick && (
+        <strong className="trip-note">
+          ✓ {pick}
+          {first === "walk" && ` · ${walkMinutes(option)} min`}
+        </strong>
+      )}
       {note && <span className="trip-note">{note}</span>}
       <span className="trip-reasons">
         {tags.map((reason) => {
@@ -320,6 +360,48 @@ export function TripSummary({
       </span>
     </>
   );
+}
+
+/** What could go wrong with a quicker trip, and when you'd arrive if it did. */
+export function FasterNote({ option }: { option: PlanOption }) {
+  const { weak, arrive } = timing(option);
+  const name =
+    weak &&
+    (weak.ride.route_type === 3 ? tr("Bus ", "El autobús ") : "") + routeName(weak.ride.route);
+  if (!weak || weak.missed < 5)
+    return (
+      <p className="faster-note">
+        {tr("Its times are less certain.", "Su horario es menos seguro.")}
+      </p>
+    );
+  const [some, all] = share(weak.missed);
+  const backup = clockTime(new Date(arrive + weak.gap * 1000).toISOString());
+  return (
+    <p className="faster-note">
+      <strong>
+        {weak.kind === "noShow"
+          ? tr(
+              `${name} doesn't show up about ${some} in ${all} times.`,
+              `${name} no pasa cerca de ${some} de cada ${all} veces.`,
+            )
+          : tr(
+              `You could miss the change to ${name} about ${some} in ${all} times.`,
+              `Podrías perder la conexión (${routeName(weak.ride.route)}) cerca de ${some} de cada ${all} veces.`,
+            )}
+      </strong>{" "}
+      {weak.kind === "noShow"
+        ? tr("If it doesn't come, you'd arrive about ", "Si no pasa, llegarías sobre las ")
+        : tr("If you do, you'd arrive about ", "Si la pierdes, llegarías sobre las ")}
+      <b>{backup}</b>
+      {backup.endsWith(".") ? "" : "."}
+    </p>
+  );
+}
+
+/** How far a walk really is, once its path is known. */
+export function WalkDistance({ from, to }: { from: LatLon; to: LatLon }) {
+  const walk = useWalks([{ from, to }]).get(walkKey({ from, to }));
+  return walk ? <span className="steps__time"> · {feetOrMiles(walk.distance_m)}</span> : null;
 }
 
 export function WalkReview({

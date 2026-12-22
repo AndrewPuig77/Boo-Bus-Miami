@@ -1,7 +1,7 @@
 import { IncidentLayer } from "./components/IncidentLayer";
 import { tr } from "./language";
 import { Follow, useFollowPath } from "./components/Follow";
-import { canvas } from "leaflet";
+import { canvas, type Map as LeafletMap } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
@@ -38,6 +38,7 @@ import { usePlanner } from "./usePlanner";
 import { useServiceStatus } from "./useServiceStatus";
 
 const MIAMI: [number, number] = [25.77, -80.25];
+const START_ZOOM = 11;
 // Bus dots are small; a canvas tolerance widens their click area so they're easy to tap.
 const RENDERER = canvas({ tolerance: 8 });
 const DELAYS_REFRESH_MS = 30_000;
@@ -121,7 +122,7 @@ export default function App() {
     if (
       plan.plan.options.some((o) => o.legs.some((l) => l.type === "bus" && affected.has(l.trip_id)))
     )
-      planner.refresh();
+      planner.check();
   }, [snapshot, plan, planner]);
   const planOption = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
   const planRides = useMemo(
@@ -152,6 +153,43 @@ export default function App() {
     setSelectedRouteId(routeId);
     if (routeId) planner.setSelected(null);
   };
+
+  // Back to how the app opens: no trip, no route, the whole map.
+  const map = useRef<LeafletMap>(null);
+  const [resets, setResets] = useState(0);
+  const reset = () => {
+    follow(false);
+    planner.setPicking(null);
+    planner.setTo(null);
+    planner.setFrom({ kind: "me" });
+    setSelectedRouteId("");
+    setClearSignal((n) => n + 1);
+    setResets((n) => n + 1);
+    setPage("Map");
+    if (matchMedia(PHONE).matches) setPanelOpen(false);
+    map.current?.closePopup();
+    map.current?.setView(MIAMI, START_ZOOM);
+  };
+  const busy = !!(planOption || planner.to || selectedRouteId || following);
+  const escape = useRef(() => {});
+  escape.current = () => {
+    if (planner.picking) {
+      planner.setPicking(null);
+      setPage("Plan");
+      setPanelOpen(true);
+    } else reset();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const field = e.target instanceof HTMLElement && e.target.closest("input, select, textarea");
+      // The first press leaves a box being typed in; the next one resets.
+      if (field) (field as HTMLElement).blur();
+      else escape.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Choosing a point on the map: get the panel out of the way until it's chosen.
   useEffect(() => {
@@ -253,10 +291,13 @@ export default function App() {
   }, [colorMode, shown, delays, serverNow]);
 
   return (
-    <div className={`app ${planner.picking ? "app--picking" : ""}`}>
+    <div
+      className={`app ${planner.picking ? "app--picking" : ""} ${planOption ? "app--trip" : ""}`}
+    >
       <MapContainer
         center={MIAMI}
-        zoom={11}
+        zoom={START_ZOOM}
+        ref={map}
         preferCanvas
         renderer={RENDERER}
         className="map"
@@ -265,7 +306,7 @@ export default function App() {
         {/* OpenStreetMap's own tiles: no key, attribution required, fine for light use.
             Busier sites should move to a dedicated tile provider. */}
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
         />
@@ -289,6 +330,7 @@ export default function App() {
             setPage("Reports");
             setPanelOpen(true);
           }}
+          numbered={planRouteIds.size > 0 || !!selectedRouteId}
           colorMode={colorMode}
           delays={delays}
           issues={snapshot?.issues}
@@ -325,19 +367,27 @@ export default function App() {
         />
       </MapContainer>
 
-      {following && !planner.picking && (
-        <button className="follow" onClick={() => follow(false)}>
-          {tracked
-            ? tr("Following your bus", "Siguiendo tu autobús")
-            : currentRide
-              ? tr("Waiting for GPS", "Esperando señal GPS")
-              : tr("Trip ended", "Viaje terminado")}{" "}
-          {followPath?.approximate &&
-            (followPath.points.length >= 2
-              ? tr("· Approximate path ", "· Recorrido aproximado ")
-              : tr("· Full route unavailable ", "· Recorrido no disponible "))}
-          {tr("· Stop", "· Detener")}
-        </button>
+      {busy && !planner.picking && (
+        <div className="map-actions">
+          <button className="map-exit" onClick={reset}>
+            ✕{" "}
+            {planner.to ? tr("Exit trip", "Salir del viaje") : tr("Exit route", "Salir de la ruta")}
+          </button>
+          {following && (
+            <button className="follow" onClick={() => follow(false)}>
+              {tracked
+                ? tr("Following your bus", "Siguiendo tu autobús")
+                : currentRide
+                  ? tr("Waiting for GPS", "Esperando señal GPS")
+                  : tr("Trip ended", "Viaje terminado")}{" "}
+              {followPath?.approximate &&
+                (followPath.points.length >= 2
+                  ? tr("· Approximate path ", "· Recorrido aproximado ")
+                  : tr("· Full route unavailable ", "· Recorrido no disponible "))}
+              {tr("· Stop", "· Detener")}
+            </button>
+          )}
+        </div>
       )}
       <Panel
         mobile={mobile}
@@ -427,6 +477,8 @@ export default function App() {
         planner={
           <TripPlanner
             planner={planner}
+            key={resets}
+            onReset={reset}
             onFollow={() => {
               follow(true);
               setPanelOpen(false);

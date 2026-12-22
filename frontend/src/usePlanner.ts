@@ -1,8 +1,8 @@
-import { defaults, journeyKey, rank, type Preferences } from "./ranking";
+import { defaults, journeyKey, rank, settle, type Lost, type Preferences } from "./ranking";
 import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { fetchPlan, type LatLon, type Place, type Plan } from "./api";
 import { load, save } from "./storage";
@@ -133,7 +133,16 @@ export interface Planner {
   state: PlanState;
   selected: number | null;
   setSelected: (i: number | null) => void;
+  /** Start over from the current results. */
   refresh: () => void;
+  /** Look for changes now, without moving the list. */
+  check: () => void;
+  /** Fresh results differ from the list on screen; showNewer() switches to them. */
+  newer: boolean;
+  showNewer: () => void;
+  /** Trips on screen that no longer work, by journeyKey. */
+  lost: Record<string, Lost>;
+  updating: boolean;
 }
 
 export function usePlanner(): Planner {
@@ -149,22 +158,42 @@ export function usePlanner(): Planner {
     ...load<Partial<Preferences>>("routing", {}),
   }));
   const [run, setRun] = useState(0);
+  const [newer, setNewer] = useState(false);
+  const [lost, setLost] = useState<Record<string, Lost>>({});
+  const [updating, setUpdating] = useState(false);
+  const actions = useRef({ check: () => {}, showNewer: () => {} });
+  // The places the list on screen is for, so changing how it's sorted doesn't blank it.
+  const shownFor = useRef<string | null>(null);
 
   useEffect(() => {
     const restoring = run === 0 && from === initialTrip?.from && to === initialTrip.to;
     setSelected(null);
     if (!to || to.kind === "me") {
       save(SAVED_TRIP, null);
+      shownFor.current = null;
+      setNewer(false);
+      setLost({});
+      setUpdating(false);
       setState({ status: "idle" });
       return;
     }
     let cancelled = false;
     const controller = new AbortController();
+    const places = JSON.stringify([from, to]);
+    const keep = shownFor.current === places;
+    setUpdating(keep);
     let previous: Plan | undefined;
+    let waiting: { plan: Plan; start: LatLon } | undefined;
+    let offline = false;
     let busy = false;
     function publish(plan: Plan, start: LatLon, savedAt?: number) {
       const old = previous;
       previous = plan;
+      waiting = undefined;
+      offline = savedAt !== undefined;
+      shownFor.current = places;
+      setNewer(false);
+      setLost({});
       setState({ status: "done", plan, from: start, to: destination, savedAt });
       setSelected((index) => {
         if (old && index === null && old.options.length) return null;
@@ -173,7 +202,11 @@ export function usePlanner(): Planner {
           const next = plan.options.findIndex((o) => journeyKey(o) === journeyKey(chosen));
           if (next >= 0) return next;
         }
-        return !restoring && plan.options.length ? 0 : null;
+        if (restoring || !plan.options.length) return null;
+        return Math.max(
+          0,
+          plan.options.findIndex((o) => journeyKey(o) === plan.best),
+        );
       });
     }
     const destination = to;
@@ -183,15 +216,22 @@ export function usePlanner(): Planner {
       try {
         let start: LatLon = from.kind === "me" ? { lat: 0, lon: 0 } : from;
         if (from.kind === "me") {
-          if (!previous) setState({ status: "locating" });
+          if (!previous && !keep) setState({ status: "locating" });
           start = await locate();
         }
         if (cancelled) return;
-        if (!previous) setState({ status: "loading" });
+        if (!previous && !keep) setState({ status: "loading" });
         const raw = await fetchPlan(start, destination, preferences, controller.signal);
         const plan = rank(raw, preferences);
         if (cancelled) return;
-        publish(plan, start);
+        const settled = previous && !offline ? settle(previous, plan) : null;
+        if (settled?.changed) {
+          previous = settled.plan;
+          waiting = { plan, start };
+          setState({ status: "done", plan: settled.plan, from: start, to: destination });
+          setNewer(true);
+          setLost(settled.lost);
+        } else publish(plan, start);
         save(SAVED_TRIP, {
           from,
           to: destination,
@@ -209,6 +249,9 @@ export function usePlanner(): Planner {
           publish(plan, start, savedAt);
           return;
         }
+        shownFor.current = null;
+        setNewer(false);
+        setLost({});
         setState({
           status: "error",
           message:
@@ -221,8 +264,15 @@ export function usePlanner(): Planner {
         });
       } finally {
         busy = false;
+        if (!cancelled) setUpdating(false);
       }
     }
+    actions.current = {
+      check: () => void update(),
+      showNewer: () => {
+        if (waiting) publish(waiting.plan, waiting.start);
+      },
+    };
     void update();
     const tick = () => {
       if (!document.hidden && previous) void update();
@@ -254,5 +304,10 @@ export function usePlanner(): Planner {
     selected,
     setSelected,
     refresh: () => setRun((n) => n + 1),
+    check: () => actions.current.check(),
+    newer,
+    showNewer: () => actions.current.showNewer(),
+    lost,
+    updating,
   };
 }

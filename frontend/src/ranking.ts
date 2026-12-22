@@ -1,6 +1,6 @@
 import type { Plan, PlanOption, RideLeg } from "./api";
 
-export type Priority = "reliable" | "earliest";
+export type Priority = "reliable" | "earliest" | "walk" | "transfers";
 export type Preferences = {
   transit: "all" | "bus" | "metro";
   accessible: boolean;
@@ -109,6 +109,10 @@ export function reliability(legs: PlanOption["legs"]) {
   // for historical no-shows, or count the same missed connection twice.
   let wait: number | null = 0,
     reached = 1;
+  // The boarding most likely to cost time, to explain what could go wrong.
+  let weak: { ride: RideLeg; kind: "noShow" | "connection"; missed: number; gap: number } | null =
+    null;
+  let cost = 0;
   let transfer = 100,
     walk = 0,
     previous: RideLeg | undefined;
@@ -124,6 +128,13 @@ export function reliability(legs: PlanOption["legs"]) {
     if (chance == null || show == null || gap == null || gap <= 0) wait = null;
     else if (wait !== null) {
       const success = (chance * show) / 10000;
+      if ((1 - success) * gap > cost) {
+        cost = (1 - success) * gap;
+        weak =
+          show <= chance
+            ? { ride: leg, kind: "noShow", missed: 100 - show, gap }
+            : { ride: leg, kind: "connection", missed: 100 - chance, gap };
+      }
       wait += reached * (1 - success) * gap;
       reached *= success;
     }
@@ -167,7 +178,7 @@ export function reliability(legs: PlanOption["legs"]) {
     samples.length >= 5
   )
     wait += (reached * samples.reduce((total, s) => total + Math.max(0, s), 0)) / samples.length;
-  return { score, tier, factors, missing, lossSeconds: wait, liveProblem, onTime };
+  return { score, tier, factors, missing, lossSeconds: wait, weak, liveProblem, onTime };
 }
 
 // Use observed values only. The neutral defaults used for scoring aren't evidence.
@@ -253,11 +264,12 @@ export function timing(option: PlanOption) {
   const rides = option.legs.filter((leg): leg is RideLeg => leg.type === "bus");
   const first = rides[0],
     last = rides.at(-1);
-  const { tier, score, lossSeconds, liveProblem, onTime } = reliability(option.legs);
+  const { tier, score, lossSeconds, weak, liveProblem, onTime } = reliability(option.legs);
   return {
     tier,
     score,
     lossSeconds,
+    weak,
     liveProblem,
     onTime,
     leave: Date.parse(option.leave_at) + (first ? delay(first) * 1000 : 0),
@@ -296,6 +308,81 @@ function byReliability(options: Candidate[], night: boolean) {
     a.option.walk_s - b.option.walk_s;
 }
 
+/** A quicker trip has to save this much, after counting the time likely lost, to be offered. */
+export const WORTH_IT_S = 10 * 60;
+
+/**
+ * The quicker trip worth offering beside the best one, if any. Never one that's usually
+ * unreliable, or one whose likely lost time is unknown. When the best trip's own lost time
+ * is unknown it counts as none, so the saving is never overstated.
+ */
+export function fasterTrip<T extends ReturnType<typeof timing>>(options: T[], best: T) {
+  const target = best.arrive + 1000 * ((best.lossSeconds ?? 0) - WORTH_IT_S);
+  const likely = (o: T) => o.arrive + 1000 * (o.lossSeconds ?? Infinity);
+  return options
+    .filter(
+      (o) =>
+        o !== best &&
+        o.tier < 2 &&
+        likely(o) <= target &&
+        best.arrive - o.arrive >= 1000 * WORTH_IT_S,
+    )
+    .sort((a, b) => likely(a) - likely(b))[0];
+}
+
+/** "1 in 5", or "3 in 10" when that is closer. */
+export function share(percent: number): [number, number] {
+  const n = Math.max(1, Math.round(100 / percent)),
+    tenths = Math.round(percent / 10);
+  return Math.abs(100 / n - percent) <= Math.abs(tenths * 10 - percent) ? [1, n] : [tenths, 10];
+}
+
+export const walkMinutes = (o: PlanOption) => Math.ceil(o.walk_s / 60);
+export const transfers = (o: PlanOption) => o.legs.filter((l) => l.type === "bus").length - 1;
+
+export type Lost = "problem" | "gone";
+
+/**
+ * Take in fresh results without moving the list someone is reading: trips keep their
+ * places and get their new times. `changed` means the fresh list differs, and `lost`
+ * says which trips on screen are no longer in it.
+ */
+export function settle(
+  shown: Plan,
+  fresh: Plan,
+): { plan: Plan; changed: boolean; lost: Record<string, Lost> } {
+  const keys = fresh.options.map(journeyKey);
+  const same =
+    keys.length === shown.options.length &&
+    shown.options.every((o, i) => journeyKey(o) === keys[i]) &&
+    fresh.best === shown.best &&
+    fresh.faster === shown.faster;
+  if (same || !shown.options.length) return { plan: fresh, changed: false, lost: {} };
+
+  const troubled = new Map((fresh.possibleNoShows ?? []).map((leg) => [leg.trip_id, leg.live]));
+  const lost: Record<string, Lost> = {};
+  const options = shown.options.map((option) => {
+    const key = journeyKey(option);
+    const next = keys.indexOf(key);
+    if (next >= 0) return fresh.options[next];
+    const legs = option.legs.map((leg) =>
+      leg.type === "bus" && troubled.has(leg.trip_id)
+        ? { ...leg, live: troubled.get(leg.trip_id)! }
+        : leg,
+    );
+    const problem = legs.some(
+      (leg) => leg.type === "bus" && (leg.live.ghost_reason || leg.live.possible_no_show),
+    );
+    lost[key] = problem ? "problem" : "gone";
+    return { ...option, legs };
+  });
+  // Everything on screen has simply left: there is nothing worth holding still.
+  if (options.every((o) => lost[journeyKey(o)] === "gone"))
+    return { plan: fresh, changed: false, lost: {} };
+  const { best, faster } = shown;
+  return { plan: { ...fresh, options, best, faster }, changed: true, lost };
+}
+
 export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.server_time)): Plan {
   // A cached walk-only suggestion must respect a newly reduced limit too.
   if (
@@ -331,15 +418,24 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
     })
     .filter((o) => reachable(o, now))
     .map((option) => ({ option, ...timing(option) }));
+  const reliable = byReliability(candidates, prefs.night);
+  const best = [...candidates].sort(reliable)[0];
+  const faster = best && !prefs.night ? fasterTrip(candidates, best) : undefined;
   candidates.sort(
     prefs.priority === "reliable"
-      ? byReliability(candidates, prefs.night)
-      : (a, b) => a.arrive - b.arrive || a.tier - b.tier || a.option.walk_s - b.option.walk_s,
+      ? reliable
+      : prefs.priority === "walk"
+        ? (a, b) => walkMinutes(a.option) - walkMinutes(b.option) || reliable(a, b)
+        : prefs.priority === "transfers"
+          ? (a, b) => transfers(a.option) - transfers(b.option) || reliable(a, b)
+          : (a, b) => a.arrive - b.arrive || a.tier - b.tier || a.option.walk_s - b.option.walk_s,
   );
   return {
     ...plan,
     possibleNoShows: [...warnings.values()],
     options: candidates.map((c) => c.option),
+    best: best && journeyKey(best.option),
+    faster: faster && journeyKey(faster.option),
   };
 }
 

@@ -1,7 +1,16 @@
 import { ghostReason } from "../ghostReason";
 import { tr } from "../language";
+import { divIcon, type DivIcon } from "leaflet";
 import { useEffect, useState } from "react";
-import { CircleMarker, Polyline, Popup, Tooltip } from "react-leaflet";
+import {
+  CircleMarker,
+  Marker,
+  Polyline,
+  Popup,
+  Tooltip,
+  useMap,
+  useMapEvents,
+} from "react-leaflet";
 
 import {
   clockTime,
@@ -9,6 +18,7 @@ import {
   destination,
   fetchTrip,
   isOnTime,
+  markerName,
   tidyName,
   type Route,
   type TripDetail,
@@ -18,6 +28,7 @@ import {
 import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
 import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
 import { GradeBadge } from "./GradeBadge";
+import { isTrain, markerHtml } from "./ModeIcon";
 import { RouteBadge } from "./RouteBadge";
 
 interface Props {
@@ -26,6 +37,8 @@ interface Props {
   serverNow: number;
   onSelectRoute: (routeId: string) => void;
   colorMode: ColorMode;
+  /** A route or trip is chosen, so there are few enough vehicles to number them all. */
+  numbered: boolean;
   issues?: VehicleDelays["issues"];
   delays: Record<string, number>;
   headings: Map<string, number>;
@@ -144,10 +157,35 @@ function TripStats({
   );
 }
 
+// From about here in, there is room for each vehicle's icon and number.
+const NUMBERED_ZOOM = 14;
+
+// Reused, so an unchanged vehicle's marker isn't rebuilt on every update.
+const icons = new Map<string, DivIcon>();
+function vehicleIcon(train: boolean, label: string, color: string, faded: boolean) {
+  const html = markerHtml(train, label, color, faded ? "vehicle--faded" : "");
+  let icon = icons.get(html);
+  if (!icon) {
+    icon = divIcon({ className: "vehicle-marker", html, iconSize: [0, 0], popupAnchor: [0, -14] });
+    icons.set(html, icon);
+  }
+  return icon;
+}
+
+/** What the map shows now, a little past its edges. */
+function useView() {
+  const map = useMap();
+  const read = () => ({ zoom: map.getZoom(), bounds: map.getBounds().pad(0.3) });
+  const [view, setView] = useState(read);
+  useMapEvents({ moveend: () => setView(read()), resize: () => setView(read()) });
+  return view;
+}
+
 export function BusLayer(props: Props) {
   const { vehicles, routes, serverNow, onSelectRoute, colorMode, delays, headings, clearSignal } =
     props;
   const [openId, setOpenId] = useState<string | null>(null);
+  const view = useView();
   // A tap on the empty map closes the popup (Leaflet does that) and forgets the bus here.
   useEffect(() => setOpenId(null), [clearSignal]);
   const openBus = openId ? vehicles.find((v) => v.vehicle_id === openId) : undefined;
@@ -183,6 +221,116 @@ export function BusLayer(props: Props) {
         const heading =
           headings.get(v.vehicle_id) ??
           (trip && detail.shape ? pathBearing(detail.shape.coordinates, v) : undefined);
+        const popup = (
+          <Popup>
+            <div className="bus-popup">
+              {ghost && (
+                <strong className="ghost-notice">
+                  {tr("✕ Ghost bus · ", "✕ Autobús fantasma · ")}
+                  {ghostReason(ghost)}
+                </strong>
+              )}
+              <div className="bus-popup__title">
+                {route ? (
+                  <>
+                    <RouteBadge route={route} />
+                    {trip && detail.headsign
+                      ? tr("to ", "hacia ") + destination(detail.headsign)
+                      : route.long_name && tidyName(route.long_name)}
+                  </>
+                ) : (
+                  tr("Not in service", "Fuera de servicio")
+                )}
+              </div>
+              {route && route.long_name && (
+                <div className="bus-popup__row bus-popup__muted">
+                  {tr("Route", "Ruta")} {route.short_name ?? route.route_id} ·{" "}
+                  {tidyName(route.long_name)}
+                </div>
+              )}
+              {heading !== undefined && (
+                <div className="bus-popup__row">
+                  <span
+                    className="heading-arrow"
+                    style={{ transform: `rotate(${heading}deg)` }}
+                    aria-hidden
+                  >
+                    ↑
+                  </span>
+                  {tr("Heading", "Dirección")} {compass(heading)}
+                  {v.speed !== null && v.speed > 0.5 && (
+                    <>
+                      {" "}
+                      {tr("at", "en")} {Math.round(v.speed * MPS_TO_MPH)} mph
+                    </>
+                  )}
+                </div>
+              )}
+              {!ghost && inService && delays[v.vehicle_id] !== undefined && (
+                <div className="bus-popup__row">
+                  <span className="dot" style={{ background: color }} />
+                  {tr("About", "Aprox.")} {delayText(delays[v.vehicle_id])}
+                </div>
+              )}
+              <div className="bus-popup__row bus-popup__muted">
+                <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
+                {tr("Position updated", "Ubicación actualizada")} {formatAge(ageS)}
+              </div>
+              {ghost ? null : trip ? (
+                <TripStats detail={detail} onSelectRoute={onSelectRoute} />
+              ) : (
+                inService &&
+                v.vehicle_id === openId && (
+                  <div className="bus-popup__row bus-popup__muted">
+                    {failed
+                      ? tr(
+                          "Couldn't load this trip's details.",
+                          "No se pudieron cargar los detalles.",
+                        )
+                      : tr("Loading trip details…", "Cargando detalles…")}
+                  </div>
+                )
+              )}
+              <div className="bus-popup__meta">
+                {isTrain(route?.route_type) ? tr("Train", "Tren") : tr("Bus", "Autobús")}{" "}
+                {v.vehicle_id}
+                {v.trip_id && (
+                  <>
+                    {" "}
+                    {tr("· trip", "· viaje")} {v.trip_id}
+                  </>
+                )}
+              </div>
+            </div>
+          </Popup>
+        );
+        const eventHandlers = {
+          popupopen: () => setOpenId(v.vehicle_id),
+          popupclose: () => setOpenId((id) => (id === v.vehicle_id ? null : id)),
+        };
+        const train = isTrain(route?.route_type);
+        const numbers = props.numbered || view.zoom >= NUMBERED_ZOOM;
+        // Metrorail stands out from the buses even on the whole-county map.
+        const metrorail = route?.route_type === 1 || route?.route_type === 2;
+        if (
+          !ghost &&
+          inService &&
+          route &&
+          (numbers || metrorail) &&
+          (v.vehicle_id === openId || view.bounds.contains([v.lat, v.lon]))
+        )
+          return (
+            <Marker
+              key={v.vehicle_id + "-icon"}
+              position={[v.lat, v.lon]}
+              icon={vehicleIcon(train, numbers ? markerName(route) : "", color, faded)}
+              zIndexOffset={train ? 100 : 0}
+              keyboard={false}
+              eventHandlers={eventHandlers}
+            >
+              {popup}
+            </Marker>
+          );
         return (
           <CircleMarker
             key={v.vehicle_id + (ghost ? "-ghost" : "-regular")}
@@ -195,96 +343,14 @@ export function BusLayer(props: Props) {
               fillColor: ghost ? "#fff" : color,
               fillOpacity: !inService ? 0.45 : faded ? 0.5 : 0.95,
             }}
-            eventHandlers={{
-              popupopen: () => setOpenId(v.vehicle_id),
-              popupclose: () => setOpenId((id) => (id === v.vehicle_id ? null : id)),
-            }}
+            eventHandlers={eventHandlers}
           >
             {ghost && (
               <Tooltip permanent direction="center" className="ghost-cross">
                 ×
               </Tooltip>
             )}
-            <Popup>
-              <div className="bus-popup">
-                {ghost && (
-                  <strong className="ghost-notice">
-                    {tr("✕ Ghost bus · ", "✕ Autobús fantasma · ")}
-                    {ghostReason(ghost)}
-                  </strong>
-                )}
-                <div className="bus-popup__title">
-                  {route ? (
-                    <>
-                      <RouteBadge route={route} />
-                      {trip && detail.headsign
-                        ? tr("to ", "hacia ") + destination(detail.headsign)
-                        : route.long_name && tidyName(route.long_name)}
-                    </>
-                  ) : (
-                    tr("Not in service", "Fuera de servicio")
-                  )}
-                </div>
-                {route && route.long_name && (
-                  <div className="bus-popup__row bus-popup__muted">
-                    {tr("Route", "Ruta")} {route.short_name ?? route.route_id} ·{" "}
-                    {tidyName(route.long_name)}
-                  </div>
-                )}
-                {heading !== undefined && (
-                  <div className="bus-popup__row">
-                    <span
-                      className="heading-arrow"
-                      style={{ transform: `rotate(${heading}deg)` }}
-                      aria-hidden
-                    >
-                      ↑
-                    </span>
-                    {tr("Heading", "Dirección")} {compass(heading)}
-                    {v.speed !== null && v.speed > 0.5 && (
-                      <>
-                        {" "}
-                        {tr("at", "en")} {Math.round(v.speed * MPS_TO_MPH)} mph
-                      </>
-                    )}
-                  </div>
-                )}
-                {!ghost && inService && delays[v.vehicle_id] !== undefined && (
-                  <div className="bus-popup__row">
-                    <span className="dot" style={{ background: color }} />
-                    {tr("About", "Aprox.")} {delayText(delays[v.vehicle_id])}
-                  </div>
-                )}
-                <div className="bus-popup__row bus-popup__muted">
-                  <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
-                  {tr("Position updated", "Ubicación actualizada")} {formatAge(ageS)}
-                </div>
-                {ghost ? null : trip ? (
-                  <TripStats detail={detail} onSelectRoute={onSelectRoute} />
-                ) : (
-                  inService &&
-                  v.vehicle_id === openId && (
-                    <div className="bus-popup__row bus-popup__muted">
-                      {failed
-                        ? tr(
-                            "Couldn't load this trip's details.",
-                            "No se pudieron cargar los detalles.",
-                          )
-                        : tr("Loading trip details…", "Cargando detalles…")}
-                    </div>
-                  )
-                )}
-                <div className="bus-popup__meta">
-                  {tr("Bus", "Autobús")} {v.vehicle_id}
-                  {v.trip_id && (
-                    <>
-                      {" "}
-                      {tr("· trip", "· viaje")} {v.trip_id}
-                    </>
-                  )}
-                </div>
-              </div>
-            </Popup>
+            {popup}
           </CircleMarker>
         );
       })}

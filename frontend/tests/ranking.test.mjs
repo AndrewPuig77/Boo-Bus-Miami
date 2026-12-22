@@ -1,5 +1,5 @@
 // node --experimental-strip-types --test tests/ranking.test.mjs
-import { journeyKey, recommendation, tripReasons } from "../src/ranking.ts";
+import { journeyKey, recommendation, settle, share, tripReasons } from "../src/ranking.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -262,4 +262,106 @@ test("segment estimates affect arrival, transfer feasibility and visible alerts"
   assert.equal(timing(option([a])).leave, Date.parse(at(10)));
   assert.deepEqual(tripReasons([a]), ["crash", "traffic"]);
   assert.deepEqual(sorted([option([a, b])]), []);
+});
+test("less walking and fewer transfers come first when asked for", () => {
+  const near = option([ride("B", 60)], 120),
+    far = option([ride("A", 40)], 900);
+  const twoRides = option([ride("A", 20), ride("A", 35, 0, 26)], 60);
+  assert.deepEqual(sorted([far, twoRides, near], { priority: "walk" }), [twoRides, near, far]);
+  assert.equal(sorted([twoRides, far, near], { priority: "transfers" }).at(-1), twoRides);
+});
+test("fresh results never move the list being read, and lost trips are explained", () => {
+  const named = (id, arrival, live = {}) => {
+    const leg = ride("A", arrival);
+    return option([
+      {
+        ...leg,
+        trip_id: id,
+        board: { ...leg.board, stop_id: "A" },
+        alight: { ...leg.alight, stop_id: "B" },
+        live: { ...leg.live, ...live },
+      },
+    ]);
+  };
+  const plan = (options, possibleNoShows = []) => ({ options, possibleNoShows });
+  const a = named("a", 30),
+    b = named("b", 40),
+    late = named("a", 30, { delay_s: 240 });
+  // Same order: new delays appear in place, with nothing to announce.
+  assert.deepEqual(settle(plan([a, b]), plan([late, b])), {
+    plan: plan([late, b]),
+    changed: false,
+    lost: {},
+  });
+  // New order: places are held, times are still fresh.
+  const moved = settle(plan([a, b]), plan([b, late]));
+  assert.equal(moved.changed, true);
+  assert.deepEqual(moved.plan.options, [late, b]);
+  assert.deepEqual(moved.lost, {});
+  // A stopped bus is kept on screen and flagged; it recovers if the bus does.
+  const stopped = named("a", 30, { ghost_reason: "stopped", delay_s: null }).legs[0];
+  const trouble = settle(plan([a, b]), plan([b], [stopped]));
+  assert.deepEqual(trouble.lost, { [journeyKey(a)]: "problem" });
+  assert.equal(trouble.plan.options[0].legs[0].live.ghost_reason, "stopped");
+  assert.deepEqual(settle(trouble.plan, plan([a, b])).lost, {});
+  // A trip that left is marked; when all have left, the new list takes over.
+  assert.deepEqual(settle(plan([a, b]), plan([b])).lost, { [journeyKey(a)]: "gone" });
+  assert.deepEqual(settle(plan([a]), plan([b])), { plan: plan([b]), changed: false, lost: {} });
+});
+test("a quicker trip is offered only when it's still worth it after counting the risk", () => {
+  const trip = (id, arrival, showed, gap, extra = {}) => {
+    const leg = ride("A", arrival);
+    return option([
+      {
+        ...leg,
+        trip_id: id,
+        live: { status: "unknown" },
+        record: { judged: 100, showed_up_pct: showed, on_time_pct: 75 },
+        next_departure_gap_s: gap * 60,
+        ...extra,
+      },
+    ]);
+  };
+  const best = option([{ ...ride("A", 50), trip_id: "best", next_departure_gap_s: 600 }]);
+  const pick = (quick, prefs = {}) =>
+    rank({ server_time: at(0), options: [quick, best] }, { ...defaults, ...prefs });
+  // 18 min sooner, 1 in 5 missed, next in 30 min: about 12 min still saved.
+  const worth = trip("quick", 32, 80, 30);
+  assert.equal(pick(worth).best, journeyKey(best));
+  assert.equal(pick(worth).faster, journeyKey(worth));
+  assert.equal(timing(worth).weak.kind, "noShow");
+  assert.equal(Math.round(timing(worth).weak.missed), 20);
+  // The best trip stays the same however the list is sorted.
+  assert.equal(pick(worth, { priority: "earliest" }).best, journeyKey(best));
+  // 3 in 10 missed and an hour to the next one cancels the saving.
+  assert.equal(pick(trip("quick", 32, 70, 60)).faster, undefined);
+  // Unknown backup, a usually unreliable bus, a suspected ghost and night trips are never offered.
+  assert.equal(pick(trip("quick", 20, 80, 0)).faster, undefined);
+  const red = trip("quick", 12, 15, 5, {
+    record: { judged: 100, showed_up_pct: 15, on_time_pct: 15 },
+  });
+  assert.equal(timing(red).tier, 2);
+  assert.equal(pick(red).faster, undefined);
+  const ghost = { status: "not_tracking", possible_no_show: true };
+  assert.equal(pick(trip("quick", 12, 80, 30, { live: ghost })).faster, undefined);
+  assert.equal(pick(worth, { night: true }).faster, undefined);
+});
+test("the chance of a missed bus is described with the nearest simple fraction", () => {
+  assert.deepEqual([20, 30, 33, 50, 10, 5].map(share), [
+    [1, 5],
+    [3, 10],
+    [1, 3],
+    [1, 2],
+    [1, 10],
+    [1, 20],
+  ]);
+});
+test("a new best trip is announced instead of swapped in", () => {
+  const a = option([{ ...ride("A", 30), trip_id: "a" }]),
+    b = option([{ ...ride("A", 40), trip_id: "b" }]);
+  const shown = { options: [a, b], best: journeyKey(a), possibleNoShows: [] };
+  const held = settle(shown, { ...shown, best: journeyKey(b) });
+  assert.equal(held.changed, true);
+  assert.equal(held.plan.best, journeyKey(a));
+  assert.deepEqual(held.lost, {});
 });
