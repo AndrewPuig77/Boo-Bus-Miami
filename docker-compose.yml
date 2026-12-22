@@ -1,3 +1,8 @@
+# The Python containers get no special powers, so a hole in one is worth less.
+x-locked-down: &locked-down
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   db:
     build: ./db
@@ -33,6 +38,7 @@ services:
   # Runs database migrations once, then exits. The API and worker wait for it.
   migrate:
     build: ./backend
+    <<: *locked-down
     command: alembic upgrade head
     env_file: .env
     depends_on:
@@ -41,6 +47,7 @@ services:
 
   api:
     build: ./backend
+    <<: *locked-down
     command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000
     env_file: .env
     environment:
@@ -57,6 +64,7 @@ services:
 
   worker:
     build: ./backend
+    <<: *locked-down
     command: python -m app.worker.main
     env_file: .env
     # Must run 24/7: restart after crashes and after Docker or the machine restarts.
@@ -71,6 +79,7 @@ services:
   # every minute, sends commute alerts.
   jobs:
     build: ./backend
+    <<: *locked-down
     command: python -m app.jobs
     env_file: .env
     restart: unless-stopped
@@ -83,6 +92,7 @@ services:
   # The built map app behind Caddy, which also forwards /api and /ws to the API.
   web:
     build: ./frontend
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}

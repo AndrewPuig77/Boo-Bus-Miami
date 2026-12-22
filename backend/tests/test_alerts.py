@@ -38,6 +38,10 @@ ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc123"
         ("https://evil-fcm.googleapis.com.attacker.net/x", False),
         ("https://169.254.169.254/latest/meta-data", False),
         ("https://db:5432/", False),
+        # urlsplit and the sending library disagree about where these go.
+        ("https://attacker.example\\@fcm.googleapis.com/x", False),
+        ("https://attacker.example@fcm.googleapis.com/x", False),
+        ("https://fcm.googleapis.com/x y", False),
     ],
 )
 def test_only_real_push_services(endpoint, ok):

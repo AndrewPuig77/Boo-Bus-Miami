@@ -7,6 +7,7 @@ addresses (server-side request forgery).
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
@@ -33,13 +34,12 @@ Sender = Callable[[dict, dict], bool]
 
 
 def allowed_endpoint(endpoint: str) -> bool:
-    parts = urlsplit(endpoint)
-    host = (parts.hostname or "").lower()
-    return (
-        parts.scheme == "https"
-        and parts.port in (None, 443)
-        and any(host == h or host.endswith("." + h) for h in PUSH_SERVICE_HOSTS)
-    )
+    # Only plain URL characters: URL readers disagree about the rest. With a backslash,
+    # urlsplit sees a push service where the library that sends would go somewhere else.
+    if not re.fullmatch(r"https://[A-Za-z0-9.\-]+(:443)?/[A-Za-z0-9._~:/?&=%+,;!*()\-]*", endpoint):
+        return False
+    host = (urlsplit(endpoint).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in PUSH_SERVICE_HOSTS)
 
 
 def subscription_info(row: dict) -> dict:
