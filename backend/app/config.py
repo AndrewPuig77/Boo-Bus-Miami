@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     retention_months: int = 11
 
     # API: vehicles not heard from in this long are left off the map.
+    traffic_reports: bool = False
     vehicle_max_age_s: int = 1800
 
     # Commute alerts (browser push). Generate a key pair with `python -m app.alerts.keys`;

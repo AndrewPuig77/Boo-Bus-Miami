@@ -13,7 +13,6 @@ show up is marked as such, which is the point of planning here instead of anywhe
 
 import asyncio
 import json
-import math
 import statistics
 import time as clock
 from datetime import datetime, timedelta
@@ -26,6 +25,7 @@ from redis.exceptions import RedisError
 
 from app.api import trips
 from app.api.connections import longer_paths
+from app.api.disruptions import metres_between
 from app.api.live import current_mode, current_vehicles, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
@@ -54,13 +54,6 @@ HISTORY_DAYS = 30
 
 def walk_seconds(metres: float) -> int:
     return round(metres * WALK_DETOUR / WALK_SPEED_MS)
-
-
-def metres_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = p2 - p1, math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * 6_371_000 * math.asin(math.sqrt(a))
 
 
 NEAR_STOPS = """
@@ -188,6 +181,9 @@ FROM stops WHERE feed_version_id = %s AND stop_id = ANY(%s)
 # kept too, to say which way a train is going.
 TRIPS_BY_ID = """
 SELECT t.trip_id, t.route_id, t.direction_id, t.headsign, r.route_type, t.wheelchair,
+       (SELECT coalesce(st.departure_secs, st.arrival_secs) FROM stop_times st
+        WHERE st.feed_version_id=t.feed_version_id AND st.trip_id=t.trip_id
+        ORDER BY st.stop_sequence LIMIT 1) AS start_secs,
        (SELECT s.name FROM stop_times st
         JOIN stops s ON s.feed_version_id = st.feed_version_id AND s.stop_id = st.stop_id
         WHERE st.feed_version_id = t.feed_version_id AND st.trip_id = t.trip_id
@@ -197,9 +193,28 @@ JOIN routes r ON r.feed_version_id = t.feed_version_id AND r.route_id = t.route_
 WHERE t.feed_version_id = %s AND t.trip_id = ANY(%s)
 """
 
+# Next scheduled ride serving the same stop pair in order on this service day.
+# Reuse the eligibility filter so a wheelchair search never advertises an unusable backup.
+BACKUPS = """
+WITH {services}
+SELECT p.i, min(coalesce(b.departure_secs, b.arrival_secs)) - p.dep AS gap_s
+FROM unnest(%(trips)s::text[], %(boards)s::text[], %(ends)s::text[], %(deps)s::int[])
+    WITH ORDINALITY AS p(trip_id, board, alight, dep, i)
+JOIN trips orig ON orig.feed_version_id = %(v)s AND orig.trip_id = p.trip_id
+JOIN stop_times b ON b.feed_version_id = %(v)s AND b.stop_id = p.board
+    AND coalesce(b.departure_secs, b.arrival_secs) > p.dep
+JOIN eligible t ON t.feed_version_id = b.feed_version_id AND t.trip_id = b.trip_id
+    AND t.route_id = orig.route_id AND t.direction_id IS NOT DISTINCT FROM orig.direction_id
+    AND t.trip_id <> orig.trip_id
+JOIN services ON services.service_id = t.service_id
+JOIN stop_times a ON a.feed_version_id = t.feed_version_id AND a.trip_id = t.trip_id
+    AND a.stop_id = p.alight AND a.stop_sequence > b.stop_sequence
+GROUP BY p.i, p.dep
+"""
+
 # The stops each ride passes, in order, to draw the ride on the map.
 RIDE_PATHS = """
-SELECT r.i, st.stop_sequence,
+SELECT r.i, st.stop_sequence, st.stop_id, coalesce(st.arrival_secs,st.departure_secs) AS secs,
        round(ST_Y(s.geom::geometry)::numeric, 6)::float8 AS lat,
        round(ST_X(s.geom::geometry)::numeric, 6)::float8 AS lon
 FROM unnest(%(trips)s::text[], %(lo)s::int[], %(hi)s::int[])
@@ -281,6 +296,11 @@ async def plan_day(
         SELECT t.* FROM trips t
         JOIN routes r USING (feed_version_id, route_id)
         WHERE t.feed_version_id = %(v)s AND (NOT %(accessible)s OR t.wheelchair IS TRUE)
+          AND NOT EXISTS (
+              SELECT 1 FROM trip_status ts
+              WHERE ts.service_date = %(day)s AND ts.trip_id = t.trip_id
+                AND ts.status = 'canceled'
+          )
           AND (%(mode)s = 'all' OR (%(mode)s = 'bus' AND r.route_type = 3)
                OR (%(mode)s = 'metro' AND r.route_type IN (1, 2)))
     )
@@ -310,7 +330,20 @@ async def plan_day(
     trip_ids = list({leg[0] for ride in rides for leg in ride})
     trip_info = {t["trip_id"]: t for t in await fetch_all(pool, TRIPS_BY_ID, (v, trip_ids))}
     flat = [leg for ride in rides for leg in ride]
+    backups = await fetch_all(
+        pool,
+        sql.SQL(BACKUPS).format(services=services),
+        {
+            **params,
+            "trips": [leg[0] for leg in flat],
+            "boards": [leg[1] for leg in flat],
+            "ends": [leg[4] for leg in flat],
+            "deps": [leg[3] for leg in flat],
+        },
+    )
+    gaps = {row["i"]: row["gap_s"] for row in backups}
     paths: dict[int, list] = {}
+    segments: dict[int, list] = {}
     for p in await fetch_all(
         pool,
         RIDE_PATHS,
@@ -321,6 +354,8 @@ async def plan_day(
             "hi": [leg[5] for leg in flat],
         },
     ):
+        stamp = origin + timedelta(seconds=p["secs"]) if p["secs"] is not None else None
+        segments.setdefault(p["i"], []).append((p["stop_id"], stamp))
         paths.setdefault(p["i"], []).append([p["lat"], p["lon"]])
 
     def at(secs: int) -> datetime:
@@ -360,11 +395,17 @@ async def plan_day(
                     "headsign": info.get("headsign"),
                     "route_type": info.get("route_type"),
                     "wheelchair": info.get("wheelchair"),
+                    "next_departure_gap_s": gaps.get(n),
+                    "_day": day,
+                    "_start": at(info["start_secs"])
+                    if info.get("start_secs") is not None
+                    else None,
                     "last_stop": info.get("last_stop"),
                     "board": {**place(board), "at": at(dep)},
                     "alight": {**place(alight), "at": at(arr)},
                     "stops": max(len(path) - 1, 1),
                     "path": path,
+                    "_segments": segments.get(n, []),
                 }
             )
         legs.append({"type": "walk", "to": None, "duration_s": walk_from})
@@ -450,12 +491,15 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     mode = await current_mode(redis)
     by_trip: dict[str, dict] = {}
     delays: dict[str, int] = {}
+    issues = {}
     if mode != "down":
         max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
             vehicles = await current_vehicles(redis, max_age)
             by_trip = {v["trip_id"]: v for v in vehicles if v.get("trip_id")}
-            delays = (await trips.vehicle_delays(request))["delays"]
+            snapshot = await trips.vehicle_delays(request)
+            delays = snapshot["delays"]
+            issues = snapshot.get("issues", {})
         except RedisError:
             mode = "down"
     # How late each route and direction is running right now, from its buses on the road.
@@ -468,7 +512,17 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             key = (v.get("route_id"), v.get("direction_id"))
             running.setdefault(key, []).append(delays[v["vehicle_id"]])
 
+    # A missing ping alone is not evidence of a no-show. Require a healthy feed,
+    # another recent vehicle on the route and a trip already due to be underway.
+    active_routes = {
+        v.get("route_id")
+        for v in by_trip.values()
+        if timedelta(0) <= now - datetime.fromisoformat(v["gps_ts"]) <= timedelta(seconds=90)
+    }
+    suspects = []
+
     for leg in bus_legs:
+        service_day, start = leg.pop("_day", None), leg.pop("_start", None)
         route_id = leg.pop("route_id")
         leg["route"] = names.get(route_id, {"route_id": route_id})
         c = totals.get(route_id)
@@ -509,6 +563,42 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             "delay_s": delays.get(vehicle["vehicle_id"]) if vehicle else None,
             "route_running_late_s": round(statistics.median(route_now)) if route_now else None,
         }
+        issue = issues.get(vehicle["vehicle_id"]) if vehicle else None
+        if issue and issue["trip_id"] == leg["trip_id"]:
+            leg["live"]["ghost_reason"] = issue["reason"]
+        if (
+            mode == "live"
+            and status == "not_tracking"
+            and leg["route_type"] == 3
+            and route_id in active_routes
+            and start is not None
+            and now - start >= timedelta(minutes=5)
+            and timedelta(0) <= leg["board"]["at"] - now <= timedelta(minutes=5)
+        ):
+            suspects.append((leg, service_day, start))
+
+    if suspects:
+        # A bus seen earlier may simply have lost its GPS connection.
+        rows = await fetch_all(
+            pool,
+            """
+            SELECT p.i FROM unnest(%s::text[], %s::date[], %s::timestamptz[])
+                WITH ORDINALITY AS p(trip_id, day, started, i)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM vehicle_positions v
+                WHERE v.trip_id = p.trip_id AND (v.service_date = p.day OR v.service_date IS NULL)
+                  AND v.gps_ts BETWEEN p.started - interval '15 minutes' AND %s
+            )
+            """,
+            (
+                [leg["trip_id"] for leg, _, _ in suspects],
+                [d for _, d, _ in suspects],
+                [s for _, _, s in suspects],
+                now,
+            ),
+        )
+        for row in rows:
+            suspects[row["i"] - 1][0]["live"]["possible_no_show"] = True
     return mode
 
 
@@ -560,6 +650,7 @@ async def plan(
             o[k] = o[k].isoformat()
         for leg in o["legs"]:
             if leg["type"] == "bus":
+                request.app.state.forecast.apply(leg, now)
                 leg["board"]["at"] = leg["board"]["at"].isoformat()
                 leg["alight"]["at"] = leg["alight"]["at"].isoformat()
     return {**body, "mode": mode, "options": options, "note": None if options else note}
@@ -569,7 +660,7 @@ async def plan(
 
 # Miami-Dade County, as west,north,east,south.
 MIAMI_DADE_VIEWBOX = "-80.88,25.98,-80.11,25.13"
-PLACES_LIMIT = 6
+PLACES_LIMIT = 40
 PLACES_CACHE_S = 30 * 24 * 3600
 LOOKUP_GAP_S = 1.1  # Nominatim: at most one request per second
 _lookup = {"lock": asyncio.Lock(), "last": 0.0}
@@ -604,7 +695,7 @@ async def places(request: Request, q: str = Query(min_length=3, max_length=120))
     if not settings.geocoder_url:
         raise HTTPException(503, "Place search is turned off")
     query = " ".join(q.split())
-    key = f"places:{query.lower()}"
+    key = f"places:v2:{query.lower()}"
     redis = request.app.state.redis
     try:
         cached = await redis.get(key)

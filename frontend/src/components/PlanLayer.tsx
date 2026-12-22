@@ -1,3 +1,5 @@
+import type { FollowPath } from "./Follow";
+import { journeyKey } from "../ranking";
 import { atTime } from "./TripChoice";
 import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
@@ -12,6 +14,7 @@ interface Props {
   option: PlanOption | null;
   /** Bumped to zoom the map to the trip again. */
   fitSignal: number;
+  followPath?: FollowPath | null;
 }
 
 type Pt = [number, number];
@@ -30,7 +33,7 @@ function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple
 }
 
 /** The chosen trip: dashed walks, each ride in its route's color, and where to get on and off. */
-export function PlanLayer({ from, to, option, fitSignal }: Props) {
+export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
   const map = useMap();
   const start: Pt = [from.lat, from.lon];
   const end: Pt = [to.lat, to.lon];
@@ -45,11 +48,12 @@ export function PlanLayer({ from, to, option, fitSignal }: Props) {
   }
   if (rides.length) walks.push([at, end]);
 
+  const key = journeyKey(option);
   useEffect(() => {
     const points: Pt[] = [start, end, ...rides.flatMap((r) => r.path)];
     map.fitBounds(latLngBounds(points), { ...padding(), maxZoom: 16 });
     // Fit when the trip changes or is asked for again, not on every render.
-  }, [option, fitSignal, map]);
+  }, [key, fitSignal, map]);
 
   return (
     <>
@@ -62,15 +66,44 @@ export function PlanLayer({ from, to, option, fitSignal }: Props) {
         />
       ))}
       {rides.map((r) => {
-        const color = `#${r.route.color ?? "334155"}`;
+        const full =
+          followPath?.tripId === r.trip_id && followPath.points.length >= 2 ? followPath : null;
+        const color = full ? "#0759c7" : `#${r.route.color ?? "334155"}`;
         return (
           <Fragment key={r.trip_id}>
-            <Polyline
-              positions={r.path}
-              interactive={false}
-              pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.9 }}
-            />
-            <Polyline positions={r.path} interactive={false} pathOptions={{ color, weight: 5 }} />
+            {full ? (
+              <Fragment key="full">
+                <Polyline
+                  pane="follow-route"
+                  positions={full.points}
+                  interactive={false}
+                  pathOptions={{ color: "#fff", weight: 10, opacity: 0.95 }}
+                />
+                <Polyline
+                  pane="follow-route"
+                  positions={full.points}
+                  interactive={false}
+                  pathOptions={{
+                    color,
+                    weight: 6,
+                    dashArray: full.approximate ? "8 8" : undefined,
+                  }}
+                />
+              </Fragment>
+            ) : (
+              <>
+                <Polyline
+                  positions={r.path}
+                  interactive={false}
+                  pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.9 }}
+                />
+                <Polyline
+                  positions={r.path}
+                  interactive={false}
+                  pathOptions={{ color, weight: 5 }}
+                />
+              </>
+            )}
             {(["board", "alight"] as const).map((end) => (
               <CircleMarker
                 key={end}

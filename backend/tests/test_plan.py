@@ -16,6 +16,7 @@ import redis
 from fastapi.testclient import TestClient
 
 from app.api import plan
+from app.api.disruptions import stationary_bus
 from app.api.main import create_app
 from app.config import Settings
 from app.gtfs.loader import load_gtfs
@@ -37,6 +38,8 @@ TRIPS = {
     "TA1": ("RA", [("A1", "08:10"), ("A2", "08:15"), ("XA", "08:20")]),
     "TB1": ("RB", [("XB", "08:21"), ("B1", "08:26"), ("B2", "08:31")]),
     "TB2": ("RB", [("XB", "08:30"), ("B1", "08:35"), ("B2", "08:40")]),
+    "TCshort": ("RC", [("A1", "08:20"), ("C1", "08:45")]),
+    "TC2": ("RC", [("A1", "08:35"), ("C1", "09:00"), ("B2", "09:20")]),
     "TC1": ("RC", [("A1", "08:15"), ("C1", "08:40"), ("B2", "09:00")]),
 }
 FILES = {
@@ -50,7 +53,7 @@ FILES = {
     "trips.txt": "route_id,service_id,trip_id,direction_id,trip_headsign,"
     "shape_id,wheelchair_accessible\n"
     + "".join(
-        f"{r},WK,{t},0,To {stops[-1][0]},SH1,{2 if t == 'TZ1' else 1}\n"
+        f"{r},WK,{t},0,To {stops[-1][0]},SH1,{2 if t in ('TZ1', 'TC2') else 1}\n"
         for t, (r, stops) in TRIPS.items()
     ),
     "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
@@ -107,6 +110,8 @@ def test_plan_with_a_transfer(client):
     assert second["transfers"] == 0
     direct = second["legs"][1]
     assert direct["route"]["short_name"] == "30"
+    assert direct["next_departure_gap_s"] == 20 * 60  # skip the short turn
+    assert ride2["next_departure_gap_s"] is None
     assert direct["headsign"] == "To B2"
     assert (direct["route_type"], direct["last_stop"]) == (3, "Stop B2")
     assert direct["alight"]["at"] == "2026-12-07T09:00:00-05:00"
@@ -259,7 +264,132 @@ def test_access_and_transit_filters(client):
     (direct,) = options(accessible=True, transit="bus")
     ride = direct["legs"][1]
     assert ride["trip_id"] == "TC1"
+    assert ride["next_departure_gap_s"] is None
     assert ride["wheelchair"] and ride["board"]["wheelchair"] and ride["alight"]["wheelchair"]
     assert options("Z1", "Z2", transit="metro")
     assert not options("Z1", "Z2", transit="metro", accessible=True)
     assert not options("Z0", "Z4", transit="bus")
+
+
+def test_cancellation_and_reinstatement(client, schedule):
+    def direct():
+        body = client.get("/api/plan", params={**START, **END}).json()
+        return next(o["legs"][1] for o in body["options"] if not o["transfers"])
+
+    with psycopg.connect(schedule, autocommit=True) as conn:
+        try:
+            conn.execute("""
+                INSERT INTO trip_status (service_date, trip_id, status, first_seen_at, last_seen_at)
+                VALUES ('2026-12-07', 'TC1', 'canceled', now(), now())
+            """)
+            assert direct()["trip_id"] == "TC2"
+            conn.execute("UPDATE trip_status SET status='scheduled' WHERE trip_id='TC1'")
+            assert direct()["trip_id"] == "TC1"
+            conn.execute(
+                "UPDATE trip_status SET trip_id='TC2', status='canceled' WHERE trip_id='TC1'"
+            )
+            assert direct()["next_departure_gap_s"] is None
+        finally:
+            conn.execute("DELETE FROM trip_status WHERE trip_id IN ('TC1','TC2')")
+
+
+def test_possible_ghost_needs_live_route_and_missing_trip(client, redis_url, monkeypatch):
+    now = datetime.fromisoformat("2026-12-07T08:15:00-05:00")
+    monkeypatch.setattr(plan, "utcnow", lambda: now)
+    params = dict(
+        from_lat=STOPS["A2"][0],
+        from_lon=STOPS["A2"][1],
+        to_lat=STOPS["XA"][0],
+        to_lon=STOPS["XA"][1],
+    )
+
+    def warning():
+        leg = client.get("/api/plan", params=params).json()["options"][0]["legs"][1]
+        return leg["live"].get("possible_no_show", False)
+
+    async def vehicles(*args):
+        return [bus]
+
+    bus = {"vehicle_id": "1", "gps_ts": now.isoformat(), "trip_id": "other", "route_id": "RA"}
+    monkeypatch.setattr(plan, "current_vehicles", vehicles)
+    assert not warning()
+    with redis.Redis.from_url(redis_url) as cache:
+        cache.hset(
+            "feed:gtfs-rt-vehicle-positions:status",
+            mapping={"last_ok": datetime.now(UTC).isoformat()},
+        )
+        assert warning()
+        bus["trip_id"] = "TA1"
+        assert not warning()
+
+
+def test_stationary_bus_requires_continuous_live_positions():
+    now = datetime.fromisoformat("2026-12-07T08:30:00-05:00")
+    start = now - timedelta(minutes=40)
+    bus = {"gps_ts": now.isoformat(), "lat": 25.8, "lon": -80.3}
+    points = [
+        {"gps_ts": now - timedelta(minutes=m), "lat": 25.8001, "lon": -80.3} for m in range(31)
+    ]
+    assert stationary_bus(bus, points, now, start, [])
+    assert not stationary_bus(bus, points[:-1], now, start, [])
+    assert not stationary_bus(bus, points[3:], now, start, [])
+    assert not stationary_bus(bus, points, now + timedelta(seconds=91), start, [])
+    assert not stationary_bus(bus, points, now, now - timedelta(minutes=8), [])
+    hold = (now - timedelta(minutes=4), now + timedelta(minutes=1))
+    assert not stationary_bus(bus, points, now, start, [hold])
+    points[4]["lat"] = 25.801
+    assert not stationary_bus(bus, points, now, start, [])
+    assert not stationary_bus({**bus, "lon": -80.31}, points, now, start, [])
+
+
+def test_live_ghost_threshold_and_recovery(client, redis_url, monkeypatch):
+    from app.api import live, trips
+
+    now = datetime.fromisoformat("2026-12-07T08:40:00-05:00")
+    monkeypatch.setattr(trips, "utcnow", lambda: now)
+    monkeypatch.setattr(live, "utcnow", lambda: now)
+    monkeypatch.setitem(trips._delays_cache, "at", None)
+    bus = dict(
+        vehicle_id="V",
+        trip_id="TA1",
+        stop_id="A1",
+        lat=25.8,
+        lon=-80.3,
+        gps_ts=now.isoformat(),
+        current_stop_sequence=1,
+    )
+    with redis.Redis.from_url(redis_url) as cache:
+
+        def check():
+            trips._delays_cache["at"] = None
+            cache.hset(LATEST_KEY, "V", json.dumps(bus))
+            return client.get("/api/vehicles/delays").json()["issues"]
+
+        assert check()["V"]["reason"] == "late"
+        bus.update(stop_id="A2", lat=25.801)
+        assert check()["V"]["reason"] == "unconfirmed"
+        bus.update(current_stop_sequence=2)
+        assert check() == {}
+
+
+def test_api_predicts_alighting_on_affected_leg_only(client):
+    from app.api.forecast import Forecast
+
+    now = datetime.fromisoformat("2026-12-07T08:00:00-05:00")
+    forecast = Forecast()
+    forecast.model.learn(
+        [dict(stop_id="A1", dest="A2", scheduled_at=now, actual=420, scheduled=300)] * 8
+    )
+    forecast.peers["A1", "A2"] = [
+        dict(trip_id=f"other{i}", vehicle_id=str(i), actual=510, at_stop=now) for i in range(2)
+    ]
+    from app.api.road_events import Incident
+
+    forecast.events = [Incident(25.8, -80.3, now, "crash", "US1", "", False)]
+    client.app.state.forecast = forecast
+    first = client.get("/api/plan", params={**START, **END}).json()["options"][0]
+    assert first["legs"][1]["forecast"] == dict(
+        segments=1, adjustment_s=210, traffic_s=150, incident="crash"
+    )
+    assert "forecast" not in first["legs"][3]
+    assert "_segments" not in first["legs"][1]

@@ -170,6 +170,7 @@ export interface TripDetail {
     on_time_pct: number | null;
     showed_up_pct: number | null;
   };
+  stop_path?: [number, number][] | null; // Full stop sequence when no street geometry exists
   shape: { type: "LineString"; coordinates: [number, number][] } | null;
   progress: { stops_total: number; stops_passed: number };
   // The last stop the bus has passed, and how late it was there.
@@ -211,7 +212,9 @@ export interface NearbyStop extends Omit<Stop, "directions"> {
   distance_m: number;
   route_ids: string[];
 }
+export type GhostReason="stopped"|"late"|"unconfirmed";
 export interface VehicleDelays {
+  issues?:Record<string,{trip_id:string;reason:GhostReason}>;
   server_time: string;
   delays: Record<string, number>; // vehicle_id -> seconds late (negative: early)
 }
@@ -256,6 +259,13 @@ export interface WalkLeg {
 }
 
 export interface RideLeg {
+  forecast?: {
+    adjustment_s:number;
+    segments:number;
+    traffic_s:number;
+    incident:"crash"|"blockage"|"congestion"|null;
+  };
+  next_departure_gap_s?: number | null;
   wheelchair?: boolean | null;
   type: "bus";
   trip_id: string;
@@ -277,6 +287,8 @@ export interface RideLeg {
     typical_delay_s: number | null;
   } | null;
   live: {
+    possible_no_show?: boolean;
+    ghost_reason?: GhostReason;
     // scheduled: not due yet. not_tracking: due soon, but no bus is on the road for it.
     // untracked: a route that never reports positions. unknown: live data is down.
     status: "tracking" | "not_tracking" | "scheduled" | "untracked" | "unknown";
@@ -301,6 +313,7 @@ export type PlanNote =
   "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule";
 
 export interface Plan {
+  possibleNoShows?: RideLeg[];
   server_time: string;
   distance_m: number;
   walk_only_s: number;
@@ -386,3 +399,16 @@ export function delayText(seconds: number): string {
 export function isOnTime(seconds: number): boolean {
   return seconds >= -60 && seconds <= 300;
 }
+
+export interface Incident {
+  lat: number;
+  lon: number;
+  reported_at: string;
+  kind: "crash" | "blockage" | "congestion";
+  road: string;
+  detail: string;
+  blocked: boolean;
+}
+
+export const fetchIncidents = (signal: AbortSignal) =>
+  getJson<Incident[]>("/api/incidents", signal);

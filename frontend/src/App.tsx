@@ -1,8 +1,9 @@
+import { IncidentLayer } from "./components/IncidentLayer";
 import { tr } from "./language";
-import { Follow } from "./components/Follow";
+import { Follow, useFollowPath } from "./components/Follow";
 import { canvas } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer } from "react-leaflet";
+import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
 import {
   clockTime,
@@ -10,6 +11,7 @@ import {
   fetchRoutes,
   fetchShapes,
   type RideLeg,
+  type VehicleDelays,
   type Route,
   type ShapeCollection,
 } from "./api";
@@ -25,7 +27,7 @@ import { RouteShapes } from "./components/RouteShapes";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
 import { RideIcon } from "./components/TripChoice";
-import { timing } from "./ranking";
+import { arrivalDelay, journeyKey, timing } from "./ranking";
 import { TripPlanner } from "./components/TripPlanner";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
 import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
@@ -46,15 +48,14 @@ function routeFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get("route");
 }
 
-/** Live lateness per bus, polled only while the map is colored by it. */
-function useDelays(enabled: boolean): Record<string, number> {
-  const [delays, setDelays] = useState<Record<string, number>>({});
+/** Disruption warnings must stay visible in both map modes. */
+function useDelays() {
+  const [snapshot, setSnapshot] = useState<VehicleDelays | null>(null);
   useEffect(() => {
-    if (!enabled) return;
     const controller = new AbortController();
     const load = () =>
       fetchDelays(controller.signal)
-        .then((d) => setDelays(d.delays))
+        .then(setSnapshot)
         .catch((err: unknown) => {
           if (!(err instanceof DOMException)) console.warn(err);
         });
@@ -64,8 +65,8 @@ function useDelays(enabled: boolean): Record<string, number> {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [enabled]);
-  return delays;
+  }, []);
+  return snapshot;
 }
 
 export default function App() {
@@ -83,7 +84,9 @@ export default function App() {
   );
   const [shapes, setShapes] = useState<ShapeCollection | null>(null);
   const [clearSignal, setClearSignal] = useState(0);
-  const delays = useDelays(colorMode === "lateness");
+  const [incidents, showIncidents] = useState(() => load("incidents", true));
+  const snapshot = useDelays();
+  const delays = snapshot?.delays ?? {};
 
   const [nearbyStart, setNearbyStart] = useState(() => load("nearbyStart", false));
   const startAtStops = useRef(nearbyStart && matchMedia(PHONE).matches && !routeFromUrl()).current;
@@ -109,6 +112,17 @@ export default function App() {
   const planner = usePlanner();
   const [fitSignal, setFitSignal] = useState(0);
   const plan = planner.state.status === "done" ? planner.state : null;
+  const checkedSnapshot = useRef<string | null>(null);
+  useEffect(() => {
+    if (!snapshot || !plan || plan.savedAt || checkedSnapshot.current === snapshot.server_time)
+      return;
+    checkedSnapshot.current = snapshot.server_time;
+    const affected = new Set(Object.values(snapshot.issues ?? {}).map((issue) => issue.trip_id));
+    if (
+      plan.plan.options.some((o) => o.legs.some((l) => l.type === "bus" && affected.has(l.trip_id)))
+    )
+      planner.refresh();
+  }, [snapshot, plan, planner]);
   const planOption = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
   const planRides = useMemo(
     () => (planOption?.legs.filter((l) => l.type === "bus") ?? []) as RideLeg[],
@@ -117,10 +131,12 @@ export default function App() {
   const planRouteIds = useMemo(() => new Set(planRides.map((r) => r.route.route_id)), [planRides]);
 
   const [following, follow] = useState(false);
-  useEffect(() => follow(false), [planOption]);
+  const activeJourney = journeyKey(planOption);
+  useEffect(() => follow(false), [activeJourney]);
   const currentRide = planRides.find(
-    (r) => r.route_type === 3 && Date.parse(r.alight.at) > serverNow,
+    (r) => r.route_type === 3 && Date.parse(r.alight.at) + 1000 * arrivalDelay(r) > serverNow,
   );
+  const followPath = useFollowPath(following ? currentRide?.trip_id : undefined);
   const tracked =
     following && connection === "live" && currentRide
       ? Array.from(vehicles.values()).find(
@@ -262,6 +278,8 @@ export default function App() {
             color={`#${selectedRoute.color ?? "334155"}`}
           />
         )}
+        {incidents && !planner.picking && <IncidentLayer now={serverNow} />}
+        <Pane name="follow-route" style={{ zIndex: 390, pointerEvents: "none" }} />
         <BusLayer
           vehicles={shown}
           routes={routesById}
@@ -273,11 +291,18 @@ export default function App() {
           }}
           colorMode={colorMode}
           delays={delays}
+          issues={snapshot?.issues}
           headings={headings}
           clearSignal={clearSignal}
         />
         {plan && planOption && (
-          <PlanLayer from={plan.from} to={plan.to} option={planOption} fitSignal={fitSignal} />
+          <PlanLayer
+            from={plan.from}
+            to={plan.to}
+            option={planOption}
+            fitSignal={fitSignal}
+            followPath={followPath}
+          />
         )}
         <Follow vehicle={tracked} />
         <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
@@ -307,6 +332,10 @@ export default function App() {
             : currentRide
               ? tr("Waiting for GPS", "Esperando señal GPS")
               : tr("Trip ended", "Viaje terminado")}{" "}
+          {followPath?.approximate &&
+            (followPath.points.length >= 2
+              ? tr("· Approximate path ", "· Recorrido aproximado ")
+              : tr("· Full route unavailable ", "· Recorrido no disponible "))}
           {tr("· Stop", "· Detener")}
         </button>
       )}
@@ -385,6 +414,11 @@ export default function App() {
         onSelectRoute={selectRoute}
         showOutOfService={showOutOfService}
         onShowOutOfService={setShowOutOfService}
+        incidents={incidents}
+        onIncidents={(enabled) => {
+          showIncidents(enabled);
+          save("incidents", enabled);
+        }}
         colorMode={colorMode}
         onColorMode={setColorMode}
         legend={legend}

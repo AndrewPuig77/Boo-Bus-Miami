@@ -7,7 +7,17 @@ import {
   type RideLeg,
 } from "../api";
 import { tr } from "../language";
-import { delay, liveDelay, risk, streetStop, timing, reliability, weights } from "../ranking";
+import {
+  arrivalDelay,
+  delay,
+  liveDelay,
+  risk,
+  streetStop,
+  timing,
+  reliability,
+  tripReasons,
+  weights,
+} from "../ranking";
 import type { Planner } from "../usePlanner";
 
 export function AccessChoices({ planner }: { planner: Planner }) {
@@ -158,12 +168,24 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
 }
 
 export function atTime(iso: string, leg: RideLeg) {
-  return clockTime(new Date(Date.parse(iso) + delay(leg) * 1000).toISOString());
+  return clockTime(
+    new Date(
+      Date.parse(iso) + (iso === leg.alight.at ? arrivalDelay(leg) : delay(leg)) * 1000,
+    ).toISOString(),
+  );
 }
 
 function rideStatus(leg: RideLeg) {
   const seconds = liveDelay(leg);
-  if (seconds != null) return delayText(seconds);
+  if (seconds != null) {
+    const label =
+      (leg.live.gps_age_s ?? 300) <= 90
+        ? tr("Live · ", "En vivo · ")
+        : tr("Last report · ", "Último reporte · ");
+    return label + delayText(seconds);
+  }
+  if (leg.live.status === "tracking" && (leg.live.gps_age_s ?? 300) <= 90)
+    return tr("No delay estimate", "Sin estimación de retraso");
   if (leg.live.status === "not_tracking") return tr("Not yet detected", "Aún sin detectar");
   if (leg.live.status === "tracking" && (leg.live.gps_age_s ?? 0) >= 300)
     return tr("Old GPS signal", "Señal GPS antigua");
@@ -171,6 +193,29 @@ function rideStatus(leg: RideLeg) {
     return tr("Route running late", "Ruta con retraso");
   return tr("Scheduled only", "Solo horario");
 }
+
+const reasonLabels = {
+  crash: [1, tr("Crash nearby", "Choque cercano")],
+  blockage: [1, tr("Roadblock nearby", "Bloqueo cercano")],
+  congestion: [1, tr("Traffic reported nearby", "Tráfico cercano")],
+  traffic: [1, tr("Other buses slowing down", "Otros buses van más lento")],
+  missed: [2, tr("Frequent no-shows", "A menudo no pasa")],
+  longWait: [2, tr("Long wait if missed", "Larga espera si lo pierdes")],
+  soon: [0, tr("Another ride soon", "Otra salida pronto")],
+  transferRisk: [2, tr("May miss connection", "Podrías perder la conexión")],
+  tight: [1, tr("Tight connection", "Poco tiempo para cambiar")],
+  early: [2, tr("Often arrives early here", "Suele llegar antes aquí")],
+  late: [2, tr("Often late at this hour", "Suele retrasarse a esta hora")],
+  irregular: [1, tr("Often off schedule", "Suele ir fuera de horario")],
+  limited: [1, tr("Limited history", "Pocos datos históricos")],
+  unknownTransfer: [1, tr("Transfer uncertain", "Conexión incierta")],
+  gps: [1, tr("No recent GPS", "Sin GPS reciente")],
+  bus: [0, tr("Bus tracked", "Autobús localizado")],
+  train: [0, tr("Train tracked", "Tren localizado")],
+  tracked: [0, tr("Live tracking", "Seguimiento en vivo")],
+  direct: [0, tr("No transfers", "Sin transbordos")],
+  easyTransfer: [0, tr("Time to transfer", "Tiempo para cambiar")],
+} as const;
 
 export function TripSummary({
   option,
@@ -183,31 +228,58 @@ export function TripSummary({
   const rides = option.legs.filter((leg): leg is RideLeg => leg.type === "bus");
   const sooner = Math.floor(arrive / 60000) < Math.floor(best.arrive / 60000);
   const recommended = option === best.option && tier === 0;
+  const reasons = tripReasons(option.legs);
+  const historicalRisk = reasons.some((reason) =>
+    ["missed", "late", "irregular", "early"].includes(reason),
+  );
   const headline = recommended
     ? tr("Recommended", "Recomendado")
-    : sooner && tier === 2
-      ? tr("May arrive sooner, but less reliable", "Puede llegar antes, pero es menos fiable")
-      : sooner && tier === 1
-        ? tr("May arrive sooner, but less certain", "Puede llegar antes, con más incertidumbre")
-        : sooner && score < best.score
-          ? tr("Sooner, slightly less reliable", "Antes, con algo menos de fiabilidad")
-          : tier === 0
-            ? tr("Reliable option", "Opción fiable")
-            : tier === 1
-              ? tr("Timing less certain", "Horario menos seguro")
-              : tr("Less reliable", "Menos fiable");
+    : sooner && tier === 1 && historicalRisk
+      ? tr(
+          "May arrive sooner, but has a mixed record",
+          "Puede llegar antes, con un historial irregular",
+        )
+      : sooner && tier === 2 && historicalRisk
+        ? tr(
+            "May arrive sooner, but historically less reliable",
+            "Puede llegar antes, pero su historial es menos fiable",
+          )
+        : sooner && tier === 2
+          ? tr("May arrive sooner, but less reliable", "Puede llegar antes, pero es menos fiable")
+          : sooner && tier === 1
+            ? tr("May arrive sooner, but less certain", "Puede llegar antes, con más incertidumbre")
+            : sooner && score < best.score
+              ? tr("Sooner, slightly less reliable", "Antes, con algo menos de fiabilidad")
+              : tier === 0
+                ? tr("Reliable option", "Opción fiable")
+                : tier === 1
+                  ? tr("Timing less certain", "Horario menos seguro")
+                  : tr("Less reliable", "Menos fiable");
   return (
     <>
       <span className="trip-verdict" data-risk={tier}>
         <strong>{headline}</strong>
         <span className="trip-chevron" aria-hidden />
       </span>
+      <span className="trip-reasons">
+        {reasons.map((reason) => {
+          const [riskLevel, label] = reasonLabels[reason];
+          return (
+            <span key={reason} data-risk={riskLevel}>
+              {label}
+            </span>
+          );
+        })}
+      </span>
       <span className="trip-clock">
         <span>
           {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
         </span>
         <span>
-          {tr("Arrive", "Llegada")} <b>{clockTime(new Date(arrive).toISOString())}</b>
+          {rides.at(-1)?.forecast?.adjustment_s
+            ? tr("Est. arrival", "Llegada est.")
+            : tr("Arrive", "Llegada")}{" "}
+          <b>{clockTime(new Date(arrive).toISOString())}</b>
         </span>
       </span>
       {rides.map((leg, i) => (
@@ -268,7 +340,7 @@ export function WalkReview({
 export function ScoreDetails({ option }: { option: PlanOption }) {
   const { score, factors, missing } = reliability(option.legs);
   const labels = {
-    show: tr("Trips that ran", "Viajes realizados"),
+    show: tr("Tracked now or past service", "GPS actual o servicio anterior"),
     punctual: tr("On-time stops", "Puntualidad"),
     delay: tr("Live timing", "Horario en vivo"),
     transfer: tr("Making connections", "Conexiones"),
@@ -306,14 +378,55 @@ export function ScoreDetails({ option }: { option: PlanOption }) {
       )}
       <p>
         {tr(
-          "Each factor uses the weakest ride. Connections use historical delays, walking time and two minutes to change. Direct trips get all 15 points.",
-          "Cada factor usa el peor tramo. Las conexiones consideran retrasos anteriores, caminata y dos minutos para cambiar. Los viajes directos reciben 15 puntos.",
+          "Within each color, we compare arrival times including estimated time lost to missed trips, transfers and delays when backup data is available. Fresh GPS replaces past show-up rates for that ride. Route history covers 30 days. Each factor uses the weakest ride. Connections use historical delays, walking time and two minutes to change. Direct trips get all 15 points.",
+          "Dentro de cada color, si hay datos de otras salidas, comparamos llegadas considerando posibles esperas por viajes perdidos, conexiones y retrasos. El GPS reciente sustituye la tasa histórica de servicio. El historial de la ruta cubre 30 días. Cada factor usa el peor tramo. Las conexiones consideran retrasos anteriores, caminata y dos minutos para cambiar. Los viajes directos reciben 15 puntos.",
         )}
       </p>
       {rides.map((r) => (
         <p key={r.trip_id}>
           <b>{routeLabel(r.route)}</b> · {r.record?.judged ?? 0} {tr("trips", "viajes")} ·{" "}
           {r.board.delays_s?.length ?? 0} {tr("comparable arrivals", "llegadas similares")}
+          {r.forecast && (
+            <>
+              {r.forecast.segments > 0 && (
+                <>
+                  <br />
+                  {tr("GPS history used for ", "Historial GPS de ")}
+                  {r.forecast.segments}
+                  {tr(" stop-to-stop segments", " tramos entre paradas")}
+                </>
+              )}
+              {r.forecast.traffic_s > 0 && (
+                <>
+                  <br />
+                  {tr("Nearby buses indicate slower travel.", "Otros autobuses indican demoras.")}
+                </>
+              )}
+              {r.forecast.incident && (
+                <>
+                  <br />
+                  {reasonLabels[r.forecast.incident][1]} ·{" "}
+                  <a
+                    href="https://trafficincidents.flhsmv.gov/SmartWebClient/CadView.aspx"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Florida Highway Patrol
+                  </a>
+                </>
+              )}
+            </>
+          )}
+          {r.next_departure_gap_s != null && (
+            <>
+              <br />
+              {tr(
+                "Next scheduled departure after this one in ",
+                "Siguiente salida programada después de esta en ",
+              )}
+              {Math.ceil(r.next_departure_gap_s / 60)} min
+            </>
+          )}
           {r.live.gps_age_s != null && " · GPS " + r.live.gps_age_s + " s"}
         </p>
       ))}

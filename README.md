@@ -155,3 +155,37 @@ Each finished trip gets one outcome:
 
 This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
 Miami-Dade Transit, or Swiftly.
+
+## Journey estimates and verification
+
+The planner refreshes every 30 seconds while visible. The mobile list supports swipes and
+arrow buttons. When a trip is removed, the app no longer offers its directions.
+A red X flags an individual departure after 30 minutes stopped or late. A GPS gap alone
+does not establish a breakdown. The live map and planner share these warnings.
+
+The API learns consecutive stop-to-stop travel times from GPS-derived arrivals over the
+previous 21 service dates. Ordered stop pairs approximate road segments. Each weekday or
+weekend group uses three-hour local time windows and at least five observations.
+The estimate averages observations with eight schedule-weighted samples. The API refreshes
+the model every six hours. During startup, uncovered segments use scheduled travel times.
+
+Every minute the API checks recent vehicle positions. At least two other vehicles must
+have traversed the same stop pair during the past 15 minutes. The median must exceed the
+baseline by at least 35% and 30 seconds. Slowdowns affect the next 30 minutes of travel.
+The frontend adds the predicted change to alighting times and checks transfer feasibility.
+Delay at boarding is applied once. A rail leg keeps its existing timing.
+
+Docker Compose enables TRAFFIC_REPORTS by default. Set it to false to disable external
+requests. Standalone API users can enable it with TRAFFIC_REPORTS=true. The app polls
+the [Florida Highway Patrol report](https://trafficincidents.flhsmv.gov/SmartWebClient/CadView.aspx)
+every three minutes without transmitting trip coordinates. It flags Miami-Dade incidents
+reported within two hours and 125 meters of a line connecting stops at most 1.2 km apart.
+A nearby incident alone adds no delay. Missing reports and changes to the public HTML
+format can limit coverage.
+
+Run `docker compose exec api python -m app.backtest` to compare the model against
+scheduled travel time on the latest 21 service dates containing the end of the archive.
+The evaluation trains only on earlier dates and tests non-overlapping groups of five
+consecutive segments. The two mean absolute errors in seconds use the same groups with
+at least one modeled segment. This measures travel time after boarding and excludes live
+traffic, missed transfers, and the walk to the destination.

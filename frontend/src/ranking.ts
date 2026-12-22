@@ -17,12 +17,17 @@ export const defaults: Preferences = {
 };
 
 export function liveDelay(leg: RideLeg) {
+  if (leg.live.ghost_reason) return null;
   if (leg.live.status !== "tracking" || (leg.live.gps_age_s ?? 0) >= 300) return null;
   return leg.live.delay_s;
 }
 
 export function delay(leg: RideLeg) {
   return liveDelay(leg) ?? 0;
+}
+
+export function arrivalDelay(leg: RideLeg) {
+  return delay(leg) + (leg.forecast?.adjustment_s ?? 0);
 }
 
 export const weights = { show: 25, punctual: 20, delay: 20, transfer: 15, gps: 10, slot: 10 };
@@ -57,8 +62,10 @@ function rideFactors(r: RideLeg) {
 function distribution(ride: RideLeg, end: "board" | "alight") {
   const samples = ride[end].delays_s;
   if (!samples || samples.length < 5) return null;
-  if (liveDelay(ride) == null) return samples;
-  const shift = delay(ride) - samples[Math.floor(samples.length / 2)];
+  const estimated = end === "alight" && !!(ride.forecast?.segments || ride.forecast?.traffic_s);
+  if (liveDelay(ride) == null && !estimated) return samples;
+  const shift =
+    (estimated ? arrivalDelay(ride) : delay(ride)) - samples[Math.floor(samples.length / 2)];
   return samples.map((x) => x + shift);
 }
 
@@ -77,6 +84,15 @@ export function connectionChance(a: RideLeg, b: RideLeg, walk: number) {
   return (100 * made) / (incoming.length * outgoing.length);
 }
 
+function tracked(ride: RideLeg) {
+  return (
+    !ride.live.ghost_reason &&
+    ride.live.status === "tracking" &&
+    ride.live.gps_age_s != null &&
+    ride.live.gps_age_s <= 90
+  );
+}
+
 export function reliability(legs: PlanOption["legs"]) {
   const rides = legs.filter((l): l is RideLeg => l.type === "bus");
   const rows = rides.map(rideFactors);
@@ -89,6 +105,10 @@ export function reliability(legs: PlanOption["legs"]) {
   function weakest(k: keyof ReturnType<typeof rideFactors>) {
     return rows.length ? Math.min(...rows.map((r) => value(k, r[k]))) : value(k, null);
   }
+  // Expected wait at the first failed boarding. Don't charge a tracked vehicle
+  // for historical no-shows, or count the same missed connection twice.
+  let wait: number | null = 0,
+    reached = 1;
   let transfer = 100,
     walk = 0,
     previous: RideLeg | undefined;
@@ -97,12 +117,23 @@ export function reliability(legs: PlanOption["legs"]) {
       walk += leg.duration_s;
       continue;
     }
-    if (previous) transfer *= value("transfer", connectionChance(previous, leg, walk)) / 100;
+    const chance = previous ? connectionChance(previous, leg, walk) : 100;
+    if (previous) transfer *= value("transfer", chance) / 100;
+    const show = tracked(leg) ? 100 : rideFactors(leg).show;
+    const gap = leg.next_departure_gap_s;
+    if (chance == null || show == null || gap == null || gap <= 0) wait = null;
+    else if (wait !== null) {
+      const success = (chance * show) / 10000;
+      wait += reached * (1 - success) * gap;
+      reached *= success;
+    }
     previous = leg;
     walk = 0;
   }
   const factors = {
-    show: weakest("show"),
+    show: rides.length
+      ? Math.min(...rides.map((r, i) => (tracked(r) ? 100 : value("show", rows[i].show))))
+      : value("show", null),
     punctual: weakest("punctual"),
     delay: weakest("delay"),
     transfer,
@@ -113,13 +144,105 @@ export function reliability(legs: PlanOption["legs"]) {
     (Object.keys(weights) as Factor[]).reduce((sum, k) => sum + weights[k] * factors[k], 0) / 100,
   );
   const uncertain = missing.has("show") || missing.has("punctual") || missing.has("transfer");
+  const liveProblem = rides.some(
+    (r) => tracked(r) && ((liveDelay(r) ?? 0) > 300 || (liveDelay(r) ?? 0) < -60),
+  );
+  const onTime =
+    rides.length > 0 && !liveProblem && rides.every((r) => tracked(r) && liveDelay(r) != null);
   const tier =
-    score >= 80 && !uncertain
+    score >= 80 && !uncertain && !liveProblem
       ? 0
       : score < 60 && (!missing.has("show") || !missing.has("punctual"))
         ? 2
         : 1;
-  return { score, tier, factors, missing };
+  // Only add historical lateness when the arrival clock lacks a live adjustment.
+  const samples = previous?.alight.delays_s;
+  if (
+    wait !== null &&
+    previous &&
+    !previous.forecast?.traffic_s &&
+    !previous.forecast?.segments &&
+    liveDelay(previous) == null &&
+    samples &&
+    samples.length >= 5
+  )
+    wait += (reached * samples.reduce((total, s) => total + Math.max(0, s), 0)) / samples.length;
+  return { score, tier, factors, missing, lossSeconds: wait, liveProblem, onTime };
+}
+
+// Use observed values only. The neutral defaults used for scoring aren't evidence.
+export function tripReasons(legs: PlanOption["legs"]) {
+  const rides = legs.filter((leg): leg is RideLeg => leg.type === "bus");
+  const { factors, missing } = reliability(legs);
+  const rows = rides.map(rideFactors);
+  const tags: (
+    | "crash"
+    | "blockage"
+    | "congestion"
+    | "traffic"
+    | "missed"
+    | "transferRisk"
+    | "late"
+    | "early"
+    | "limited"
+    | "unknownTransfer"
+    | "gps"
+    | "bus"
+    | "train"
+    | "tracked"
+    | "direct"
+    | "easyTransfer"
+    | "longWait"
+    | "soon"
+    | "tight"
+    | "irregular"
+  )[] = [];
+  const incident = rides.find((r) => r.forecast?.incident)?.forecast?.incident;
+  if (incident) tags.push(incident);
+  if (rides.some((r) => (r.forecast?.traffic_s ?? 0) >= 30)) tags.push("traffic");
+  const gaps = rides.map((r) => r.next_departure_gap_s);
+  const first = rides[0];
+  if (
+    rides.some(
+      (r) =>
+        r.live.status === "not_tracking" ||
+        (r.live.status === "tracking" && (r.live.gps_age_s ?? 300) >= 300),
+    )
+  )
+    tags.push("gps");
+  if (rides.length > 1 && !missing.has("transfer") && factors.transfer < 60)
+    tags.push("transferRisk");
+  if (
+    rides.some(
+      (r) => !tracked(r) && r.record && r.record.judged >= 20 && (r.record.ghost_pct ?? 0) >= 10,
+    )
+  )
+    tags.push("missed");
+  if (gaps.some((g) => g != null && g >= 1800)) tags.push("longWait");
+  if (
+    rides.length > 1 &&
+    !missing.has("transfer") &&
+    factors.transfer >= 60 &&
+    factors.transfer < 85
+  )
+    tags.push("tight");
+  const pattern = (test: (s: number) => boolean) =>
+    rides.some((r) => {
+      const samples = r.board.delays_s ?? [];
+      return samples.length >= 5 && samples.filter(test).length > samples.length / 2;
+    });
+  if (pattern((s) => s < -60)) tags.push("early");
+  else if (pattern((s) => s > 300)) tags.push("late");
+  else if (rows.some((r, i) => !tracked(rides[i]) && r.punctual !== null && r.punctual < 75))
+    tags.push("irregular");
+  if (missing.has("transfer")) tags.push("unknownTransfer");
+  if (missing.has("show") || missing.has("punctual")) tags.push("limited");
+  if (first && tracked(first))
+    tags.push(first.route_type === 3 ? "bus" : first.route_type == null ? "tracked" : "train");
+  if (rides.length === 1) tags.push("direct");
+  else if (!missing.has("transfer") && factors.transfer >= 90) tags.push("easyTransfer");
+  if (gaps.length && gaps.every((g) => g != null && g > 0 && g <= 600)) tags.push("soon");
+  return tags.slice(0, 2);
 }
 
 export function risk(leg: RideLeg) {
@@ -130,12 +253,15 @@ export function timing(option: PlanOption) {
   const rides = option.legs.filter((leg): leg is RideLeg => leg.type === "bus");
   const first = rides[0],
     last = rides.at(-1);
-  const { tier, score } = reliability(option.legs);
+  const { tier, score, lossSeconds, liveProblem, onTime } = reliability(option.legs);
   return {
     tier,
     score,
+    lossSeconds,
+    liveProblem,
+    onTime,
     leave: Date.parse(option.leave_at) + (first ? delay(first) * 1000 : 0),
-    arrive: Date.parse(option.arrive_at) + (last ? delay(last) * 1000 : 0),
+    arrive: Date.parse(option.arrive_at) + (last ? arrivalDelay(last) * 1000 : 0),
     live: rides.some((r) => liveDelay(r) != null),
   };
 }
@@ -147,10 +273,27 @@ function reachable(option: PlanOption, now: number) {
     if (leg.type === "walk") ready += leg.duration_s * 1000;
     else {
       if (Date.parse(leg.board.at) + delay(leg) * 1000 < ready) return false;
-      ready = Date.parse(leg.alight.at) + (delay(leg) + 120) * 1000;
+      ready = Date.parse(leg.alight.at) + (arrivalDelay(leg) + 120) * 1000;
     }
   }
   return true;
+}
+
+type Candidate = ReturnType<typeof timing> & { option: PlanOption };
+function byReliability(options: Candidate[], night: boolean) {
+  // Compare like with like. If a tier lacks backup data, preserve its score order.
+  const incomplete = new Set(options.filter((o) => o.lossSeconds === null).map((o) => o.tier));
+  return (a: Candidate, b: Candidate) =>
+    a.tier - b.tier ||
+    Number(a.liveProblem) - Number(b.liveProblem) ||
+    Number(b.onTime) - Number(a.onTime) ||
+    (night ? a.option.walk_s - b.option.walk_s : 0) ||
+    (incomplete.has(a.tier)
+      ? 0
+      : a.arrive - b.arrive + 1000 * ((a.lossSeconds ?? 0) - (b.lossSeconds ?? 0))) ||
+    b.score - a.score ||
+    a.arrive - b.arrive ||
+    a.option.walk_s - b.option.walk_s;
 }
 
 export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.server_time)): Plan {
@@ -160,8 +303,9 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
     (prefs.accessible || prefs.transit !== "all" || plan.walk_only_s > prefs.walk * 60)
   )
     return { ...plan, note: null, options: [] };
+  const warnings = new Map<string, RideLeg>();
   const candidates = plan.options
-    .filter((o) => o.walk_s <= prefs.walk * 60 && reachable(o, now))
+    .filter((o) => o.walk_s <= prefs.walk * 60)
     .filter((o) =>
       o.legs.every((leg) => {
         if (leg.type === "walk") return true;
@@ -175,17 +319,28 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
         );
       }),
     )
+    .filter((o) => {
+      const suspects = o.legs.filter(
+        (l): l is RideLeg =>
+          l.type === "bus" &&
+          ((l.live.status === "not_tracking" && l.live.possible_no_show === true) ||
+            !!l.live.ghost_reason),
+      );
+      for (const leg of suspects) warnings.set(leg.trip_id, leg);
+      return !suspects.length;
+    })
+    .filter((o) => reachable(o, now))
     .map((option) => ({ option, ...timing(option) }));
   candidates.sort(
-    (a, b) =>
-      (prefs.priority === "reliable" ? a.tier - b.tier : 0) ||
-      (prefs.night && prefs.priority === "reliable" ? a.option.walk_s - b.option.walk_s : 0) ||
-      (prefs.priority === "reliable" ? b.score - a.score : 0) ||
-      a.arrive - b.arrive ||
-      a.tier - b.tier ||
-      a.option.walk_s - b.option.walk_s,
+    prefs.priority === "reliable"
+      ? byReliability(candidates, prefs.night)
+      : (a, b) => a.arrive - b.arrive || a.tier - b.tier || a.option.walk_s - b.option.walk_s,
   );
-  return { ...plan, options: candidates.map((c) => c.option) };
+  return {
+    ...plan,
+    possibleNoShows: [...warnings.values()],
+    options: candidates.map((c) => c.option),
+  };
 }
 
 export function streetStop(name?: string | null) {
@@ -195,11 +350,13 @@ export function streetStop(name?: string | null) {
 // Keep one dependable reference even when the rider sorts by arrival time.
 export function recommendation(options: PlanOption[], night: boolean) {
   const ranked = options.map((option) => ({ option, ...timing(option) }));
-  return ranked.sort(
-    (a, b) =>
-      a.tier - b.tier ||
-      (night ? a.option.walk_s - b.option.walk_s : 0) ||
-      b.score - a.score ||
-      a.arrive - b.arrive,
-  )[0];
+  return ranked.sort(byReliability(ranked, night))[0];
+}
+
+export function journeyKey(option: PlanOption | null) {
+  return JSON.stringify(
+    option?.legs
+      .filter((l): l is RideLeg => l.type === "bus")
+      .map((l) => [l.trip_id, l.board.stop_id, l.board.at, l.alight.stop_id, l.alight.at]) ?? [],
+  );
 }

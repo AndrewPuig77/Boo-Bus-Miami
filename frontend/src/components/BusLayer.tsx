@@ -1,6 +1,7 @@
+import { ghostReason } from "../ghostReason";
 import { tr } from "../language";
 import { useEffect, useState } from "react";
-import { CircleMarker, Polyline, Popup } from "react-leaflet";
+import { CircleMarker, Polyline, Popup, Tooltip } from "react-leaflet";
 
 import {
   clockTime,
@@ -12,6 +13,7 @@ import {
   type Route,
   type TripDetail,
   type Vehicle,
+  type VehicleDelays,
 } from "../api";
 import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
 import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
@@ -24,6 +26,7 @@ interface Props {
   serverNow: number;
   onSelectRoute: (routeId: string) => void;
   colorMode: ColorMode;
+  issues?: VehicleDelays["issues"];
   delays: Record<string, number>;
   headings: Map<string, number>;
   /** Bumped when the map is tapped, to close the open bus and its path. */
@@ -163,6 +166,8 @@ export function BusLayer(props: Props) {
       )}
       {vehicles.map((v) => {
         const ageS = (serverNow - Date.parse(v.gps_ts)) / 1000;
+        const issue = props.issues?.[v.vehicle_id];
+        const ghost = issue && issue.trip_id === v.trip_id ? issue.reason : null;
         const freshness = freshnessOf(ageS);
         const lateness = latenessOf(delays[v.vehicle_id]);
         const color =
@@ -180,14 +185,14 @@ export function BusLayer(props: Props) {
           (trip && detail.shape ? pathBearing(detail.shape.coordinates, v) : undefined);
         return (
           <CircleMarker
-            key={v.vehicle_id}
+            key={v.vehicle_id + (ghost ? "-ghost" : "-regular")}
             center={[v.lat, v.lon]}
-            radius={inService ? 6 : 4}
+            radius={ghost ? 12 : inService ? 6 : 4}
             bubblingMouseEvents={false}
             pathOptions={{
               color: "#ffffff",
               weight: 1.5,
-              fillColor: color,
+              fillColor: ghost ? "#fff" : color,
               fillOpacity: !inService ? 0.45 : faded ? 0.5 : 0.95,
             }}
             eventHandlers={{
@@ -195,8 +200,19 @@ export function BusLayer(props: Props) {
               popupclose: () => setOpenId((id) => (id === v.vehicle_id ? null : id)),
             }}
           >
+            {ghost && (
+              <Tooltip permanent direction="center" className="ghost-cross">
+                ×
+              </Tooltip>
+            )}
             <Popup>
               <div className="bus-popup">
+                {ghost && (
+                  <strong className="ghost-notice">
+                    {tr("✕ Ghost bus · ", "✕ Autobús fantasma · ")}
+                    {ghostReason(ghost)}
+                  </strong>
+                )}
                 <div className="bus-popup__title">
                   {route ? (
                     <>
@@ -233,20 +249,17 @@ export function BusLayer(props: Props) {
                     )}
                   </div>
                 )}
-                {colorMode === "lateness" &&
-                  inService &&
-                  !trip &&
-                  delays[v.vehicle_id] !== undefined && (
-                    <div className="bus-popup__row">
-                      <span className="dot" style={{ background: color }} />
-                      {tr("About", "Aprox.")} {delayText(delays[v.vehicle_id])}
-                    </div>
-                  )}
+                {!ghost && inService && delays[v.vehicle_id] !== undefined && (
+                  <div className="bus-popup__row">
+                    <span className="dot" style={{ background: color }} />
+                    {tr("About", "Aprox.")} {delayText(delays[v.vehicle_id])}
+                  </div>
+                )}
                 <div className="bus-popup__row bus-popup__muted">
                   <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
                   {tr("Position updated", "Ubicación actualizada")} {formatAge(ageS)}
                 </div>
-                {trip ? (
+                {ghost ? null : trip ? (
                   <TripStats detail={detail} onSelectRoute={onSelectRoute} />
                 ) : (
                   inService &&

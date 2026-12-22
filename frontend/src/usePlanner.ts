@@ -1,4 +1,4 @@
-import { defaults, rank, type Preferences } from "./ranking";
+import { defaults, journeyKey, rank, type Preferences } from "./ranking";
 import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
@@ -67,10 +67,19 @@ function withoutLive(plan: Plan): Plan {
   return {
     ...plan,
     mode: "down",
-    options: plan.options.map((o) => ({
-      ...o,
-      legs: o.legs.map((leg) => (leg.type === "bus" ? { ...leg, live } : leg)),
-    })),
+    options: plan.options
+      .filter(
+        (o) =>
+          !o.legs.some((l) => l.type === "bus" && (l.live.possible_no_show || l.live.ghost_reason)),
+      )
+      .map((o) => ({
+        ...o,
+        legs: o.legs.map((leg) =>
+          leg.type === "bus"
+            ? { ...leg, live, next_departure_gap_s: null, forecast: undefined }
+            : leg,
+        ),
+      })),
   };
 }
 
@@ -78,7 +87,7 @@ const sameEndpoint = (a: Endpoint, b: Endpoint) => JSON.stringify(a) === JSON.st
 
 class PlanError extends Error {}
 
-function locate(): Promise<LatLon> {
+export function locate(): Promise<LatLon> {
   return new Promise((resolve, reject) => {
     if (!("geolocation" in navigator)) {
       reject(
@@ -151,37 +160,53 @@ export function usePlanner(): Planner {
     }
     let cancelled = false;
     const controller = new AbortController();
-    (async () => {
+    let previous: Plan | undefined;
+    let busy = false;
+    function publish(plan: Plan, start: LatLon, savedAt?: number) {
+      const old = previous;
+      previous = plan;
+      setState({ status: "done", plan, from: start, to: destination, savedAt });
+      setSelected((index) => {
+        if (old && index === null && old.options.length) return null;
+        const chosen = index === null ? null : old?.options[index];
+        if (chosen) {
+          const next = plan.options.findIndex((o) => journeyKey(o) === journeyKey(chosen));
+          if (next >= 0) return next;
+        }
+        return !restoring && plan.options.length ? 0 : null;
+      });
+    }
+    const destination = to;
+    async function update() {
+      if (cancelled || busy) return;
+      busy = true;
       try {
         let start: LatLon = from.kind === "me" ? { lat: 0, lon: 0 } : from;
         if (from.kind === "me") {
-          setState({ status: "locating" });
+          if (!previous) setState({ status: "locating" });
           start = await locate();
         }
         if (cancelled) return;
-        setState({ status: "loading" });
-        const raw = await fetchPlan(start, to, preferences, controller.signal);
+        if (!previous) setState({ status: "loading" });
+        const raw = await fetchPlan(start, destination, preferences, controller.signal);
         const plan = rank(raw, preferences);
         if (cancelled) return;
-        setState({ status: "done", plan, from: start, to });
+        publish(plan, start);
         save(SAVED_TRIP, {
           from,
-          to,
+          to: destination,
           start,
           plan: raw,
           savedAt: Date.now(),
         } satisfies SavedTrip);
-        // Show the best trip on the map straight away.
-        setSelected(!restoring && plan.options.length ? 0 : null);
       } catch (err) {
         if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
         // No signal: fall back to the last trip found for the same places.
         const saved = savedTrip();
-        if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, to)) {
+        if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, destination)) {
           const { start, savedAt } = saved;
           const plan = rank(withoutLive(saved.plan), preferences, Date.now());
-          setState({ status: "done", plan, from: start, to, savedAt });
-          setSelected(!restoring && plan.options.length ? 0 : null);
+          publish(plan, start, savedAt);
           return;
         }
         setState({
@@ -194,9 +219,19 @@ export function usePlanner(): Planner {
                   "No se pudo calcular el viaje. Comprueba tu conexión e inténtalo de nuevo.",
                 ),
         });
+      } finally {
+        busy = false;
       }
-    })();
+    }
+    void update();
+    const tick = () => {
+      if (!document.hidden && previous) void update();
+    };
+    const timer = window.setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
     return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
       cancelled = true;
       controller.abort();
     };

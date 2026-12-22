@@ -25,6 +25,8 @@ interface Props {
   onSelectRoute: (routeId: string) => void;
   showOutOfService: boolean;
   onShowOutOfService: (show: boolean) => void;
+  incidents: boolean;
+  onIncidents: (enabled: boolean) => void;
   colorMode: ColorMode;
   onColorMode: (mode: ColorMode) => void;
   legend: LegendItem[];
@@ -253,6 +255,14 @@ export function Panel(props: Props) {
                   </button>
                 ))}
               </div>
+              <label className="incident-toggle">
+                <input
+                  type="checkbox"
+                  checked={props.incidents}
+                  onChange={(e) => props.onIncidents(e.target.checked)}
+                />
+                {tr("Show crashes and roadblocks", "Mostrar choques y bloqueos")}
+              </label>
               <div className="legend">
                 <span className="field__label">
                   {COLOR_MODES.find((m) => m.mode === colorMode)?.caption}

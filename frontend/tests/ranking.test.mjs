@@ -1,5 +1,5 @@
 // node --experimental-strip-types --test tests/ranking.test.mjs
-import { recommendation } from "../src/ranking.ts";
+import { journeyKey, recommendation, tripReasons } from "../src/ranking.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -42,7 +42,7 @@ test("early and late arrivals and missed transfers", () => {
   const early = option([ride("A", 35, -2)]),
     late = option([ride("A", 32, 4)]);
   const missed = option([ride("B", 20, 5), { type: "walk", duration_s: 60 }, ride("A", 40, 0, 27)]);
-  assert.deepEqual(sorted([late, missed, early, option([ride("A", 40, -11)])]), [early, late]);
+  assert.deepEqual(sorted([late, missed, early, option([ride("A", 40, -11)])]), [late, early]);
 });
 test("apply the total walk cap and night preference", () => {
   const short = option([ride("A", 42)], 60),
@@ -76,6 +76,8 @@ test("specified weights and observable inputs determine the score", () => {
 });
 test("three good legs cannot mask a severely unreliable leg", () => {
   const legs = [ride("A", 20), ride("A", 35, 0, 25), ride("F", 50, 0, 40), ride("A", 65, 0, 55)];
+  assert.equal(reliability(legs).factors.show, 100);
+  legs[2].live.gps_age_s = 120;
   const result = reliability(legs);
   assert.equal(result.tier, 2);
   assert.equal(result.factors.show, 15);
@@ -114,6 +116,8 @@ test("arrival sorting keeps the dependable trip as the reference", () => {
   const options = sorted([reliable, faster], { priority: "earliest" });
   assert.equal(options[0], faster);
   assert.equal(recommendation(options, false).option, reliable);
+  assert.equal(recommendation([faster], false).tier, 1);
+  faster.legs[0].live.gps_age_s = 120;
   assert.equal(recommendation([faster], false).tier, 2);
 });
 
@@ -133,4 +137,129 @@ test("filters every ride and transfer, including cached trips with missing acces
   assert.deepEqual(sorted(all, { accessible: true }), [a]);
   bus.wheelchair = false;
   assert.deepEqual(sorted(all, { accessible: true }), []);
+});
+
+test("prioritize current tracking and a usable backup over generic route labels", () => {
+  const bus = ride("B", 30);
+  bus.route_type = 3;
+  assert.deepEqual(tripReasons([bus]), ["bus", "direct"]);
+  bus.live.gps_age_s = 300;
+  assert.deepEqual(tripReasons([bus]), ["gps", "direct"]);
+  const early = ride("F", 30, -1);
+  early.record.ghost_pct = 45;
+  early.next_departure_gap_s = 3600;
+  assert.deepEqual(tripReasons([early]), ["longWait", "late"]);
+  early.live.gps_age_s = 240;
+  assert.deepEqual(tripReasons([early]), ["missed", "longWait"]);
+});
+test("sparse history and early arrivals never earn a late tag", () => {
+  const sparse = ride("F", 30);
+  sparse.record.judged = 19;
+  sparse.board.delays_s = [600, 600, 600, 600];
+  assert.deepEqual(tripReasons([sparse]), ["limited", "tracked"]);
+  sparse.board.delays_s = Array(5).fill(-120);
+  assert.deepEqual(tripReasons([sparse]), ["early", "limited"]);
+});
+test("one hour vs ten minute backup can reverse a small arrival advantage", () => {
+  const a = ride("B", 30),
+    b = ride("B", 32);
+  a.live = b.live = { status: "scheduled" };
+  a.next_departure_gap_s = 3600;
+  b.next_departure_gap_s = 600;
+  const fast = option([a]),
+    safe = option([b]);
+  assert.ok(Math.abs(timing(fast).lossSeconds - 360) < 0.01);
+  assert.deepEqual(sorted([fast, safe]), [safe, fast]);
+  assert.equal(recommendation([fast, safe], false).option, safe);
+  assert.deepEqual(sorted([fast, safe], { priority: "earliest" }), [fast, safe]);
+  a.live = { status: "tracking", gps_age_s: 10, delay_s: 60 };
+  assert.equal(timing(fast).lossSeconds, 0);
+  delete b.next_departure_gap_s;
+  assert.equal(timing(safe).lossSeconds, null);
+});
+test("missed connection costs the wait for the next departure", () => {
+  const a = ride("A", 20),
+    b = ride("A", 40, 0, 24);
+  a.alight.delays_s = [0, 0, 0, 90, 150];
+  a.next_departure_gap_s = 600;
+  b.next_departure_gap_s = 1800;
+  assert.ok(Math.abs(reliability([a, b]).lossSeconds - 360) < 0.01);
+  assert.deepEqual(tripReasons([a, b]), ["longWait", "tight"]);
+});
+
+test("a possible ghost overrides excellent history even on a transfer and earliest sort", () => {
+  const ghost = {
+    ...ride("A", 32, 0, 25),
+    trip_id: "8",
+    live: { status: "not_tracking", possible_no_show: true },
+  };
+  const safe = option([ride("B", 50)]);
+  const raw = {
+    server_time: at(0),
+    options: [option([ghost]), option([ride("A", 20), ghost]), safe],
+  };
+  for (const priority of ["earliest", "reliable"]) {
+    const plan = rank(raw, { ...defaults, priority });
+    assert.deepEqual(plan.options, [safe]);
+    assert.deepEqual(plan.possibleNoShows, [ghost]);
+  }
+  ghost.live = { status: "not_tracking" };
+  assert.equal(sorted(raw.options).length, 3);
+  ghost.live = { status: "tracking", gps_age_s: 0, delay_s: 0 };
+  assert.equal(rank(raw, defaults).possibleNoShows.length, 0);
+});
+
+test("stationary bus is removed even with an on-time reading and perfect history", () => {
+  const leg = ride("A", 20);
+  leg.live.ghost_reason = "stopped";
+  const raw = { server_time: at(0), options: [option([leg])] };
+  const plan = rank(raw, defaults);
+  assert.equal(plan.options.length, 0);
+  assert.deepEqual(plan.possibleNoShows, [leg]);
+  delete leg.live.ghost_reason;
+  assert.equal(rank(raw, defaults).options.length, 1);
+});
+test("fresh significant delays lose green and current on-time service wins", () => {
+  const late = option([ride("A", 20, 6)]),
+    current = option([ride("B", 28, 0)]);
+  assert.equal(timing(late).tier, 1);
+  assert.deepEqual(sorted([late, current]), [current, late]);
+  assert.equal(recommendation([late, current], false).option, current);
+  assert.deepEqual(sorted([late, current], { priority: "earliest" }), [late, current]);
+});
+
+test("live disruption overrides past performance until service resumes", () => {
+  const a = ride("A", 30),
+    b = ride("B", 45);
+  a.trip_id = "first";
+  b.trip_id = "next";
+  for (const reason of ["late", "stopped", "unconfirmed"]) {
+    a.live.ghost_reason = reason;
+    const safe = option([b]);
+    assert.deepEqual(sorted([option([a]), safe]), [safe]);
+  }
+  delete a.live.ghost_reason;
+  a.record.showed_up_pct = 10;
+  assert.equal(reliability([a]).factors.show, 100);
+  a.live.status = "scheduled";
+  assert.equal(reliability([a]).factors.show, 10);
+});
+
+test("refresh preserves a journey across live changes but distinguishes a new boarding", () => {
+  const a = option([ride("A", 35)]);
+  const b = structuredClone(a);
+  b.legs[0].live.delay_s = 120;
+  assert.equal(journeyKey(a), journeyKey(b));
+  b.legs[0].board.at = at(15);
+  assert.notEqual(journeyKey(a), journeyKey(b));
+});
+
+test("segment estimates affect arrival, transfer feasibility and visible alerts", () => {
+  const a = ride("A", 20),
+    b = ride("A", 45, 0, 24);
+  a.forecast = { adjustment_s: 180, segments: 4, traffic_s: 150, incident: "crash" };
+  assert.equal(timing(option([a])).arrive, Date.parse(at(23)));
+  assert.equal(timing(option([a])).leave, Date.parse(at(10)));
+  assert.deepEqual(tripReasons([a]), ["crash", "traffic"]);
+  assert.deepEqual(sorted([option([a, b])]), []);
 });

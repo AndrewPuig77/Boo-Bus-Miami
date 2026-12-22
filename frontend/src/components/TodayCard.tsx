@@ -120,6 +120,10 @@ export function TodayCard({ onSelectRoute }: Props) {
           "are scheduled trips with no reported cancellation and no GPS trace. A GPS failure can also cause this.",
           "incluye viajes programados sin aviso de cancelación ni registro de GPS. Puede que haya fallado el GPS.",
         )}{" "}
+        {tr(
+          "A red X marks a ghost bus that is at least 30 minutes late or has stopped for 30 minutes outside a scheduled wait.",
+          "Una X roja indica un autobús fantasma con al menos 30 minutos de retraso o 30 minutos detenido fuera de una espera programada.",
+        )}{" "}
         <strong>{tr("On time:", "A tiempo:")}</strong>{" "}
         {tr("from 1 min early to 5 min late.", "entre 1 min antes y 5 min después.")}
       </p>

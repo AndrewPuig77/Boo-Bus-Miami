@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghost Bus Miami · Planner demo</title>
+<style>
+body#demo {background:#10232c; height:auto; margin:0; padding:24px 12px; min-height:100dvh}
+#demo main {margin:auto; background:var(--bg); border-radius:24px; max-width:820px; padding:24px}
+#demo header {border-bottom:1px solid var(--border);margin-bottom:20px;padding-bottom:16px}
+#demo h1 {font-size:24px;margin:6px 0}
+#demo header small {color:var(--accent);font-weight:bold;letter-spacing:.08em}
+#demo p {line-height:1.5;margin:6px 0;color:var(--muted)}
+#demo .place,#demo .shortcuts,#demo .trip__map,#demo .planner__footer,#demo .walk-review {display:none}
+#demo .planner {display:block; margin:0}
+#demo .trips {gap:12px}
+#demo .trip__head {padding:16px}
+#demo .journey {margin:0 0 14px}
+#demo button {cursor:pointer}
+#demo .rank-help summary {padding:8px 0}
+@media(min-width:740px){#demo .planner {display:grid;grid-template-columns: 300px 1fr;gap:12px 22px;align-items:start;grid-template-rows:auto auto 1fr}
+#demo .access-choices {grid-column:1;grid-row:1} #demo .trip-settings {grid-column:1;grid-row:2} #demo .rank-help {grid-column:1;grid-row:3} #demo .journey-strip {grid-column:2;grid-row:1/4} }
+@media(max-width:500px){body#demo{padding:0}#demo main {padding:16px;border-radius:0;min-height:100dvh}}
+</style>
+<body id="demo"><main><header><small>GHOST BUS MIAMI · SIMULATED TRIPS</small>
+<h1>Downtown → Market</h1>
+<p>Tap a trip for directions.</p>
+</header><div id="choices"></div></main>
+<script type="module">
+import React from "react";
+import {Follow} from "/src/components/Follow";
+import {PlanLayer} from "/src/components/PlanLayer";
+import {MapContainer, TileLayer,Pane} from "react-leaflet";
+import {IncidentLayer} from "/src/components/IncidentLayer";
+import {BusLayer} from "/src/components/BusLayer";
+import "leaflet/dist/leaflet.css";
+import {createRoot} from "react-dom/client";
+import {PlaceField} from "/src/components/PlaceField";
+import {TripPlanner} from "/src/components/TripPlanner";
+import {rank,defaults} from "/src/ranking";
+import "/src/styles.css";
+const at=m=>new Date(Date.parse("2026-12-21T17:45:00-05:00")+m*60000).toISOString();
+const stop={wheelchair:true,stop_id:"A",name:"Biscayne Blvd & NE 1 St",lat:25.774,lon:-80.193};
+const end={...stop,stop_id:"B",name:"Market",lat:25.78,lon:-80.20};
+const transfer={...stop,stop_id:"C",name:"Central Station"};
+function ride(n,type,grade,start,finish,delay_s,board=stop,alight=end){
+return {path:[[board.lat,board.lon],[alight.lat,alight.lon]],next_departure_gap_s:grade==="F"?3600:grade==="D"?1200:600,wheelchair:grade!=="F",type:"bus",trip_id:n,route:{route_id:n,short_name:n},route_type:type,record:{grade,ghost_pct:grade==='F'?50:1,judged:320,showed_up_pct:({A:99,B:94,D:68,F:35})[grade],on_time_pct:({A:98,B:85,D:45,F:22})[grade]},board:{...board,at:at(start),delays_s:grade==="F"?[0,400,500,600,700]:grade==="D"?[0,0,15,330,450]:[0,0,15,45,65]},alight:{...alight,at:at(finish),delays_s:[0,0,30,80,200]},stops:4,headsign:alight.name,last_stop:alight.name,live:{status:"tracking",delay_s,gps_age_s:grade==="F"?240:20}}}
+function option(walk,legs,arrival){return {walk_s:walk*60,legs:[{type:"walk",duration_s:walk*60,to:stop},...legs],arrive_at:at(arrival),leave_at:at(10-walk)}}
+const sample={server_time:at(0),options:[
+option(3,[ride("11",3,"B",10,46,120)],46),
+option(5,[ride("ORG",1,"A",10,22,0,stop,transfer),{type:"walk",duration_s:0,to:transfer},{...ride("602",3,"D",27,40,60,transfer),forecast:{segments:4,traffic_s:120,adjustment_s:150,incident:"crash"}}],40),
+option(8,[ride("97",3,"F",10,32,-60 )],32),option(4,[ride("GRN",2,"B",10,49,150)],49)]};
+const missing=ride("8",3,"A",4,26,0);
+const ghost={...missing,live:{status:"tracking",ghost_reason:"stopped",gps_age_s:10,delay_s:null}};
+function Demo(){
+const [following,follow]=React.useState(null);
+const [found,recheck]=React.useState(false);
+const [cycle,setCycle]=React.useState(0);
+React.useEffect(()=>{const timer=setInterval(()=>setCycle(c=>1-c),30000);return ()=>clearInterval(timer)},[]);
+const current={...sample,options:[{...sample.options[0],legs:[sample.options[0].legs[0],ride("11",3,"B",10,46,cycle?360:120)]},...sample.options.slice(1),{...option(2,[found?missing:ghost],26),leave_at:at(2)}]};
+const [preferences,set]=React.useState(defaults),[selected,setSelected]=React.useState(null);
+const planner={refresh:()=>recheck(true),from:{...stop,kind:"place"},to:{...end,kind:"place"},selected,setSelected,preferences,changePreferences:p=>{setSelected(null);set(p)},state:{status:"done",from:stop,to:end,plan:rank(current,preferences)}};
+const pos=[25.774,-80.193],el=React.createElement;
+const bus={vehicle_id:"Demo",trip_id:"8",route_id:"8",lat:pos[0],lon:pos[1],gps_ts:new Date().toISOString(),bearing:null,speed:null};
+const active=following?.legs.find(l=>l.type==="bus"&&l.route_type===3);
+const preview=active?{...bus,trip_id:active.trip_id,route_id:active.route.route_id,lat:25.771,lon:-80.1924}:bus;
+const line=active?{tripId:active.trip_id,points:[[25.766,-80.193],[25.774,-80.193],[25.777,-80.193],[25.777,-80.20],[25.78,-80.20]],approximate:false}:null;
+return el(React.Fragment,null,active&&el("button",{className:"link-button",onClick:()=>follow(null)},"Stop following · Simulated bus "+active.trip_id),el(MapContainer,{center:pos,zoom:15,style:{height:255,marginBottom:12},scrollWheelZoom:false},
+ el(TileLayer,{url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",attribution:"© OpenStreetMap contributors"}),
+ el(Pane,{name:"follow-route",style:{zIndex:390,pointerEvents:"none"}}),
+ active&&el(PlanLayer,{from:stop,to:end,option:following,followPath:line,fitSignal:0}),
+ el(Follow,{vehicle:active?preview:undefined}),
+ !active&&el(IncidentLayer,{now:Date.now(),sample:[{lat:25.775,lon:-80.1897,kind:"crash",road:"Biscayne Blvd · Demo",detail:"ROADBLOCK CENTER LANE",blocked:true,reported_at:new Date(Date.now()-420000).toISOString()}]}),
+ el(BusLayer,{vehicles:[preview],routes:new Map(),serverNow:Date.now(),headings:new Map(),delays:{},issues:found||active?{}:{Demo:{trip_id:"8",reason:"stopped"}},colorMode:"lateness",clearSignal:0})),el(TripPlanner,{planner,onFollow:()=>{follow(planner.state.plan.options[selected]);window.scrollTo(0,0)}}))}
+function SearchDemo(){
+const [a,setA]=React.useState({...stop,kind:"place"}),[b,setB]=React.useState(null);
+const field=(label,value,onChange,allowMe,origin)=>React.createElement(PlaceField,{label,value,onChange,allowMe,origin,placeholder:"Pizza, Publix…",onPickOnMap:()=>{location.href="/"}});
+return React.createElement(React.Fragment,null,field("From",a,setA,true),field("To",b,setB,false,a?.kind==="me"?undefined:a))}
+const searchDemo=location.search.includes("places");
+if(searchDemo){
+document.querySelector("h1").textContent="Find a place";
+document.querySelector("header small").textContent="GHOST BUS MIAMI · PLACE SEARCH";
+document.querySelector("header p").textContent="Try Publix or pizza. Tap a pin to confirm.";
+document.head.insertAdjacentHTML("beforeend","<style>#demo #choices .place{display:block;margin-bottom:18px}</style>")}
+createRoot(document.querySelector("#choices")).render(React.createElement(searchDemo?SearchDemo:Demo))
+</script></body></html>
