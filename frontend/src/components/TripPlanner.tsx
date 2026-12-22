@@ -4,7 +4,7 @@ import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
 import {
   clockTime,
-  routeLabel,
+  routeName,
   delayText,
   destination,
   tidyName,
@@ -13,7 +13,6 @@ import {
   type RideLeg,
 } from "../api";
 import type { Planner } from "../usePlanner";
-import { GradeBadge } from "./GradeBadge";
 import { PlaceField } from "./PlaceField";
 import {
   ScoreDetails,
@@ -24,7 +23,7 @@ import {
   WalkReview,
   atTime,
 } from "./TripChoice";
-import { journeyKey, timing, liveDelay, recommendation } from "../ranking";
+import { defaults, journeyKey, timing, liveDelay, recommendation } from "../ranking";
 import type { LatLon } from "../api";
 
 interface Props {
@@ -54,6 +53,32 @@ function toward(leg: RideLeg): string {
 
 function stopName(s: { name: string | null; stop_id: string }): string {
   return s.name ? tidyName(s.name) : tr("Stop ", "Parada ") + s.stop_id;
+}
+
+/** A route's grade in words: does it come, and does it keep to time? */
+function recordText(record: NonNullable<RideLeg["record"]>): string | null {
+  if (!record.grade) return null;
+  if ((record.ghost_pct ?? 0) >= GHOST_WARNING_PCT)
+    return tr("Often doesn't come", "A menudo no pasa");
+  if (record.on_time_pct == null) return null;
+  if (record.on_time_pct >= 80) return tr("Usually on time", "Suele ser puntual");
+  if (record.on_time_pct >= 60) return tr("Sometimes not on time", "A veces no es puntual");
+  return tr("Often not on time", "A menudo no es puntual");
+}
+
+function ghostHeadline(leg: RideLeg): string {
+  const name = (leg.route_type === 3 ? tr("Bus ", "El autobús ") : "") + routeName(leg.route);
+  switch (leg.live.ghost_reason) {
+    case "stopped":
+      return name + tr(" isn't moving. Don't wait for it.", " no se mueve. No lo esperes.");
+    case "late":
+      return name + tr(" is very late. Don't wait for it.", " va muy tarde. No lo esperes.");
+    case undefined:
+    case null:
+      return name + tr(" may not come.", " podría no pasar.");
+    default:
+      return name + tr(" had a problem. Don't wait for it.", " tuvo un problema. No lo esperes.");
+  }
 }
 
 const NOTES: Record<PlanNote, string> = {
@@ -95,7 +120,7 @@ function alerts(option: PlanOption): Alert[] {
     });
   }
   for (const r of rides) {
-    const label = r.route.short_name ?? r.route.route_id;
+    const label = routeName(r.route);
     const ghost = r.record?.ghost_pct;
     if (ghost != null && ghost >= GHOST_WARNING_PCT) {
       out.push({
@@ -173,12 +198,14 @@ function Steps({
               <span>
                 {tr("toward", "hacia")} <strong>{toward(leg)}</strong>
               </span>
-              {record && <GradeBadge grade={record.grade} />}
             </div>
+            {record && recordText(record) && (
+              <div className="steps__record">{recordText(record)}</div>
+            )}
             <div>
               {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
               {liveDelay(leg) != null && leg.live.delay_s !== null && (
-                <span className="steps__live">
+                <span className="steps__live" data-warning={Math.abs(leg.live.delay_s) >= 30}>
                   {" "}
                   {tr("· now", "· ahora")} {delayText(leg.live.delay_s)}
                 </span>
@@ -208,7 +235,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const visible = useRef<string | null>(null);
-  const [position, setPosition] = useState(0);
+  const [showAll, setShowAll] = useState(false);
   const choices = state.status === "done" ? state.plan.options : null;
   function goTo(index: number) {
     const root = list.current;
@@ -216,12 +243,10 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
     if (!root || !card) return;
     root.scrollLeft = card.offsetLeft;
     visible.current = card.dataset.key ?? null;
-    setPosition(index);
   }
   useLayoutEffect(() => {
     if (!choices?.length) {
       visible.current = null;
-      setPosition(0);
       setExpanded(null);
       return;
     }
@@ -237,6 +262,32 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
     state.status === "done"
       ? recommendation(state.plan.options, planner.preferences.night)
       : undefined;
+
+  // With a good trip to show, that comes first and the warning follows it.
+  const noShows = state.status === "done" && !!state.plan.possibleNoShows?.length && (
+    <div className="ghost-warning" role="status">
+      {state.plan.possibleNoShows.map((leg) => (
+        <div key={leg.trip_id}>
+          <strong>✕ {ghostHeadline(leg)}</strong>
+          {tr("Scheduled for", "Programado para las")} {clockTime(leg.board.at)}{leg.live.ghost_reason ? " · " : ""}
+          {leg.live.ghost_reason ? ghostReason(leg.live.ghost_reason) + "." : ""}
+        </div>
+      ))}
+      {state.plan.options.length > 0 &&
+        tr("We left it out of your trips.", "Lo quitamos de tus viajes.")}
+      <button type="button" className="link-button" onClick={refresh}>
+        {tr("Check again", "Volver a comprobar")}
+      </button>
+    </div>
+  );
+  const p = planner.preferences;
+  const active =
+    Number(p.transit !== "all") +
+    Number(p.accessible) +
+    Number(p.walk !== defaults.walk) +
+    Number(p.night) +
+    Number(p.priority !== defaults.priority);
+  const others = (choices?.length ?? 1) - 1;
 
   return (
     <section className="planner" aria-label={tr("Plan a trip", "Planear viaje")}>
@@ -259,11 +310,6 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
       />
 
       <Shortcuts planner={planner} />
-      <AccessChoices planner={planner} />
-      <details className="trip-settings">
-        <summary>{tr("Walking & sorting", "Caminata y orden")}</summary>
-        <TripControls planner={planner} />
-      </details>
       {state.status === "locating" && (
         <p className="planner__status">{tr("Finding your location…", "Buscando tu ubicación…")}</p>
       )}
@@ -287,33 +333,6 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
             {tr("Try again", "Reintentar")}
           </button>
         </p>
-      )}
-      {state.status === "done" && !!state.plan.possibleNoShows?.length && (
-        <div className="ghost-warning" role="status">
-          {state.plan.possibleNoShows.map((leg) => (
-            <div key={leg.trip_id}>
-              <strong>
-                {leg.live.ghost_reason
-                  ? tr("✕ Ghost bus", "✕ Autobús fantasma")
-                  : tr("Possible no-show", "Posible ausencia")}{" "}
-                · {routeLabel(leg.route)} · {clockTime(leg.board.at)}
-              </strong>
-              {leg.live.ghost_reason
-                ? ghostReason(leg.live.ghost_reason)
-                : tr(
-                    "No bus detected for this departure.",
-                    "No se detectó el autobús de esta salida.",
-                  )}
-            </div>
-          ))}
-          {tr(
-            "Choose another trip or check again before leaving.",
-            "Elige otro viaje o vuelve a comprobar antes de salir.",
-          )}
-          <button type="button" className="link-button" onClick={refresh}>
-            {tr("Check again", "Volver a comprobar")}
-          </button>
-        </div>
       )}
       {state.status === "done" &&
         !state.plan.possibleNoShows?.length &&
@@ -360,6 +379,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
           <p className="planner__status">{NOTES[state.plan.note]}</p>
         )}
 
+      {!best && noShows}
       {state.status === "done" && best && (
         <>
           <div className="journey-strip">
@@ -369,33 +389,10 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                 {state.plan.options.length === 1 ? tr("trip", "viaje") : tr("trips", "viajes")}
               </strong>
               {!state.savedAt && <small>{tr("Updates every 30s", "Se actualiza cada 30 s")}</small>}
-              {state.plan.options.length > 1 && (
-                <div className="journey-arrows">
-                  <button
-                    type="button"
-                    aria-label={tr("Previous trip", "Viaje anterior")}
-                    disabled={!position}
-                    onClick={() => goTo(position - 1)}
-                  >
-                    ‹
-                  </button>
-                  <span>
-                    {position + 1}/{state.plan.options.length}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={tr("Next trip", "Viaje siguiente")}
-                    disabled={position >= state.plan.options.length - 1}
-                    onClick={() => goTo(position + 1)}
-                  >
-                    ›
-                  </button>
-                </div>
-              )}
             </div>
             <ul
               ref={list}
-              className="trips"
+              className={`trips ${showAll ? "trips--all" : ""}`}
               onScroll={(e) => {
                 const root = e.currentTarget;
                 if (!root.scrollWidth || root.scrollWidth <= root.clientWidth) return;
@@ -403,7 +400,6 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                 if (!step) return;
                 const i = Math.min(root.children.length - 1, Math.round(root.scrollLeft / step));
                 visible.current = (root.children[i] as HTMLElement)?.dataset.key ?? null;
-                setPosition(i);
               }}
               aria-label={tr("Trip options", "Opciones de viaje")}
             >
@@ -463,7 +459,25 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                 );
               })}
             </ul>
+            {others > 0 && (
+              <button
+                type="button"
+                className="more-trips"
+                aria-expanded={showAll}
+                onClick={() => {
+                  setShowAll(!showAll);
+                  goTo(0);
+                }}
+              >
+                {showAll
+                  ? tr("Show fewer trips", "Ver menos viajes")
+                  : others === 1
+                    ? tr("See 1 more trip", "Ver 1 viaje más")
+                    : tr(`See ${others} more trips`, `Ver ${others} viajes más`)}
+              </button>
+            )}
           </div>
+          {noShows}
           <details className="rank-help">
             <summary>{tr("How trips are ranked", "Cómo se ordenan los viajes")}</summary>
             {tr(
@@ -487,6 +501,17 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
           </p>
         </>
       )}
+      <details className="planner-options">
+        <summary>
+          {tr("Options", "Opciones")}
+          {active > 0 && ` · ${active} ${active === 1 ? tr("on", "activa") : tr("on", "activas")}`}
+          <small>
+            {tr("Bus or train, wheelchair, walking", "Autobús o tren, silla de ruedas, caminata")}
+          </small>
+        </summary>
+        <AccessChoices planner={planner} />
+        <TripControls planner={planner} />
+      </details>
     </section>
   );
 }

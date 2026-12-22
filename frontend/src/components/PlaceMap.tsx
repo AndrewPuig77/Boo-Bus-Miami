@@ -29,7 +29,7 @@ function Pins({
   places.forEach((p, i) => {
     if (selected && selected !== p) return;
     const pt = map.project([p.lat, p.lon], zoom);
-    const group = zoom < 17 && groups.find((g) => Math.hypot(pt.x - g.x, pt.y - g.y) < 40);
+    const group = zoom < 17 && groups.find((g) => Math.hypot(pt.x - g.x, pt.y - g.y) < 46);
     if (group) group.ids.push(i);
     else groups.push({ x: pt.x, y: pt.y, ids: [i] });
   });
@@ -47,9 +47,9 @@ function Pins({
               title={label}
               alt={label}
               icon={divIcon({
-                className: "place-number place-cluster",
+                className: "place-cluster",
                 html: String(ids.length),
-                iconSize: [34, 34],
+                iconSize: [44, 44],
               })}
               eventHandlers={{ click: () => map.setView([p.lat, p.lon], Math.min(18, zoom + 2)) }}
             />
@@ -62,9 +62,9 @@ function Pins({
             title={p.name + " · " + p.address}
             alt={p.name + " " + p.address}
             icon={divIcon({
-              className: "place-number" + (p === selected ? " place-number--active" : ""),
-              html: String(i + 1),
-              iconSize: [30, 30],
+              className: "place-pin" + (p === selected ? " place-pin--active" : ""),
+              html: "<i></i>",
+              iconSize: [44, 44],
             })}
             zIndexOffset={p === selected ? 1000 : 0}
             eventHandlers={{ click: () => select(p) }}

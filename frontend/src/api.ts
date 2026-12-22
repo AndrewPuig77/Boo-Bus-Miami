@@ -348,6 +348,20 @@ export function routeLabel(route: Pick<Route, "route_id" | "short_name">): strin
   return route.short_name ?? route.route_id;
 }
 
+const RAIL_NAMES: Record<string, string> = {
+  // Metrorail is one route in the county's schedule; "toward" tells the lines apart.
+  "2600": "Metrorail",
+  MMI: tr("Metromover Inner Loop", "Metromover circuito interior"),
+  MMO: tr("Metromover Outer Loop", "Metromover circuito exterior"),
+  MIA: tr("Airport train", "Tren del aeropuerto"),
+};
+
+/** The name a rider would say out loud, where there is room for it. */
+export function routeName(route: Pick<Route, "route_id" | "short_name">): string {
+  const label = routeLabel(route);
+  return RAIL_NAMES[label.toUpperCase()] ?? label;
+}
+
 // Kept upper case when tidying names: directions and well-known abbreviations.
 const KEEP_UPPER = new Set([
   "N",

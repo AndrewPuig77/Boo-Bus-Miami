@@ -1,7 +1,7 @@
 import {
   clockTime,
   delayText,
-  routeLabel,
+  routeName,
   type LatLon,
   type PlanOption,
   type RideLeg,
@@ -142,7 +142,7 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
       : leg.route_type === 1 || leg.route_type === 2
         ? "Metrorail"
         : tr("Bus", "Autobús");
-  const label = routeLabel(leg.route);
+  const label = routeName(leg.route);
   return (
     <span className="ride-icon" data-risk={risk(leg)} title={mode + " " + label}>
       <svg
@@ -217,6 +217,21 @@ const reasonLabels = {
   easyTransfer: [0, tr("Time to transfer", "Tiempo para cambiar")],
 } as const;
 
+const incidentNotes = {
+  crash: tr(
+    "Still your best choice, even with a crash nearby.",
+    "Sigue siendo tu mejor opción, aun con un choque cercano.",
+  ),
+  blockage: tr(
+    "Still your best choice, even with a road blocked nearby.",
+    "Sigue siendo tu mejor opción, aun con una calle bloqueada cerca.",
+  ),
+  congestion: tr(
+    "Still your best choice, even with traffic nearby.",
+    "Sigue siendo tu mejor opción, aun con tráfico cerca.",
+  ),
+};
+
 export function TripSummary({
   option,
   best,
@@ -229,6 +244,10 @@ export function TripSummary({
   const sooner = Math.floor(arrive / 60000) < Math.floor(best.arrive / 60000);
   const recommended = option === best.option && tier === 0;
   const reasons = tripReasons(option.legs);
+  const incident = rides.find((leg) => leg.forecast?.incident)?.forecast?.incident;
+  // Say why a trip with a problem nearby is still the one to take, in place of the bare tag.
+  const note = recommended && incident ? incidentNotes[incident] : null;
+  const tags = note ? reasons.filter((reason) => reason !== incident) : reasons;
   const historicalRisk = reasons.some((reason) =>
     ["missed", "late", "irregular", "early"].includes(reason),
   );
@@ -261,8 +280,9 @@ export function TripSummary({
         <strong>{headline}</strong>
         <span className="trip-chevron" aria-hidden />
       </span>
+      {note && <span className="trip-note">{note}</span>}
       <span className="trip-reasons">
-        {reasons.map((reason) => {
+        {tags.map((reason) => {
           const [riskLevel, label] = reasonLabels[reason];
           return (
             <span key={reason} data-risk={riskLevel}>
@@ -277,7 +297,7 @@ export function TripSummary({
         </span>
         <span>
           {rides.at(-1)?.forecast?.adjustment_s
-            ? tr("Est. arrival", "Llegada est.")
+            ? tr("Arrive about", "Llegada aprox.")
             : tr("Arrive", "Llegada")}{" "}
           <b>{clockTime(new Date(arrive).toISOString())}</b>
         </span>
@@ -350,9 +370,10 @@ export function ScoreDetails({ option }: { option: PlanOption }) {
   const rides = option.legs.filter((r): r is RideLeg => r.type === "bus");
   return (
     <details className="score-detail">
-      <summary>
-        {tr("Reliability breakdown", "Detalle de fiabilidad")} · {score}/100
-      </summary>
+      <summary>{tr("How reliable is this trip?", "¿Qué tan fiable es este viaje?")}</summary>
+      <p>
+        {tr("Score", "Nota")}: {score}/100
+      </p>
       <dl>
         {(Object.keys(weights) as (keyof typeof weights)[]).map((k) => (
           <div key={k}>
@@ -384,7 +405,7 @@ export function ScoreDetails({ option }: { option: PlanOption }) {
       </p>
       {rides.map((r) => (
         <p key={r.trip_id}>
-          <b>{routeLabel(r.route)}</b> · {r.record?.judged ?? 0} {tr("trips", "viajes")} ·{" "}
+          <b>{routeName(r.route)}</b> · {r.record?.judged ?? 0} {tr("trips", "viajes")} ·{" "}
           {r.board.delays_s?.length ?? 0} {tr("comparable arrivals", "llegadas similares")}
           {r.forecast && (
             <>

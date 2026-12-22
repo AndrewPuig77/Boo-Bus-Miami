@@ -15,8 +15,7 @@ body#demo {background:#10232c; height:auto; margin:0; padding:24px 12px; min-hei
 #demo .journey {margin:0 0 14px}
 #demo button {cursor:pointer}
 #demo .rank-help summary {padding:8px 0}
-@media(min-width:740px){#demo .planner {display:grid;grid-template-columns: 300px 1fr;gap:12px 22px;align-items:start;grid-template-rows:auto auto 1fr}
-#demo .access-choices {grid-column:1;grid-row:1} #demo .trip-settings {grid-column:1;grid-row:2} #demo .rank-help {grid-column:1;grid-row:3} #demo .journey-strip {grid-column:2;grid-row:1/4} }
+#demo #choices{display:flex;flex-direction:column}
 @media(max-width:500px){body#demo{padding:0}#demo main {padding:16px;border-radius:0;min-height:100dvh}}
 </style>
 <body id="demo"><main><header><small>GHOST BUS MIAMI · SIMULATED TRIPS</small>
@@ -45,8 +44,8 @@ return {path:[[board.lat,board.lon],[alight.lat,alight.lon]],next_departure_gap_
 function option(walk,legs,arrival){return {walk_s:walk*60,legs:[{type:"walk",duration_s:walk*60,to:stop},...legs],arrive_at:at(arrival),leave_at:at(10-walk)}}
 const sample={server_time:at(0),options:[
 option(3,[ride("11",3,"B",10,46,120)],46),
-option(5,[ride("ORG",1,"A",10,22,0,stop,transfer),{type:"walk",duration_s:0,to:transfer},{...ride("602",3,"D",27,40,60,transfer),forecast:{segments:4,traffic_s:120,adjustment_s:150,incident:"crash"}}],40),
-option(8,[ride("97",3,"F",10,32,-60 )],32),option(4,[ride("GRN",2,"B",10,49,150)],49)]};
+option(5,[ride("2600",2,"A",10,22,0,stop,transfer),{type:"walk",duration_s:0,to:transfer},{...ride("602",3,"D",27,40,60,transfer),forecast:{segments:4,traffic_s:120,adjustment_s:150,incident:"crash"}}],40),
+option(8,[ride("97",3,"F",10,32,-60 )],32),option(4,[ride("MMO",0,"B",10,49,150)],49)]};
 const missing=ride("8",3,"A",4,26,0);
 const ghost={...missing,live:{status:"tracking",ghost_reason:"stopped",gps_age_s:10,delay_s:null}};
 function Demo(){
@@ -62,13 +61,13 @@ const bus={vehicle_id:"Demo",trip_id:"8",route_id:"8",lat:pos[0],lon:pos[1],gps_
 const active=following?.legs.find(l=>l.type==="bus"&&l.route_type===3);
 const preview=active?{...bus,trip_id:active.trip_id,route_id:active.route.route_id,lat:25.771,lon:-80.1924}:bus;
 const line=active?{tripId:active.trip_id,points:[[25.766,-80.193],[25.774,-80.193],[25.777,-80.193],[25.777,-80.20],[25.78,-80.20]],approximate:false}:null;
-return el(React.Fragment,null,active&&el("button",{className:"link-button",onClick:()=>follow(null)},"Stop following · Simulated bus "+active.trip_id),el(MapContainer,{center:pos,zoom:15,style:{height:255,marginBottom:12},scrollWheelZoom:false},
+return el(React.Fragment,null,active&&el("button",{className:"link-button",onClick:()=>follow(null)},"Stop following · Simulated bus "+active.trip_id),el("div",{style:{order:active?0:1,marginTop:active?0:20}},el(MapContainer,{center:pos,zoom:15,style:{height:255,marginBottom:12},scrollWheelZoom:false},
  el(TileLayer,{url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",attribution:"© OpenStreetMap contributors"}),
  el(Pane,{name:"follow-route",style:{zIndex:390,pointerEvents:"none"}}),
  active&&el(PlanLayer,{from:stop,to:end,option:following,followPath:line,fitSignal:0}),
  el(Follow,{vehicle:active?preview:undefined}),
  !active&&el(IncidentLayer,{now:Date.now(),sample:[{lat:25.775,lon:-80.1897,kind:"crash",road:"Biscayne Blvd · Demo",detail:"ROADBLOCK CENTER LANE",blocked:true,reported_at:new Date(Date.now()-420000).toISOString()}]}),
- el(BusLayer,{vehicles:[preview],routes:new Map(),serverNow:Date.now(),headings:new Map(),delays:{},issues:found||active?{}:{Demo:{trip_id:"8",reason:"stopped"}},colorMode:"lateness",clearSignal:0})),el(TripPlanner,{planner,onFollow:()=>{follow(planner.state.plan.options[selected]);window.scrollTo(0,0)}}))}
+ el(BusLayer,{vehicles:[preview],routes:new Map(),serverNow:Date.now(),headings:new Map(),delays:{},issues:found||active?{}:{Demo:{trip_id:"8",reason:"stopped"}},colorMode:"lateness",clearSignal:0}))),el(TripPlanner,{planner,onFollow:()=>{follow(planner.state.plan.options[selected]);window.scrollTo(0,0)}}))}
 function SearchDemo(){
 const [a,setA]=React.useState({...stop,kind:"place"}),[b,setB]=React.useState(null);
 const field=(label,value,onChange,allowMe,origin)=>React.createElement(PlaceField,{label,value,onChange,allowMe,origin,placeholder:"Pizza, Publix…",onPickOnMap:()=>{location.href="/"}});

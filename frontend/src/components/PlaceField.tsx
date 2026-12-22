@@ -76,7 +76,8 @@ export function PlaceField({
     [local, search, anchor],
   );
   const shown = useMemo(() => all.slice(0, limit), [all, limit]);
-  const distance = (p: Place) => (anchor ? miles(anchor, p).toFixed(1) + " mi" : null);
+  const distance = (p: Place) =>
+    anchor ? miles(anchor, p).toFixed(1) + tr(" miles", " millas") : null;
   function reset() {
     request.current?.abort();
     select(null);
@@ -189,18 +190,15 @@ export function PlaceField({
       {query.length >= 3 && shown.length > 0 && (
         <>
           <div className="place-summary">
-            {shown.length} {tr("on map", "en el mapa")}{" "}
-            {anchor &&
-              tr(
-                "· Straight-line distance from start",
-                "· Distancia en línea recta desde el origen",
-              )}
+            {shown.length} {shown.length === 1 ? tr("place", "lugar") : tr("places", "lugares")}
+            {anchor && shown.length > 1 && tr(" · closest first", " · más cercanos primero")}
           </div>
           <PlaceMap places={shown} selected={selected} select={select} />
           {selected && (
             <div className="place-confirm">
               <strong>
-                {selected.name} {distance(selected)}
+                {selected.name}
+                {anchor && ` · ${distance(selected)} ${tr("away", "de distancia")}`}
               </strong>
               <div>{selected.address}</div>
               <button type="button" onClick={() => choose({ ...selected, kind: "place" })}>
@@ -241,14 +239,13 @@ export function PlaceField({
             {tr("Recent", "Recientes")}
           </li>
         )}
-        {results.map((p, i) => (
+        {results.map((p) => (
           <li key={`${p.name}|${p.address}|${p.lat}|${p.lon}`}>
             <button
               type="button"
               className="place__option"
               onClick={() => (shown.length ? select(p) : choose({ ...p, kind: "place" }))}
             >
-              {shown.length > 0 && <b className="place-number">{i + 1}</b>}
               <span className="place__text">
                 <span className="place__name">{p.name}</span>
                 {p.address && <span className="place__address">{p.address}</span>}

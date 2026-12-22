@@ -1962,7 +1962,6 @@ details[open] > .section__title::after {
   font-size: 14px;
 }
 
-.trip-settings summary,
 .rank-help summary {
   cursor: pointer;
   font-size: 16px;
@@ -2129,24 +2128,17 @@ details[open] > .section__title::after {
 .ghost-notice { color: var(--bad); display:block; font-size:16px; }
 
 .journey-strip { min-width:0; }
-.journey-toolbar, .journey-arrows { display:flex; align-items:center; gap:8px; }
+.journey-toolbar { display:flex; align-items:center; gap:8px; }
 .journey-toolbar { flex-wrap:wrap; margin:4px 0 8px; }
 .journey-toolbar small { color:var(--muted); font-size:14px; }
-.journey-arrows { display:none; margin-left:auto; }
-.journey-arrows button {
-  width:44px; height:44px; border:1px solid var(--border-strong);
-  background:var(--bg); color:var(--accent); border-radius:50%; font-size:26px;
-}
-.journey-arrows button:disabled { opacity:.45; }
 @media(max-width: 760px){
-  .journey-arrows {display:flex;}
   .journey-toolbar small {order:3; width:100%;}
-  .journey-strip .trips {
+  .journey-strip .trips:not(.trips--all) {
     position:relative; flex-direction:row; align-items:flex-start;
     overflow-x:auto; scroll-snap-type:x mandatory; padding-block:2px;
   }
-  .journey-strip .trip {flex:0 0 94%; scroll-snap-align:start;}
-  .journey-strip .trip:only-child {flex-basis:100%;}
+  .journey-strip .trips:not(.trips--all) .trip {flex:0 0 94%; scroll-snap-align:start;}
+  .journey-strip .trips:not(.trips--all) .trip:only-child {flex-basis:100%;}
 }
 
 .incident-pin, .incident-toggle { display:flex; align-items:center; }
@@ -2162,12 +2154,12 @@ details[open] > .section__title::after {
 
 .place-map { width:100%; height:clamp(180px,29dvh,285px); border-radius:14px; z-index:0; }
 .place-summary,.place-source { display:block; color:var(--muted); font-size:14px; margin:8px 0; }
-.place-number {
-  display:grid; place-items:center; color:white; background:#0759a7;
-  border:2px solid white; border-radius:50%; width:30px; height:30px;
-  font:700 14px system-ui; flex:none; box-shadow:0 1px 4px #0004;
+.place-pin { display:grid; place-items:center; }
+.place-pin i {
+  width:24px; height:24px; background:#0759a7; border:3px solid white;
+  border-radius:50%; box-shadow:0 1px 5px #0007;
 }
-.place-number--active { background:#ba3c00; }
+.place-pin--active i { width:34px; height:34px; background:#ba3c00; }
 .place-distance { white-space:nowrap; margin-left:auto; color:var(--accent); font-size:15px; }
 .place--editing .place__list { max-height:36dvh; overflow-y:auto; }
 .place--editing .place__option { min-height:56px; border-bottom:1px solid var(--border); }
@@ -2177,4 +2169,32 @@ details[open] > .section__title::after {
 .place-confirm button { margin:10px 8px 0 0; min-height:46px; padding:8px 12px; font:inherit; font-weight:650; cursor:pointer; border:1px solid var(--accent); border-radius:12px; background:var(--bg); color:var(--accent); }
 .place-confirm button:first-of-type { background:var(--accent); color:var(--bg); }
 
-.place-cluster { background:#005f54; border:3px double white; }
+.place-cluster {
+  display:grid; place-items:center; color:white; background:#005f54;
+  border:3px double white; border-radius:50%; font:700 16px system-ui; box-shadow:0 1px 4px #0004;
+}
+
+/* Large print and large targets: many riders are older, outdoors, or in a hurry. */
+.leaflet-container .leaflet-control-zoom a { width:44px; height:44px; line-height:44px; font-size:24px; }
+.steps { font-size:18px; line-height:1.45; }
+.steps__item { padding-left:26px; }
+.steps__item::before { top:18px; }
+.steps__item:not(:last-child)::after { top:30px; bottom:-16px; }
+.steps .ride-icon { font-size:17px; }
+.steps__detail, .steps__time { color:var(--text); }
+.steps__record { font-weight:650; }
+.steps__live { color:var(--good); }
+.steps__live[data-warning="true"] { color:var(--warn-text); }
+.score-detail { font-size:16px; }
+.trip-note { font-size:17px; line-height:1.4; }
+.more-trips {
+  width:100%; min-height:52px; margin:10px 0 4px; font:650 18px system-ui; cursor:pointer;
+  border:2px solid var(--accent); border-radius:12px; background:var(--bg); color:var(--accent);
+}
+@media(min-width: 761px){ .more-trips { display:none; } }
+.planner-options { border:1px solid var(--border-strong); border-radius:12px; padding:0 12px; }
+.planner-options summary { min-height:52px; padding:12px 0; cursor:pointer; font-size:18px; font-weight:650; color:var(--accent); }
+.planner-options summary small { display:block; font-size:15px; font-weight:400; color:var(--muted); }
+.planner-options .journey { font-size:16px; }
+.ghost-warning .link-button { font-size:17px; min-height:48px; padding-block:8px; }
+.place .place__change { font-size:16px; }
