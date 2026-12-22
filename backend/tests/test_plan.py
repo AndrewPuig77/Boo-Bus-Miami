@@ -15,10 +15,11 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import plan, walking
+from app.api import aboard, plan, trips, walking
 from app.api.disruptions import not_moving, stationary_bus
 from app.api.main import create_app
 from app.config import Settings
+from app.detection.geometry import Path
 from app.gtfs.loader import load_gtfs
 from app.worker.live_cache import LATEST_KEY, ping_json
 from app.worker.parse import VehiclePing
@@ -41,6 +42,7 @@ TRIPS = {
     "TB2": ("RB", [("XB", "08:30"), ("B1", "08:35"), ("B2", "08:40")]),
     "TCshort": ("RC", [("A1", "08:20"), ("C1", "08:45")]),
     "TC2": ("RC", [("A1", "08:35"), ("C1", "09:00"), ("B2", "09:20")]),
+    "TCback": ("RC", [("C1", "08:50"), ("A1", "09:15")]),
     "TC1": ("RC", [("A1", "08:15"), ("C1", "08:40"), ("B2", "09:00")]),
 }
 FILES = {
@@ -54,7 +56,7 @@ FILES = {
     "trips.txt": "route_id,service_id,trip_id,direction_id,trip_headsign,"
     "shape_id,wheelchair_accessible\n"
     + "".join(
-        f"{r},WK,{t},0,To {stops[-1][0]},SH1,{2 if t in ('TZ1', 'TC2') else 1}\n"
+        f"{r},WK,{t},{int(t == 'TCback')},To {stops[-1][0]},SH1,{2 if t in ('TZ1', 'TC2') else 1}\n"
         for t, (r, stops) in TRIPS.items()
     ),
     "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
@@ -531,3 +533,148 @@ def test_a_longer_walk_needs_a_real_path(client, router, monkeypatch):
 
     monkeypatch.setattr(walking, "distances", not_answering)
     assert client.get("/api/plan", params=params).status_code == 503
+
+
+@pytest.fixture
+def riding(client, monkeypatch):
+    """Plan from a bus seen halfway between two stops at a given time."""
+
+    def go(trip, a, b, hm, to, **params):
+        now = datetime.fromisoformat(f"2026-12-07T{hm}:00-05:00")
+        bus = {"vehicle_id": "9", "gps_ts": now.isoformat(), "trip_id": trip, "stop_id": b}
+        bus |= {k: (STOPS[a][i] + STOPS[b][i]) / 2 for i, k in enumerate(("lat", "lon"))}
+
+        async def vehicles(*args):
+            return [bus]
+
+        monkeypatch.setattr(aboard, "current_vehicles", vehicles)
+        monkeypatch.setattr(plan, "current_vehicles", vehicles)
+        monkeypatch.setattr(plan, "utcnow", lambda: now)
+        monkeypatch.setattr(aboard, "utcnow", lambda: now)
+        end = {"to_lat": STOPS[to][0], "to_lon": STOPS[to][1]}
+        return client.get("/api/plan", params={"on_trip": trip, **end, **params}).json()
+
+    return go
+
+
+def rides(option):
+    return [
+        (leg["trip_id"], leg["alight"]["stop_id"]) for leg in option["legs"] if leg["type"] == "bus"
+    ]
+
+
+def test_on_a_bus_finds_where_to_get_off(riding):
+    # Halfway from A1 (08:10) to A2 (08:15) at 08:14: about 90 seconds late.
+    body = riding("TA1", "A1", "A2", "08:14", "B2")
+    bus = body["bus"]
+    assert [(s["stop_id"], s["at"][11:19]) for s in bus["stops"]] == [
+        ("A2", "08:16:30"),
+        ("XA", "08:21:30"),
+    ]
+    assert bus["route"]["short_name"] == "10" and bus["headsign"] == "To XA"
+    [option] = body["options"]
+    assert rides(option) == [("TA1", "XA"), ("TB2", "B2")]
+    first = option["legs"][0]
+    assert first["on_board"] and first["live"]["delay_s"] == 90
+    assert first["path"][0] == [bus["lat"], bus["lon"]] and len(first["path"]) == first["stops"] + 1
+    assert option["leave_at"] == "2026-12-07T08:14:00-05:00"
+
+
+def test_on_a_late_bus_a_missed_connection_is_not_offered(riding):
+    assert riding("TA1", "A1", "A2", "08:17", "B2")["options"]
+    late = riding("TA1", "A1", "A2", "08:21", "B2")
+    assert late["options"] == [] and late["note"] == "no_buses" and late["bus"]["stops"]
+
+
+def test_on_a_bus_staying_on_or_getting_off_early(riding):
+    [option] = riding("TC1", "A1", "C1", "08:28", "B2")["options"]
+    assert rides(option) == [("TC1", "B2")] and option["transfers"] == 0
+    # The rider's own choice of stop is kept, even when nothing leaves from there.
+    chosen = riding("TC1", "A1", "C1", "08:28", "B2", get_off=2)
+    assert chosen["options"] == [] and chosen["bus"]["get_off"] == 2
+    # Once the bus has passed it, the best stop still ahead is used instead.
+    passed = riding("TC1", "C1", "B2", "08:50", "B2", get_off=2)
+    assert passed["bus"]["get_off"] is None and rides(passed["options"][0]) == [("TC1", "B2")]
+
+
+def test_on_a_bus_going_the_wrong_way(riding):
+    [option] = riding("TC1", "A1", "C1", "08:28", "A1")["options"]
+    assert rides(option) == [("TC1", "C1"), ("TCback", "A1")]
+
+
+def test_on_a_bus_with_several_more_rides(riding):
+    [option] = riding("TZ0", "Z0", "Z1", "08:04", "Z4", max_walk_s=0)["options"]
+    assert [trip for trip, _ in rides(option)] == ["TZ0", "TZ1", "TZ2", "TZ3"]
+    # Already on it, so what kind of ride it is doesn't matter; the next ones do.
+    assert riding("TZ1", "Z1", "Z2", "08:14", "Z2", max_walk_s=0, transit="bus")["options"]
+
+
+def test_on_a_bus_that_is_gone(riding, client):
+    gone = riding("TA1", "A1", "A2", "08:14", "B2", on_trip="other")
+    assert gone["note"] == "bus_gone" and gone["options"] == []
+    assert client.get("/api/plan", params=END).status_code == 422
+
+
+def test_buses_say_where_they_are_headed(riding, client):
+    riding("TA1", "A1", "A2", "08:14", "B2")
+    [bus] = client.get("/api/buses", params={"trips": "TA1,TB1"}).json()
+    assert bus["headsign"] == "To XA" and bus["last_stop"] == "Stop XA"
+    assert bus["next_stop"] == "Stop A2" and bus["route_type"] == 3
+    many = ",".join(map(str, range(61)))
+    assert client.get("/api/buses", params={"trips": many}).status_code == 422
+
+
+def test_progress_along_a_trip():
+    def stop(n, stop_id, lat, secs):
+        return dict(sequence=n, stop_id=stop_id, lat=lat, lon=-80.0, arr=secs, dep=secs)
+
+    loop = [stop(1, "a", 25.0, 0), stop(2, "b", 25.1, 600), stop(3, "a", 25.0, 1200)]
+    near_a = {"lat": 25.0, "lon": -80.0, "stop_id": "a"}
+    assert aboard.progress(near_a, loop, -300) == (0, 0)  # waiting to start is not early
+    assert aboard.progress(near_a, loop, 1230) == (1, 30)  # its second visit
+    assert aboard.progress({**near_a, "current_stop_sequence": 3}, loop, 100) == (1, -1100)
+    # No stop reported: read from where it is.
+    assert aboard.progress({"lat": 25.05, "lon": -80.0}, loop[:2], 360) == (0, 60)
+    assert aboard.progress(near_a, [], 0) is None
+
+
+def test_on_a_bus_then_two_more_rides(riding):
+    [option] = riding("TZ0", "Z0", "Z1", "08:04", "Z3", max_walk_s=0)["options"]
+    assert [trip for trip, _ in rides(option)] == ["TZ0", "TZ1", "TZ2"]
+
+
+def test_on_a_bus_a_longer_walk_to_the_next_one(riding, request, monkeypatch):
+    # Too far apart for an ordinary change, so it takes looking farther around each stop.
+    monkeypatch.setattr(plan, "TRANSFER_RADIUS_M", 50)
+    [option] = riding("TA1", "A1", "A2", "08:13", "B2")["options"]
+    assert rides(option) == [("TA1", "XA"), ("TB2", "B2")]
+    # The real walk turns out to take over eight minutes: the 08:30 would be gone.
+    request.getfixturevalue("router")
+    assert riding("TA1", "A1", "A2", "08:13", "B2")["options"] == []
+
+
+def test_rides_say_which_stops_of_the_trip_they_use(client):
+    leg = client.get("/api/plan", params={**START, **END}).json()["options"][0]["legs"][1]
+    assert (leg["board"]["sequence"], leg["alight"]["sequence"]) == (1, 3)
+
+
+def test_ride_path_is_cut_from_the_route(client, monkeypatch):
+    now = datetime.fromisoformat("2026-12-07T08:00:00-05:00")
+    monkeypatch.setattr(trips, "utcnow", lambda: now)
+
+    def path(trip, a, b):
+        return client.get(f"/api/trips/{trip}/path", params={"from": a, "to": b})
+
+    # The test routes share one diagonal shape, which passes near none of RA's later stops.
+    assert path("TA1", 1, 3).status_code == 404
+    assert path("other", 1, 2).status_code == 404
+    assert client.get("/api/trips/TA1/path").status_code == 422
+
+
+def test_part_of_a_path():
+    corner = Path([(-80.0, 25.0), (-80.0, 25.01), (-79.99, 25.01)])
+    first = corner.cumulative[1]
+    part = corner.between(first / 2, first * 1.5)
+    assert part[0] == pytest.approx((-80.0, 25.005)) and part[1] == (-80.0, 25.01)
+    assert part[2][1] == 25.01 and -80.0 < part[2][0] < -79.99
+    assert corner.between(0, corner.length) == corner.coords

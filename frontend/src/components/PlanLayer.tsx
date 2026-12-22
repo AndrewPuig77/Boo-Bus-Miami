@@ -8,7 +8,10 @@ import { Fragment, useEffect } from "react";
 import { CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import { markerName, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
+import { useRidePaths } from "../ridePaths";
 import { useWalks, walkKey, walkLegs } from "../walks";
+import { MapArrows } from "./MapArrows";
+import { MapTags, type PlaceTag } from "./MapTags";
 import { isTrain, markerHtml } from "./ModeIcon";
 
 interface Props {
@@ -38,12 +41,19 @@ function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple
 
 /** The ride's icon and number, halfway along its line. */
 function rideLabel(r: RideLeg, color: string) {
+  // Its long name would cover a short ride, and the icon is enough.
+  const metrorail = r.route_type === 1 || r.route_type === 2;
   return divIcon({
     className: "vehicle-marker",
-    html: markerHtml(isTrain(r.route_type), markerName(r.route), color, "vehicle--label"),
+    html: markerHtml(isTrain(r.route_type), metrorail ? "" : markerName(r.route), color),
     iconSize: [0, 0],
   });
 }
+
+const routeLabelHere = (r: RideLeg) =>
+  r.route_type === 3 && /^\d/.test(markerName(r.route))
+    ? tr("bus ", "autobús ") + markerName(r.route)
+    : markerName(r.route);
 
 /** The chosen trip: dotted walks, each ride in its route's color, and where to get on and off. */
 export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
@@ -54,14 +64,26 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
 
   const legs = walkLegs(option, from, to);
   const known = useWalks(legs);
+  const lineOf = useRidePaths(rides);
   const walks = legs.map((leg) => {
     const path = known.get(walkKey(leg))?.path;
     const ends: [Pt, Pt] = [
       [leg.from.lat, leg.from.lon],
       [leg.to.lat, leg.to.lon],
     ];
-    return { real: !!path, points: path ? [ends[0], ...path, ends[1]] : ends };
+    return { ...leg, real: !!path, points: path ? [ends[0], ...path, ends[1]] : ends };
   });
+
+  // Where to get on and off, in words. The destination and getting off matter most.
+  const tags: PlaceTag[] = [{ at: end, text: tr("Destination", "Destino") }];
+  for (const r of rides)
+    tags.push({ at: [r.alight.lat, r.alight.lon], text: tr("Get off here", "Baja aquí") });
+  for (const r of rides)
+    if (!r.on_board)
+      tags.push({
+        at: [r.board.lat, r.board.lon],
+        text: tr("Get on ", "Sube a ") + routeLabelHere(r),
+      });
 
   const key = journeyKey(option);
   useEffect(() => {
@@ -96,9 +118,20 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
           />
         ),
       )}
+      {walks.map((w, i) => (
+        <MapArrows
+          key={`walk-arrows-${i}`}
+          points={w.points}
+          color={WALK}
+          // Walks from one ride to the next; the first and last are to and from places.
+          change={rides.some((r) => r.board === w.to) && rides.some((r) => r.alight === w.from)}
+        />
+      ))}
       {rides.map((r) => {
         const full =
           followPath?.tripId === r.trip_id && followPath.points.length >= 2 ? followPath : null;
+        const line = lineOf(r);
+        const middle = line[Math.floor((line.length - 1) / 2)];
         const color = full ? "#0759c7" : `#${r.route.color ?? "334155"}`;
         return (
           <Fragment key={r.trip_id}>
@@ -124,26 +157,23 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
             ) : (
               <>
                 <Polyline
-                  positions={r.path}
+                  positions={line}
                   interactive={false}
                   pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.9 }}
                 />
-                <Polyline
-                  positions={r.path}
-                  interactive={false}
-                  pathOptions={{ color, weight: 5 }}
-                />
+                <Polyline positions={line} interactive={false} pathOptions={{ color, weight: 5 }} />
               </>
             )}
-            {r.path.length > 0 && (
+            <MapArrows points={full ? full.points : line} label={middle} />
+            {middle && (
               <Marker
-                position={r.path[Math.floor((r.path.length - 1) / 2)]}
+                position={middle}
                 icon={rideLabel(r, color)}
                 interactive={false}
                 keyboard={false}
               />
             )}
-            {(["board", "alight"] as const).map((end) => (
+            {(r.on_board ? (["alight"] as const) : (["board", "alight"] as const)).map((end) => (
               <CircleMarker
                 key={end}
                 center={[r[end].lat, r[end].lon]}
@@ -178,6 +208,16 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
           {tr("Destination", "Destino")}
         </Tooltip>
       </CircleMarker>
+      <MapTags
+        tags={tags}
+        avoid={[
+          start,
+          ...rides.map((r) => {
+            const line = lineOf(r);
+            return line[Math.floor((line.length - 1) / 2)] ?? start;
+          }),
+        ]}
+      />
     </>
   );
 }

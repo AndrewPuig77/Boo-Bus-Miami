@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
+import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 
 const MIN_TRIPS_FOR_MISS_RATE = 5;
@@ -23,10 +24,12 @@ const MIN_TRIPS_FOR_MISS_RATE = 5;
 interface Props {
   routeId: string;
   color: string;
+  /** Only stops served in this direction; null for both. */
+  direction: number | null;
 }
 
 /** The selected route's stops; clicking one shows its next buses. */
-export function StopLayer({ routeId, color }: Props) {
+export function StopLayer({ routeId, color, direction }: Props) {
   const [stops, setStops] = useState<Stop[]>([]);
 
   useEffect(() => {
@@ -38,20 +41,22 @@ export function StopLayer({ routeId, color }: Props) {
 
   return (
     <>
-      {stops.map((s) => (
-        <CircleMarker
-          key={s.stop_id}
-          center={[s.lat, s.lon]}
-          radius={4}
-          bubblingMouseEvents={false}
-          pathOptions={{ color, weight: 2, fillColor: "#ffffff", fillOpacity: 1 }}
-        >
-          {/* Popup content mounts only while open, so departures load on click. */}
-          <Popup>
-            <StopDepartures stop={s} routeId={routeId} />
-          </Popup>
-        </CircleMarker>
-      ))}
+      {stops
+        .filter((s) => direction === null || s.directions.includes(direction))
+        .map((s) => (
+          <CircleMarker
+            key={s.stop_id}
+            center={[s.lat, s.lon]}
+            radius={4}
+            bubblingMouseEvents={false}
+            pathOptions={{ color, weight: 2, fillColor: "#ffffff", fillOpacity: 1 }}
+          >
+            {/* Popup content mounts only while open, so departures load on click. */}
+            <Popup {...CLEAR_OF_CONTROLS}>
+              <StopDepartures stop={s} routeId={routeId} />
+            </Popup>
+          </CircleMarker>
+        ))}
     </>
   );
 }

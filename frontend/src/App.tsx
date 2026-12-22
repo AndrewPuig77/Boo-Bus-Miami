@@ -7,10 +7,15 @@ import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
 import {
   clockTime,
+  fetchBuses,
   fetchDelays,
   fetchRoutes,
   fetchShapes,
+  tidyName,
+  destination,
+  toward,
   type RideLeg,
+  type Vehicle,
   type VehicleDelays,
   type Route,
   type ShapeCollection,
@@ -20,7 +25,7 @@ import { GhostContext } from "./components/GhostTag";
 import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
-import { SavedStops, Stops } from "./components/Commuter";
+import { SavedPlaces, SavedStops, Stops } from "./components/Commuter";
 import { NearMe, type LocationState } from "./components/NearMe";
 import { Panel, type Page, type LegendItem } from "./components/Panel";
 import { PlanLayer } from "./components/PlanLayer";
@@ -28,7 +33,10 @@ import { RouteBadge } from "./components/RouteBadge";
 import { RouteShapes } from "./components/RouteShapes";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
-import { RideIcon } from "./components/TripChoice";
+import { atTime, RideIcon } from "./components/TripChoice";
+import { isTrain } from "./components/ModeIcon";
+import { stopsLeft } from "./journey";
+import { routeDirections, type RouteDirection } from "./routeDirections";
 import { arrivalDelay, journeyKey, timing } from "./ranking";
 import { TripPlanner } from "./components/TripPlanner";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
@@ -70,6 +78,17 @@ function useDelays() {
     };
   }, []);
   return snapshot;
+}
+
+function directionName(d: RouteDirection): string {
+  if (d.headsign) return tr("to ", "hacia ") + destination(d.headsign).replace(/ via .*$/i, "");
+  const ways = {
+    north: tr("Northbound", "Hacia el norte"),
+    south: tr("Southbound", "Hacia el sur"),
+    east: tr("Eastbound", "Hacia el este"),
+    west: tr("Westbound", "Hacia el oeste"),
+  };
+  return d.way ? ways[d.way] : tr("Direction ", "Dirección ") + (d.id + 1);
 }
 
 export default function App() {
@@ -138,7 +157,24 @@ export default function App() {
     () => (planOption?.legs.filter((l) => l.type === "bus") ?? []) as RideLeg[],
     [planOption],
   );
+  const planTripIds = useMemo(() => new Set(planRides.map((r) => r.trip_id)), [planRides]);
   const planRouteIds = useMemo(() => new Set(planRides.map((r) => r.route.route_id)), [planRides]);
+
+  // On the bus already: how many stops until it's time to get off.
+  const riding = planRides[0]?.on_board ? planRides[0] : undefined;
+  const ridden = riding && [...vehicles.values()].find((v) => v.trip_id === riding.trip_id);
+  const left =
+    riding && plan?.plan.bus
+      ? stopsLeft(plan.plan.bus.stops, riding.alight, ridden?.stop_id)
+      : null;
+  const countdown =
+    riding && left !== null
+      ? {
+          left,
+          name: riding.alight.name ? tidyName(riding.alight.name) : riding.alight.stop_id,
+          at: atTime(riding.alight.at, riding),
+        }
+      : null;
 
   const [following, follow] = useState(false);
   const activeJourney = journeyKey(planOption);
@@ -200,6 +236,34 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // "I'm on this bus": the trip starts from it, wherever it was chosen.
+  const [editingFrom, setEditingFrom] = useState(false);
+  const board = async (v: Vehicle, heading?: string) => {
+    if (!v.trip_id) return;
+    planner.setPicking(null);
+    map.current?.closePopup();
+    // Saying which way it's going lets the rider check it's the right one.
+    if (!heading) {
+      const [about] = await fetchBuses([v.trip_id]).catch(() => []);
+      heading = about && toward(about);
+    }
+    const route = routesById.get(v.route_id ?? "");
+    planner.setFrom({
+      kind: "bus",
+      trip_id: v.trip_id,
+      route: {
+        route_id: v.route_id ?? "",
+        short_name: route?.short_name ?? null,
+        route_type: route?.route_type ?? 3,
+      },
+      toward: heading || undefined,
+      lat: v.lat,
+      lon: v.lon,
+    });
+    setPage("Plan");
+    setPanelOpen(true);
+  };
+
   // Choosing a point on the map: get the panel out of the way until it's chosen.
   useEffect(() => {
     if (planner.picking) setPanelOpen(false);
@@ -260,6 +324,15 @@ export default function App() {
 
   const routesById = useMemo(() => new Map(routes.map((r) => [r.route_id, r])), [routes]);
   const selectedRoute = routesById.get(selectedRouteId);
+  // Browsing a route: both ways until the rider picks one.
+  const [direction, setDirection] = useState<number | null>(null);
+  useEffect(() => setDirection(null), [selectedRouteId]);
+  const directions = useMemo(
+    () => (shapes ? routeDirections(shapes, isTrain(selectedRoute?.route_type)) : []),
+    [shapes, selectedRoute],
+  );
+  const oneWay =
+    directions.length === 1 ? directions[0] : directions.find((d) => d.id === direction);
 
   const shown = useMemo(
     () =>
@@ -268,9 +341,11 @@ export default function App() {
           (showOutOfService || v.trip_id !== null) &&
           (planRouteIds.size
             ? v.route_id !== null && planRouteIds.has(v.route_id)
-            : !selectedRouteId || v.route_id === selectedRouteId),
+            : !selectedRouteId ||
+              (v.route_id === selectedRouteId &&
+                (direction === null || v.direction_id === null || v.direction_id === direction))),
       ),
-    [vehicles, showOutOfService, selectedRouteId, planRouteIds],
+    [vehicles, showOutOfService, selectedRouteId, planRouteIds, direction],
   );
 
   const ghosts = useMemo(
@@ -279,6 +354,7 @@ export default function App() {
   );
 
   // Buses in service on each route right now, for the route picker.
+  const allVehicles = useMemo(() => [...vehicles.values()], [vehicles]);
   const activeByRoute = useMemo(() => {
     const m = new Map<string, number>();
     for (const v of vehicles.values()) {
@@ -326,12 +402,18 @@ export default function App() {
             maxZoom={19}
           />
           {shapes && selectedRoute && (
-            <RouteShapes shapes={shapes} color={`#${selectedRoute.color ?? "334155"}`} />
+            <RouteShapes
+              shapes={shapes}
+              color={`#${selectedRoute.color ?? "334155"}`}
+              direction={direction}
+              arrows={oneWay?.line}
+            />
           )}
           {selectedRoute && (
             <StopLayer
               routeId={selectedRoute.route_id}
               color={`#${selectedRoute.color ?? "334155"}`}
+              direction={direction}
             />
           )}
           {incidents && !planner.picking && <IncidentLayer now={serverNow} />}
@@ -345,12 +427,16 @@ export default function App() {
               setPage("Reports");
               setPanelOpen(true);
             }}
+            taking={planTripIds}
+            oneRoute={!!selectedRouteId}
             numbered={planRouteIds.size > 0 || !!selectedRouteId}
             colorMode={colorMode}
             delays={delays}
             issues={snapshot?.issues}
             headings={headings}
             clearSignal={clearSignal}
+            onBoard={board}
+            choosing={planner.picking === "from" || editingFrom}
           />
           {plan && planOption && (
             <PlanLayer
@@ -390,6 +476,23 @@ export default function App() {
                 ? tr("Exit trip", "Salir del viaje")
                 : tr("Exit route", "Salir de la ruta")}
             </button>
+            {selectedRoute && directions.length > 1 && (
+              <div
+                className="ways"
+                role="group"
+                aria-label={tr("Which direction?", "¿En qué dirección?")}
+              >
+                {directions.map((d) => (
+                  <button
+                    key={d.id}
+                    aria-pressed={direction === d.id}
+                    onClick={() => setDirection(direction === d.id ? null : d.id)}
+                  >
+                    {directionName(d)}
+                  </button>
+                ))}
+              </div>
+            )}
             {following && (
               <button className="follow" onClick={() => follow(false)}>
                 {tracked
@@ -448,6 +551,7 @@ export default function App() {
                   "Mostrar llegadas cercanas al abrir en el móvil",
                 )}
               </label>
+              <SavedPlaces />
               <SavedStops />
               <h3>{tr("Favorite routes", "Rutas favoritas")}</h3>
               {!favorites.length && (
@@ -496,6 +600,13 @@ export default function App() {
               planner={planner}
               key={resets}
               onReset={reset}
+              onEditingFrom={setEditingFrom}
+              buses={{
+                vehicles: allVehicles,
+                routes: routesById,
+                serverNow,
+                onChoose: (v, info) => board(v, info && toward(info)),
+              }}
               onFollow={() => {
                 follow(true);
                 setPanelOpen(false);
@@ -508,25 +619,46 @@ export default function App() {
           }
           summary={
             planOption ? (
-              <span className="panel__trip">
-                {planRides.map((r) => (
-                  <RideIcon key={r.trip_id} leg={r} />
-                ))}
-                <span>
-                  {tr("arrive", "llegada")}{" "}
-                  {clockTime(new Date(timing(planOption).arrive).toISOString())}
+              countdown ? (
+                <span className="countdown">
+                  <strong>
+                    {countdown.left === 1
+                      ? tr("Get off at the next stop", "Baja en la próxima parada")
+                      : tr(
+                          `Get off in ${countdown.left} stops`,
+                          `Baja en ${countdown.left} paradas`,
+                        )}
+                  </strong>
+                  <span>
+                    {countdown.name} · {countdown.at}
+                  </span>
                 </span>
-              </span>
+              ) : (
+                <span className="panel__trip">
+                  {planRides.map((r) => (
+                    <RideIcon key={r.trip_id} leg={r} />
+                  ))}
+                  <span>
+                    {tr("arrive", "llegada")}{" "}
+                    {clockTime(new Date(timing(planOption).arrive).toISOString())}
+                  </span>
+                </span>
+              )
             ) : undefined
           }
         />
         {planner.picking && (
           <div className="pick-banner" role="status">
             <span>
-              {tr("Tap the map to set", "Toca el mapa para elegir")}{" "}
               {planner.picking === "from"
-                ? tr("where you're starting", "tu origen")
-                : tr("where you're going", "tu destino")}
+                ? tr(
+                    "Tap where you're starting, or tap the bus you're on",
+                    "Toca tu origen, o toca el autobús en el que vas",
+                  )
+                : tr(
+                    "Tap the map to set where you're going",
+                    "Toca el mapa para elegir tu destino",
+                  )}
             </span>
             <button
               type="button"
@@ -551,6 +683,7 @@ export default function App() {
           serverNow={serverNow}
           shown={shown.length}
           legend={legend}
+          problems={shown.some((v) => v.trip_id !== null && ghosts.byTrip.has(v.trip_id))}
         />
       </div>
     </GhostContext.Provider>

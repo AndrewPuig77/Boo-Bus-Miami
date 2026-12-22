@@ -27,6 +27,7 @@ class Path:
         self.lon0 = coords[0][0]
         self.lat0 = coords[0][1]
         self.kx = M_PER_DEG_LON_EQUATOR * math.cos(math.radians(lat0))
+        self.coords = list(coords)
         self.points = [self.project(lon, lat) for lon, lat in coords]
         self.cumulative = [0.0]
         for (x1, y1), (x2, y2) in zip(self.points, self.points[1:], strict=False):
@@ -70,6 +71,19 @@ class Path:
 
         best = min(offset for _, offset in candidates)
         return min(c for c in candidates if c[1] <= best + TIE_M)
+
+    def between(self, start: float, end: float) -> list[tuple[float, float]]:
+        """The (lon, lat) points from one position along the path to a later one."""
+
+        def at(along: float) -> tuple[float, float]:
+            i = min(max(bisect.bisect_right(self.cumulative, along), 1), len(self.coords) - 1)
+            step = self.cumulative[i] - self.cumulative[i - 1]
+            share = (along - self.cumulative[i - 1]) / step if step else 0.0
+            (x1, y1), (x2, y2) = self.coords[i - 1], self.coords[i]
+            return x1 + share * (x2 - x1), y1 + share * (y2 - y1)
+
+        inside = zip(self.coords, self.cumulative, strict=True)
+        return [at(start), *(c for c, along in inside if start < along < end), at(end)]
 
     def straight_distance(self, a: tuple[float, float], b: tuple[float, float]) -> float:
         """Metres between two (lon, lat) points."""

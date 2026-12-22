@@ -7,14 +7,14 @@ popup and the report cards measure lateness the same way.
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
 from app.api.disruptions import bus_issues
 from app.api.live import current_vehicles, utcnow
 from app.api.reliability import JUDGED, ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
-from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip
+from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip, locate_stops
 from app.detection.geometry import Path
 from app.detection.job import PING_LEAD, PING_TRAIL
 from app.service_days import VERSION_FOR_DAY, service_day_origin
@@ -272,3 +272,30 @@ async def trip(request: Request, trip_id: str) -> dict:
             "typical_delay_s": round(typical) if typical is not None else None,
         },
     }
+
+
+@router.get("/api/trips/{trip_id}/path")
+async def ride_path(
+    request: Request,
+    trip_id: str,
+    start: int = Query(alias="from"),
+    end: int = Query(alias="to"),
+) -> list[tuple[float, float]]:
+    """The streets or tracks a ride follows between two stops of a trip, as [lat, lon].
+
+    `from` and `to` are the stops' places in the trip, since a loop can pass a stop twice.
+    """
+    pool = request.app.state.pool
+    version = await fetch_all(pool, VERSION_FOR_DAY, {"day": current_service_day(utcnow())})
+    info = await fetch_all(pool, TRIP, (version[0]["id"], trip_id)) if version else []
+    shape = info[0]["shape"] if info else None
+    if not shape or len(shape["coordinates"]) < 2:
+        raise HTTPException(404, "no path for this trip")
+    rows = await fetch_all(pool, TRIP_STOPS, (version[0]["id"], trip_id))
+    stops = [StopTime(r["stop_sequence"], r["stop_id"], r["lon"], r["lat"], 0) for r in rows]
+    path = Path([tuple(c) for c in shape["coordinates"]])
+    along = {s.sequence: a for s, a in zip(stops, locate_stops(path, stops), strict=True)}
+    a, b = along.get(start), along.get(end)
+    if a is None or b is None or b <= a:
+        raise HTTPException(404, "no path between these stops")
+    return [(round(lat, 6), round(lon, 6)) for lon, lat in path.between(a, b)]

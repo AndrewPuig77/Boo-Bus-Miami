@@ -1,7 +1,10 @@
 import {
   clockTime,
   delayText,
+  capital,
+  rideName,
   routeName,
+  tidyName,
   type LatLon,
   type PlanOption,
   type RideLeg,
@@ -15,7 +18,6 @@ import {
   walkMinutes,
   type Lost,
   type Priority,
-  risk,
   share,
   streetStop,
   timing,
@@ -125,6 +127,7 @@ export function TripControls({ planner }: { planner: Planner }) {
   );
 }
 
+/** The ride's number, edged in its route's color like its label and line on the map. */
 export function RideIcon({ leg }: { leg: RideLeg }) {
   const train = isTrain(leg.route_type);
   const mode =
@@ -137,7 +140,7 @@ export function RideIcon({ leg }: { leg: RideLeg }) {
   return (
     <span
       className={`ride-icon ${train ? "ride-icon--train" : ""}`}
-      data-risk={leg.live.ghost_reason ? 2 : risk(leg)}
+      style={{ borderColor: `#${leg.route.color ?? "334155"}` }}
       title={mode + " " + label}
     >
       <ModeIcon train={train} />
@@ -155,7 +158,11 @@ export function atTime(iso: string, leg: RideLeg) {
   );
 }
 
-function rideStatus(leg: RideLeg) {
+function rideStatus(leg: RideLeg): string {
+  if (leg.on_board) {
+    const late = liveDelay(leg);
+    return tr("You're on it", "Vas a bordo") + (late == null ? "" : " · " + delayText(late));
+  }
   if (leg.live.ghost_reason === "stopped") return tr("Not moving", "No se mueve");
   if (leg.live.ghost_reason === "late") return tr("Very late", "Muy tarde");
   if (leg.live.ghost_reason) return tr("Has a problem", "Tiene un problema");
@@ -336,7 +343,15 @@ export function TripSummary({
       </span>
       <span className="trip-clock">
         <span>
-          {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
+          {rides[0]?.on_board ? (
+            <>
+              {tr("Get off", "Bajar")} <b>{atTime(rides[0].alight.at, rides[0])}</b>
+            </>
+          ) : (
+            <>
+              {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
+            </>
+          )}
         </span>
         <span>
           {rides.at(-1)?.forecast?.adjustment_s
@@ -345,6 +360,12 @@ export function TripSummary({
           <b>{clockTime(new Date(arrive).toISOString())}</b>
         </span>
       </span>
+      {rides[0]?.on_board && (
+        <span className="get-off">
+          {tr("Get off at", "Baja en")}{" "}
+          <b>{rides[0].alight.name ? tidyName(rides[0].alight.name) : rides[0].alight.stop_id}</b>
+        </span>
+      )}
       {rides.map((leg, i) => (
         <span className="ride-status" key={leg.trip_id}>
           {i > 0 && <span className="visually-hidden">{tr("Transfer to", "Cambia a")} </span>}
@@ -370,7 +391,10 @@ export function FasterNote({ option }: { option: PlanOption }) {
   const { weak, arrive } = timing(option);
   const name =
     weak &&
-    (weak.ride.route_type === 3 ? tr("Bus ", "El autobús ") : "") + routeName(weak.ride.route);
+    capital(
+      (weak.ride.route_type === 3 ? tr("", "el ") : "") +
+        rideName(weak.ride.route, weak.ride.route_type),
+    );
   if (!weak || weak.missed < 5)
     return (
       <p className="faster-note">

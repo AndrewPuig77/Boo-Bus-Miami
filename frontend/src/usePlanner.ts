@@ -4,18 +4,38 @@ import { tr } from "./language";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { fetchPlan, type LatLon, type Place, type Plan } from "./api";
+import {
+  fetchPlan,
+  rideName,
+  type LatLon,
+  type Place,
+  type Plan,
+  type Route,
+  type Start,
+} from "./api";
 import { load, save } from "./storage";
 
 export type Endpoint =
-  { kind: "me" } | ({ kind: "place" } & Place) | { kind: "pin"; lat: number; lon: number };
+  | { kind: "me" }
+  | ({ kind: "place" } & Place)
+  | { kind: "pin"; lat: number; lon: number }
+  // On a bus or train now. lat and lon are where it was when it was chosen.
+  | {
+      kind: "bus";
+      trip_id: string;
+      route: Pick<Route, "route_id" | "short_name" | "route_type">;
+      toward?: string;
+      lat: number;
+      lon: number;
+      get_off?: number;
+    };
 
 export type PlanState =
   | { status: "idle" }
   | { status: "locating" }
   | { status: "loading" }
   // savedAt: shown from this phone's copy because the network failed (ms since epoch).
-  | { status: "done"; plan: Plan; from: LatLon; to: LatLon; savedAt?: number }
+  | { status: "done"; plan: Plan; from: Start; to: LatLon; savedAt?: number }
   | { status: "error"; message: string };
 
 export type PickTarget = "from" | "to";
@@ -28,6 +48,15 @@ const MAX_RECENT = 5;
 export function endpointName(e: Endpoint): string {
   if (e.kind === "me") return tr("My location", "Mi ubicación");
   if (e.kind === "pin") return tr("Point on the map", "Punto en el mapa");
+  if (e.kind === "bus") {
+    const name = rideName(e.route, e.route.route_type);
+    const city = e.route.route_type === 3 && name.endsWith(" bus");
+    return (
+      (city ? "On the " : e.route.route_type === 3 ? tr("On ", "En el ") : tr("On ", "En ")) +
+      name +
+      (e.toward ? tr(" toward ", " hacia ") + e.toward : "")
+    );
+  }
   return e.name;
 }
 
@@ -43,7 +72,7 @@ export function rememberPlace(place: Place): void {
 interface SavedTrip {
   from: Endpoint;
   to: Endpoint;
-  start: LatLon;
+  start: Start;
   plan: Plan;
   savedAt: number;
   /** Minutes of walking agreed to for this trip, beyond the usual limit. */
@@ -89,7 +118,7 @@ const sameEndpoint = (a: Endpoint, b: Endpoint) => JSON.stringify(a) === JSON.st
 
 class PlanError extends Error {}
 
-export function locate(): Promise<LatLon> {
+export function locate(maxAgeMs = 60_000): Promise<LatLon> {
   return new Promise((resolve, reject) => {
     if (!("geolocation" in navigator)) {
       reject(
@@ -118,7 +147,7 @@ export function locate(): Promise<LatLon> {
                 ),
           ),
         ),
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: maxAgeMs },
     );
   });
 }
@@ -196,10 +225,10 @@ export function usePlanner(): Planner {
     const keep = shownFor.current === places;
     setUpdating(keep);
     let previous: Plan | undefined;
-    let waiting: { plan: Plan; start: LatLon } | undefined;
+    let waiting: { plan: Plan; start: Start } | undefined;
     let offline = false;
     let busy = false;
-    function publish(plan: Plan, start: LatLon, savedAt?: number) {
+    function publish(plan: Plan, start: Start, savedAt?: number) {
       const old = previous;
       previous = plan;
       waiting = undefined;
@@ -227,7 +256,7 @@ export function usePlanner(): Planner {
       if (cancelled || busy) return;
       busy = true;
       try {
-        let start: LatLon = from.kind === "me" ? { lat: 0, lon: 0 } : from;
+        let start: Start = from.kind === "me" ? { lat: 0, lon: 0 } : from;
         if (from.kind === "me") {
           if (!previous && !keep) setState({ status: "locating" });
           start = await locate();
@@ -237,6 +266,8 @@ export function usePlanner(): Planner {
         const raw = await fetchPlan(start, destination, active, controller.signal);
         const plan = rank(raw, active);
         if (cancelled) return;
+        // The bus has moved since the last look.
+        if (raw.bus) start = { ...start, lat: raw.bus.lat, lon: raw.bus.lon };
         const settled = previous && !offline ? settle(previous, plan) : null;
         if (settled?.changed) {
           previous = settled.plan;

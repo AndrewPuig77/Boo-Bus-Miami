@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchStops, tidyName, type Stop, type NearbyStop } from "../api";
 import { load, save } from "../storage";
 import { endpointName, type Endpoint, type Planner } from "../usePlanner";
+import { PlaceField } from "./PlaceField";
 import { StopDepartures } from "./StopLayer";
 
 import { useStops, type Station } from "./SaveStop";
@@ -122,37 +123,133 @@ export function Stops({
 }
 
 type Places = Partial<Record<"Home" | "Work", Endpoint>>;
-export function Shortcuts({ planner }: { planner: Planner }) {
+const LABELS = ["Home", "Work"] as const;
+const labelName = (label: (typeof LABELS)[number]) =>
+  label === "Home" ? tr("Home", "Casa") : tr("Work", "Trabajo");
+const watching = new Set<(places: Places) => void>();
+
+function useShortcuts(): [Places, (places: Places) => void] {
   const [places, setPlaces] = useState(() => load<Places>("shortcuts", {}));
+  useEffect(() => {
+    watching.add(setPlaces);
+    return () => {
+      watching.delete(setPlaces);
+    };
+  }, []);
+  return [
+    places,
+    (next) => {
+      save("shortcuts", next);
+      watching.forEach((show) => show(next));
+    },
+  ];
+}
+
+/** A new address for Home or Work, or none at all. */
+function EditPlace({ label, onDone }: { label: (typeof LABELS)[number]; onDone: () => void }) {
+  const [places, setPlaces] = useShortcuts();
+  const name = labelName(label);
+  return (
+    <div className="edit-place">
+      <PlaceField
+        label={tr(`New address for ${name}`, `Nueva dirección de ${name}`)}
+        placeholder={tr("Address or place", "Dirección o lugar")}
+        value={null}
+        allowMe={false}
+        action={tr(`Save as ${name}`, `Guardar como ${name}`)}
+        onChange={(place) => {
+          if (place) setPlaces({ ...places, [label]: place });
+          onDone();
+        }}
+      />
+      <div className="edit-place__buttons">
+        <button type="button" className="link-button" onClick={onDone}>
+          {tr("Cancel", "Cancelar")}
+        </button>
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            const next = { ...places };
+            delete next[label];
+            setPlaces(next);
+            onDone();
+          }}
+        >
+          {tr("Remove", "Eliminar")} {name}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Home and Work: go there, change them, or save the place just searched as one of them. */
+export function Shortcuts({ planner }: { planner: Planner }) {
+  const [places, setPlaces] = useShortcuts();
+  const [editing, edit] = useState<(typeof LABELS)[number] | null>(null);
+  if (editing) return <EditPlace key={editing} label={editing} onDone={() => edit(null)} />;
   return (
     <div className="shortcuts">
-      {(["Home", "Work"] as const).map((label) => {
+      {LABELS.map((label) => {
         const place = places[label];
-        const name = label === "Home" ? tr("Home", "Casa") : tr("Work", "Trabajo");
+        const to = planner.to;
         return (
           <div key={label}>
             {place && (
-              <button className="saved-row" onClick={() => planner.setTo(place)}>
-                <strong>{name}</strong> {endpointName(place)}
-              </button>
+              <>
+                <button className="saved-row" onClick={() => planner.setTo(place)}>
+                  <strong>{labelName(label)}</strong> {endpointName(place)}
+                </button>
+                <button type="button" className="shortcuts__change" onClick={() => edit(label)}>
+                  {tr("Change", "Cambiar")}
+                  <span className="visually-hidden"> {labelName(label)}</span>
+                </button>
+              </>
             )}
-            {(place || planner.to) && (
-              <button
-                className="link-button"
-                onClick={() => {
-                  const next = { ...places };
-                  if (place) delete next[label];
-                  else if (planner.to) next[label] = planner.to;
-                  save("shortcuts", next);
-                  setPlaces(next);
-                }}
-              >
-                {place ? tr("Remove", "Eliminar") : tr("Save as", "Guardar como")} {name}
+            {!place && to && (
+              <button className="link-button" onClick={() => setPlaces({ ...places, [label]: to })}>
+                {tr("Save as", "Guardar como")} {labelName(label)}
               </button>
             )}
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** Home and Work in Saved, where they can be changed or removed. */
+export function SavedPlaces() {
+  const [places] = useShortcuts();
+  const [editing, edit] = useState<(typeof LABELS)[number] | null>(null);
+  return (
+    <>
+      <h3>{tr("Home and Work", "Casa y trabajo")}</h3>
+      {!LABELS.some((label) => places[label]) && (
+        <p>
+          {tr(
+            "Search for a place in Plan, then save it under More options.",
+            "Busca un lugar en Viaje y guárdalo en Más opciones.",
+          )}
+        </p>
+      )}
+      {LABELS.map((label) => {
+        const place = places[label];
+        if (!place) return null;
+        if (editing === label)
+          return <EditPlace key={label} label={label} onDone={() => edit(null)} />;
+        return (
+          <div className="saved-place" key={label}>
+            <span>
+              <strong>{labelName(label)}</strong> {endpointName(place)}
+            </span>
+            <button type="button" className="link-button" onClick={() => edit(label)}>
+              {tr("Change", "Cambiar")}
+              <span className="visually-hidden"> {labelName(label)}</span>
+            </button>
+          </div>
+        );
+      })}
+    </>
   );
 }

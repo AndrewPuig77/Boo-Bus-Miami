@@ -8,14 +8,14 @@ export interface WalkLeg {
   to: LatLon;
 }
 
-/** Each walk in a trip, in order: to the first stop, between rides, and to the destination. */
+/** Each walk in a trip, in order: to the first stop (unless already riding), between rides, and to the destination. */
 export function walkLegs(option: PlanOption | null, from: LatLon, to: LatLon): WalkLeg[] {
   const rides = option?.legs.filter((l) => l.type === "bus") ?? [];
   if (!rides.length) return [];
   const walks: WalkLeg[] = [];
   let at = from;
   for (const r of rides) {
-    walks.push({ from: at, to: r.board });
+    if (!r.on_board) walks.push({ from: at, to: r.board });
     at = r.alight;
   }
   walks.push({ from: at, to });

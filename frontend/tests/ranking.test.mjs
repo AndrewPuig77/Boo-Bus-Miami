@@ -393,3 +393,31 @@ test("a bus that has stopped moving loses its place to a similar trip", () => {
   assert.equal(timing(stopped).tier, 1);
   assert.deepEqual(sorted([stopped, moving]), [moving, stopped]);
 });
+test("a bus the rider is on is never something to wait for", () => {
+  const now = Date.parse(at(12));
+  const aboard = { ...ride("F", 20, 3, 10), on_board: true };
+  aboard.alight.stop_id = "x";
+  const next = { ...ride("A", 40, 0, 27), next_departure_gap_s: 600 };
+  const trip = option([aboard, { type: "walk", duration_s: 60 }, next]);
+  // It left its last stop before now, and its route often doesn't come: neither matters.
+  const plan = rank({ server_time: at(12), options: [trip] }, defaults, now);
+  assert.equal(plan.options.length, 1);
+  assert.ok(!tripReasons(trip.legs).includes("missed"));
+  assert.notEqual(reliability(trip.legs).lossSeconds, null);
+  assert.equal(timing(trip).leave, Date.parse(trip.leave_at));
+  // Its lateness still counts for the connection.
+  const late = { ...aboard, live: { ...aboard.live, delay_s: 10 * 60 } };
+  assert.equal(sorted([option([late, { type: "walk", duration_s: 60 }, next])]).length, 0);
+});
+test("a trip stays the same one as the rider's bus moves along", () => {
+  const aboard = { ...ride("A", 20), on_board: true };
+  const later = { ...aboard, board: { ...aboard.board, stop_id: "next", at: at(15) } };
+  assert.equal(journeyKey(option([aboard])), journeyKey(option([later])));
+});
+test("choices about vehicles don't rule out the one already boarded", () => {
+  const aboard = { ...ride("A", 20), on_board: true, route_type: 1, wheelchair: false };
+  const alight = { ...aboard.alight, wheelchair: true };
+  assert.equal(sorted([option([aboard])], { transit: "bus" }).length, 1);
+  assert.equal(sorted([option([{ ...aboard, alight }])], { accessible: true }).length, 1);
+  assert.equal(sorted([option([aboard])], { accessible: true }).length, 0);
+});
