@@ -1,4 +1,4 @@
-# Ghost Bus Miami
+# Boo Bus Miami
 
 [![CI](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml)
 
@@ -20,7 +20,7 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 Recorded on December 14, 2026, running locally against real Miami-Dade data
 ([MP4 version](docs/demo/ghost-bus-miami-demo.mp4)):
 
-![Ghost Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
+![Boo Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
 
 1. The live map: about 400 buses, each colored by how late it is, with the key in the bottom bar.
 2. How the day's buses actually did: of 2,258 trips checked, 93% showed up, 5% were no-shows and
@@ -48,9 +48,12 @@ Recorded on December 14, 2026, running locally against real Miami-Dade data
 - **Fallback mode.** When live data is down, the site says so and leans on the schedule and history
 - **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does
 - **Trip planner.** Type where you're going (or tap the map) and get the buses that take you there, with at most one transfer, as steps in order. Each trip warns you if its bus isn't on the road yet, its route is running late, or it often doesn't show up
+- **Longer walks.** When no trip is close enough, the planner checks up to an hour of walking and says how long it would be before you choose it. Only real walking paths count, so it never sends you across the water
 - **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses
 - **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode
-- **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it
+- **Problem buses in plain words.** A bus that hasn't moved in 30 minutes ("Not moving 30+ min"), or is that late ("Very late"), is flagged at stops, on routes and in trips, however good its record
+- **Early warning.** A bus stopped mid-route for 15 minutes is shown as "Not moving". The limit comes from saved history: after 10 minutes, nearly half were moving again within 5 more
+- **Commute alerts.** A browser notification if your bus is canceled, no bus is tracking it or it stops moving
 - **Works on a weak signal.** The site still opens with no connection, showing the last buses loaded and your saved trip
 
 ## How it works

@@ -16,6 +16,8 @@ import {
   type ShapeCollection,
 } from "./api";
 import { BusLayer } from "./components/BusLayer";
+import { GhostContext } from "./components/GhostTag";
+import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
 import { SavedStops, Stops } from "./components/Commuter";
@@ -119,8 +121,15 @@ export default function App() {
       return;
     checkedSnapshot.current = snapshot.server_time;
     const affected = new Set(Object.values(snapshot.issues ?? {}).map((issue) => issue.trip_id));
+    const stuck = new Set(Object.values(snapshot.not_moving ?? {}));
     if (
-      plan.plan.options.some((o) => o.legs.some((l) => l.type === "bus" && affected.has(l.trip_id)))
+      plan.plan.options.some((o) =>
+        o.legs.some(
+          (l) =>
+            l.type === "bus" &&
+            (affected.has(l.trip_id) || (stuck.has(l.trip_id) && !l.live.not_moving)),
+        ),
+      )
     )
       planner.check();
   }, [snapshot, plan, planner]);
@@ -264,6 +273,11 @@ export default function App() {
     [vehicles, showOutOfService, selectedRouteId, planRouteIds],
   );
 
+  const ghosts = useMemo(
+    () => ghostsNow(vehicles.values(), snapshot, serverNow),
+    [vehicles, snapshot, serverNow],
+  );
+
   // Buses in service on each route right now, for the route picker.
   const activeByRoute = useMemo(() => {
     const m = new Map<string, number>();
@@ -291,250 +305,254 @@ export default function App() {
   }, [colorMode, shown, delays, serverNow]);
 
   return (
-    <div
-      className={`app ${planner.picking ? "app--picking" : ""} ${planOption ? "app--trip" : ""}`}
-    >
-      <MapContainer
-        center={MIAMI}
-        zoom={START_ZOOM}
-        ref={map}
-        preferCanvas
-        renderer={RENDERER}
-        className="map"
-        zoomControl={false}
+    <GhostContext.Provider value={ghosts}>
+      <div
+        className={`app ${planner.picking ? "app--picking" : ""} ${planOption ? "app--trip" : ""}`}
       >
-        {/* OpenStreetMap's own tiles: no key, attribution required, fine for light use.
+        <MapContainer
+          center={MIAMI}
+          zoom={START_ZOOM}
+          ref={map}
+          preferCanvas
+          renderer={RENDERER}
+          className="map"
+          zoomControl={false}
+        >
+          {/* OpenStreetMap's own tiles: no key, attribution required, fine for light use.
             Busier sites should move to a dedicated tile provider. */}
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>'
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
-        {shapes && selectedRoute && (
-          <RouteShapes shapes={shapes} color={`#${selectedRoute.color ?? "334155"}`} />
-        )}
-        {selectedRoute && (
-          <StopLayer
-            routeId={selectedRoute.route_id}
-            color={`#${selectedRoute.color ?? "334155"}`}
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>'
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxZoom={19}
           />
-        )}
-        {incidents && !planner.picking && <IncidentLayer now={serverNow} />}
-        <Pane name="follow-route" style={{ zIndex: 390, pointerEvents: "none" }} />
-        <BusLayer
-          vehicles={shown}
-          routes={routesById}
-          serverNow={serverNow}
-          onSelectRoute={(id) => {
-            selectRoute(id);
-            setPage("Reports");
-            setPanelOpen(true);
-          }}
-          numbered={planRouteIds.size > 0 || !!selectedRouteId}
-          colorMode={colorMode}
-          delays={delays}
-          issues={snapshot?.issues}
-          headings={headings}
-          clearSignal={clearSignal}
-        />
-        {plan && planOption && (
-          <PlanLayer
-            from={plan.from}
-            to={plan.to}
-            option={planOption}
-            fitSignal={fitSignal}
-            followPath={followPath}
-          />
-        )}
-        <Follow vehicle={tracked} />
-        <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
-        {/* First tap closes an open bus or stop; the next one leaves the route. */}
-        <MapTap
-          onClosePopup={() => setClearSignal((n) => n + 1)}
-          onEmptyTap={(at) => {
-            if (planner.picking) {
-              const point = { kind: "pin" as const, lat: at.lat, lon: at.lng };
-              if (planner.picking === "from") planner.setFrom(point);
-              else planner.setTo(point);
-              planner.setPicking(null);
-              setPage("Plan");
-              setPanelOpen(true);
-              return;
-            }
-            setClearSignal((n) => n + 1);
-            setSelectedRouteId("");
-          }}
-        />
-      </MapContainer>
-
-      {busy && !planner.picking && (
-        <div className="map-actions">
-          <button className="map-exit" onClick={reset}>
-            ✕{" "}
-            {planner.to ? tr("Exit trip", "Salir del viaje") : tr("Exit route", "Salir de la ruta")}
-          </button>
-          {following && (
-            <button className="follow" onClick={() => follow(false)}>
-              {tracked
-                ? tr("Following your bus", "Siguiendo tu autobús")
-                : currentRide
-                  ? tr("Waiting for GPS", "Esperando señal GPS")
-                  : tr("Trip ended", "Viaje terminado")}{" "}
-              {followPath?.approximate &&
-                (followPath.points.length >= 2
-                  ? tr("· Approximate path ", "· Recorrido aproximado ")
-                  : tr("· Full route unavailable ", "· Recorrido no disponible "))}
-              {tr("· Stop", "· Detener")}
-            </button>
+          {shapes && selectedRoute && (
+            <RouteShapes shapes={shapes} color={`#${selectedRoute.color ?? "334155"}`} />
           )}
-        </div>
-      )}
-      <Panel
-        mobile={mobile}
-        page={page}
-        navigate={(next) => {
-          setPage(next);
-          if (next === "Stops" && location.kind === "idle") locate((n) => n + 1);
-        }}
-        stops={
-          <Stops
-            routeId={selectedRouteId}
-            nearby={location.kind === "found" ? location.stops : []}
-            message={
-              location.kind === "error"
-                ? location.message
-                : location.kind === "locating"
-                  ? tr("Finding you…", "Buscando tu ubicación…")
-                  : location.kind === "found" && !location.stops.length
-                    ? tr(
-                        "No bus stops within a 10-minute walk.",
-                        "No hay paradas a 10 minutos a pie.",
-                      )
-                    : ""
-            }
-            locate={() => locate((n) => n + 1)}
-          />
-        }
-        saved={
-          <section>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={nearbyStart}
-                onChange={(e) => {
-                  setNearbyStart(e.target.checked);
-                  save("nearbyStart", e.target.checked);
-                }}
-              />
-              {tr(
-                "Open nearby arrivals on my phone at launch",
-                "Mostrar llegadas cercanas al abrir en el móvil",
-              )}
-            </label>
-            <SavedStops />
-            <h3>{tr("Favorite routes", "Rutas favoritas")}</h3>
-            {!favorites.length && (
-              <p>
-                {tr(
-                  "Choose a route and tap the star to save it.",
-                  "Elige una ruta y toca la estrella para guardarla.",
-                )}
-              </p>
-            )}
-            {routes
-              .filter((r) => favorites.includes(r.route_id))
-              .map((r) => (
-                <button
-                  className="saved-row"
-                  key={r.route_id}
-                  onClick={() => {
-                    selectRoute(r.route_id);
-                    setPage("Map");
-                    setPanelOpen(false);
-                  }}
-                >
-                  <RouteBadge route={r} /> {r.long_name}
-                </button>
-              ))}
-          </section>
-        }
-        routes={routes}
-        activeByRoute={activeByRoute}
-        selectedRouteId={selectedRouteId}
-        onSelectRoute={selectRoute}
-        showOutOfService={showOutOfService}
-        onShowOutOfService={setShowOutOfService}
-        incidents={incidents}
-        onIncidents={(enabled) => {
-          showIncidents(enabled);
-          save("incidents", enabled);
-        }}
-        colorMode={colorMode}
-        onColorMode={setColorMode}
-        legend={legend}
-        expanded={panelOpen}
-        onExpanded={setPanelOpen}
-        planner={
-          <TripPlanner
-            planner={planner}
-            key={resets}
-            onReset={reset}
-            onFollow={() => {
-              follow(true);
-              setPanelOpen(false);
-            }}
-            onShowOnMap={() => {
-              if (window.matchMedia(PHONE).matches) setPanelOpen(false);
-              setFitSignal((n) => n + 1);
-            }}
-          />
-        }
-        summary={
-          planOption ? (
-            <span className="panel__trip">
-              {planRides.map((r) => (
-                <RideIcon key={r.trip_id} leg={r} />
-              ))}
-              <span>
-                {tr("arrive", "llegada")}{" "}
-                {clockTime(new Date(timing(planOption).arrive).toISOString())}
-              </span>
-            </span>
-          ) : undefined
-        }
-      />
-      {planner.picking && (
-        <div className="pick-banner" role="status">
-          <span>
-            {tr("Tap the map to set", "Toca el mapa para elegir")}{" "}
-            {planner.picking === "from"
-              ? tr("where you're starting", "tu origen")
-              : tr("where you're going", "tu destino")}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              planner.setPicking(null);
-              setPage("Plan");
+          {selectedRoute && (
+            <StopLayer
+              routeId={selectedRoute.route_id}
+              color={`#${selectedRoute.color ?? "334155"}`}
+            />
+          )}
+          {incidents && !planner.picking && <IncidentLayer now={serverNow} />}
+          <Pane name="follow-route" style={{ zIndex: 390, pointerEvents: "none" }} />
+          <BusLayer
+            vehicles={shown}
+            routes={routesById}
+            serverNow={serverNow}
+            onSelectRoute={(id) => {
+              selectRoute(id);
+              setPage("Reports");
               setPanelOpen(true);
             }}
-          >
-            {tr("Cancel", "Cancelar")}
-          </button>
-        </div>
-      )}
-      <FallbackBanner
-        mode={service.mode}
-        unreachable={service.unreachable}
-        routeSelected={!!selectedRoute}
-      />
-      <StatusBar
-        service={service}
-        connection={connection}
-        serverNow={serverNow}
-        shown={shown.length}
-        legend={legend}
-      />
-    </div>
+            numbered={planRouteIds.size > 0 || !!selectedRouteId}
+            colorMode={colorMode}
+            delays={delays}
+            issues={snapshot?.issues}
+            headings={headings}
+            clearSignal={clearSignal}
+          />
+          {plan && planOption && (
+            <PlanLayer
+              from={plan.from}
+              to={plan.to}
+              option={planOption}
+              fitSignal={fitSignal}
+              followPath={followPath}
+            />
+          )}
+          <Follow vehicle={tracked} />
+          <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
+          {/* First tap closes an open bus or stop; the next one leaves the route. */}
+          <MapTap
+            onClosePopup={() => setClearSignal((n) => n + 1)}
+            onEmptyTap={(at) => {
+              if (planner.picking) {
+                const point = { kind: "pin" as const, lat: at.lat, lon: at.lng };
+                if (planner.picking === "from") planner.setFrom(point);
+                else planner.setTo(point);
+                planner.setPicking(null);
+                setPage("Plan");
+                setPanelOpen(true);
+                return;
+              }
+              setClearSignal((n) => n + 1);
+              setSelectedRouteId("");
+            }}
+          />
+        </MapContainer>
+
+        {busy && !planner.picking && (
+          <div className="map-actions">
+            <button className="map-exit" onClick={reset}>
+              ✕{" "}
+              {planner.to
+                ? tr("Exit trip", "Salir del viaje")
+                : tr("Exit route", "Salir de la ruta")}
+            </button>
+            {following && (
+              <button className="follow" onClick={() => follow(false)}>
+                {tracked
+                  ? tr("Following your bus", "Siguiendo tu autobús")
+                  : currentRide
+                    ? tr("Waiting for GPS", "Esperando señal GPS")
+                    : tr("Trip ended", "Viaje terminado")}{" "}
+                {followPath?.approximate &&
+                  (followPath.points.length >= 2
+                    ? tr("· Approximate path ", "· Recorrido aproximado ")
+                    : tr("· Full route unavailable ", "· Recorrido no disponible "))}
+                {tr("· Stop", "· Detener")}
+              </button>
+            )}
+          </div>
+        )}
+        <Panel
+          mobile={mobile}
+          page={page}
+          navigate={(next) => {
+            setPage(next);
+            if (next === "Stops" && location.kind === "idle") locate((n) => n + 1);
+          }}
+          stops={
+            <Stops
+              routeId={selectedRouteId}
+              nearby={location.kind === "found" ? location.stops : []}
+              message={
+                location.kind === "error"
+                  ? location.message
+                  : location.kind === "locating"
+                    ? tr("Finding you…", "Buscando tu ubicación…")
+                    : location.kind === "found" && !location.stops.length
+                      ? tr(
+                          "No bus stops within a 10-minute walk.",
+                          "No hay paradas a 10 minutos a pie.",
+                        )
+                      : ""
+              }
+              locate={() => locate((n) => n + 1)}
+            />
+          }
+          saved={
+            <section>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={nearbyStart}
+                  onChange={(e) => {
+                    setNearbyStart(e.target.checked);
+                    save("nearbyStart", e.target.checked);
+                  }}
+                />
+                {tr(
+                  "Open nearby arrivals on my phone at launch",
+                  "Mostrar llegadas cercanas al abrir en el móvil",
+                )}
+              </label>
+              <SavedStops />
+              <h3>{tr("Favorite routes", "Rutas favoritas")}</h3>
+              {!favorites.length && (
+                <p>
+                  {tr(
+                    "Choose a route and tap the star to save it.",
+                    "Elige una ruta y toca la estrella para guardarla.",
+                  )}
+                </p>
+              )}
+              {routes
+                .filter((r) => favorites.includes(r.route_id))
+                .map((r) => (
+                  <button
+                    className="saved-row"
+                    key={r.route_id}
+                    onClick={() => {
+                      selectRoute(r.route_id);
+                      setPage("Map");
+                      setPanelOpen(false);
+                    }}
+                  >
+                    <RouteBadge route={r} /> {r.long_name}
+                  </button>
+                ))}
+            </section>
+          }
+          routes={routes}
+          activeByRoute={activeByRoute}
+          selectedRouteId={selectedRouteId}
+          onSelectRoute={selectRoute}
+          showOutOfService={showOutOfService}
+          onShowOutOfService={setShowOutOfService}
+          incidents={incidents}
+          onIncidents={(enabled) => {
+            showIncidents(enabled);
+            save("incidents", enabled);
+          }}
+          colorMode={colorMode}
+          onColorMode={setColorMode}
+          legend={legend}
+          expanded={panelOpen}
+          onExpanded={setPanelOpen}
+          planner={
+            <TripPlanner
+              planner={planner}
+              key={resets}
+              onReset={reset}
+              onFollow={() => {
+                follow(true);
+                setPanelOpen(false);
+              }}
+              onShowOnMap={() => {
+                if (window.matchMedia(PHONE).matches) setPanelOpen(false);
+                setFitSignal((n) => n + 1);
+              }}
+            />
+          }
+          summary={
+            planOption ? (
+              <span className="panel__trip">
+                {planRides.map((r) => (
+                  <RideIcon key={r.trip_id} leg={r} />
+                ))}
+                <span>
+                  {tr("arrive", "llegada")}{" "}
+                  {clockTime(new Date(timing(planOption).arrive).toISOString())}
+                </span>
+              </span>
+            ) : undefined
+          }
+        />
+        {planner.picking && (
+          <div className="pick-banner" role="status">
+            <span>
+              {tr("Tap the map to set", "Toca el mapa para elegir")}{" "}
+              {planner.picking === "from"
+                ? tr("where you're starting", "tu origen")
+                : tr("where you're going", "tu destino")}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                planner.setPicking(null);
+                setPage("Plan");
+                setPanelOpen(true);
+              }}
+            >
+              {tr("Cancel", "Cancelar")}
+            </button>
+          </div>
+        )}
+        <FallbackBanner
+          mode={service.mode}
+          unreachable={service.unreachable}
+          routeSelected={!!selectedRoute}
+        />
+        <StatusBar
+          service={service}
+          connection={connection}
+          serverNow={serverNow}
+          shown={shown.length}
+          legend={legend}
+        />
+      </div>
+    </GhostContext.Provider>
   );
 }

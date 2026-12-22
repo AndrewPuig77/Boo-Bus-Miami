@@ -94,7 +94,7 @@ export function TodayCard({ onSelectRoute }: Props) {
               "Programado, sin cancelación ni seguimiento",
             )}
           >
-            {tr("No-shows", "No llegaron")}
+            {tr("Never came", "No llegaron")}
           </dt>
           <dd>{pct(t.ghost, judged)}</dd>
         </div>
@@ -115,14 +115,14 @@ export function TodayCard({ onSelectRoute }: Props) {
         </div>
       </dl>
       <p className="today__help">
-        <strong>{tr("No-shows", "«No llegaron»")}</strong>{" "}
+        <strong>{tr("Never came", "«No llegaron»")}</strong>{" "}
         {tr(
-          "are scheduled trips with no reported cancellation and no GPS trace. A GPS failure can also cause this.",
+          "means a scheduled trip with no reported cancellation and no GPS trace. A GPS failure can also cause this.",
           "incluye viajes programados sin aviso de cancelación ni registro de GPS. Puede que haya fallado el GPS.",
         )}{" "}
         {tr(
-          "A red X marks a ghost bus that is at least 30 minutes late or has stopped for 30 minutes outside a scheduled wait.",
-          "Una X roja indica un autobús fantasma con al menos 30 minutos de retraso o 30 minutos detenido fuera de una espera programada.",
+          "On the map, a red ✕ marks a bus that is 30 minutes late or more, or hasn't moved in 30 minutes.",
+          "En el mapa, una ✕ roja indica un autobús con 30 minutos o más de retraso, o que lleva 30 minutos sin moverse.",
         )}{" "}
         <strong>{tr("On time:", "A tiempo:")}</strong>{" "}
         {tr("from 1 min early to 5 min late.", "entre 1 min antes y 5 min después.")}

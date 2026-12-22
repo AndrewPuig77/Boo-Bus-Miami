@@ -85,7 +85,7 @@ export function TripControls({ planner }: { planner: Planner }) {
           <label>
             {tr("Total walk limit", "Máximo a pie")}
             <select value={p.walk} onChange={(e) => change({ ...p, walk: Number(e.target.value) })}>
-              {[5, 10, 15, 20, 25, 30, 35].map((n) => (
+              {[5, 10, 15, 20, 25, 30, 35, 45, 60].map((n) => (
                 <option key={n} value={n}>
                   {n} min
                 </option>
@@ -157,7 +157,9 @@ export function atTime(iso: string, leg: RideLeg) {
 
 function rideStatus(leg: RideLeg) {
   if (leg.live.ghost_reason === "stopped") return tr("Not moving", "No se mueve");
+  if (leg.live.ghost_reason === "late") return tr("Very late", "Muy tarde");
   if (leg.live.ghost_reason) return tr("Has a problem", "Tiene un problema");
+  if (leg.live.not_moving) return tr("Not moving", "No se mueve");
   if (leg.live.possible_no_show) return tr("May not come", "Podría no pasar");
   const seconds = liveDelay(leg);
   if (seconds != null) {
@@ -182,7 +184,7 @@ const reasonLabels = {
   blockage: [1, tr("Roadblock nearby", "Bloqueo cercano")],
   congestion: [1, tr("Traffic reported nearby", "Tráfico cercano")],
   traffic: [1, tr("Other buses slowing down", "Otros buses van más lento")],
-  missed: [2, tr("Frequent no-shows", "A menudo no pasa")],
+  missed: [2, tr("Often doesn't come", "A menudo no pasa")],
   longWait: [2, tr("Long wait if missed", "Larga espera si lo pierdes")],
   soon: [0, tr("Another ride soon", "Otra salida pronto")],
   transferRisk: [2, tr("May miss connection", "Podrías perder la conexión")],
@@ -322,6 +324,7 @@ export function TripSummary({
       )}
       {note && <span className="trip-note">{note}</span>}
       <span className="trip-reasons">
+        {tier > 0 && tags.some((t) => reasonLabels[t][0] > 0) && <b>{tr("Why:", "Motivo:")}</b>}
         {tags.map((reason) => {
           const [riskLevel, label] = reasonLabels[reason];
           return (

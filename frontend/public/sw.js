@@ -113,7 +113,7 @@ async function notify(data) {
       .replace("At ", "Parada: ")
       .replace(" Next: ", " Próximo: ");
   }
-  return self.registration.showNotification(data.title || "Ghost Bus Miami", {
+  return self.registration.showNotification(data.title || "Boo Bus Miami", {
     body: data.body || "",
     tag: data.tag,
     icon: "/favicon.svg",

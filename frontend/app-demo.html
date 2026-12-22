@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Ghost Bus Miami · App demo</title>
+    <title>Boo Bus Miami · App demo</title>
   </head>
   <body>
     <div id="root"></div>
@@ -23,6 +23,7 @@
         route("mmo", "MMO", "METROMOVER OUTER LOOP", 0, "008000"),
         route("12", "12", "NORTHSIDE - VIZCAYA", 3, "0B6BB0"),
         route("8", "8", "BRICKELL - FIU", 3, "A8326E"),
+        route("24", "24", "CORAL WAY", 3, "C2571A"),
         route("120", "120", "BEACH MAX", 3, "6A3FA0"),
         route("3", "3", "BISCAYNE", 3, "2F7D32"),
       ];
@@ -70,6 +71,10 @@
         ["B1", "12", line("b1", "b2", "b3", "b4"), 420], ["B2", "12", line("b4", "b3", "b2", "b1"), 60],
         ["B3", "8", [[25.7660, -80.1930], [25.7658, -80.2100], [25.7655, -80.2400]], 1000],
         ["B4", "120", [[25.7762, -80.1958], [25.7905, -80.1880], [25.7910, -80.1300]], -120],
+        // Two ghosts: one of two buses on the 8, and the only 24.
+        ["G1", "8", [[25.7655, -80.2010], [25.7655, -80.2010]], 0], ["G2", "24", [[25.7600, -80.2150], [25.7600, -80.2150]], 2400],
+        // Stopped for 15 minutes.
+        ["N1", "3", [[25.7990, -80.1890], [25.7990, -80.1890]], 700],
         ["B5", "3", [[25.7762, -80.1900], [25.8100, -80.1880], [25.8500, -80.1850]], 0],
         ["B6", "3", [[25.8900, -80.1600], [25.8300, -80.1850], [25.7762, -80.1900]], 500],
       ];
@@ -90,9 +95,14 @@
         const q = url.searchParams, path = url.pathname.slice(4), now = new Date().toISOString();
         if (path === "/routes") return reply(ROUTES);
         if (path === "/status") return reply({ server_time: now, mode: "live", feeds: { "gtfs-rt-vehicle-positions": { last_attempt: now, last_ok: now, last_error: null } } });
-        if (path === "/vehicles/delays") return reply({ server_time: now, delays: Object.fromEntries(TRACKS.map((x) => [x[0], x[3]])), issues: {} });
+        if (path === "/vehicles/delays") return reply({ server_time: now, delays: Object.fromEntries(TRACKS.map((x) => [x[0], x[3]])), issues: { G1: { trip_id: "G1", reason: "stopped" }, G2: { trip_id: "G2", reason: "late" } }, not_moving: { N1: "N1" } });
         if (path === "/plan") return reply(plan());
-        if (path === "/incidents" || path === "/stops/nearby") return reply([]);
+        if (path === "/incidents") return reply([]);
+        if (path === "/stops/nearby") return reply(["b1", "b2"].map((k, i) => ({ ...stop(k), directions: [0], distance_m: 360 + i * 700, route_ids: ["12", "8"] })));
+        if (path.startsWith("/stops/")) return reply({ stop: { stop_id: "b1", name: S.b1[2], code: null }, server_time: now, mode: "live",
+          departures: [["B6", "3", -14], ["G1", "8", 4], ["N1", "3", 6], ["B2", "12", 9], ["B3", "8", 19]].map(([id, r, m]) => ({ trip_id: id, route: byId[r], direction_id: 0, headsign: byId[r].long_name, scheduled_at: at(m),
+            live: { status: "tracking", vehicle_id: id, gps_ts: now }, history: { samples: 40, early: at(m - 1), typical: at(m), late: at(m + 4), trips_judged: 60, missed_pct: 2 } })) });
+        if (/^\/routes\/[^/]+\/report$/.test(path)) return reply({ route_id: "8", since: "2026-11-21", period_days: 30, days: 30, judged: 900, grade: "A", showed_up_pct: 98, ghost_pct: 1, canceled_pct: 1, on_time_pct: 93, typical_delay_s: 60, bunching_per_100_trips: 0, daily: [], by_hour: [] });
         if (path === "/places") return reply([VIZCAYA]);
         if (path === "/walk") {
           const key = [["from_lat", "from_lon"], ["to_lat", "to_lon"]].map((k) => spot(k.map((n) => Number(q.get(n))))).join(";");

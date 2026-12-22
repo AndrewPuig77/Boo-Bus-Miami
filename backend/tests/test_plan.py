@@ -16,11 +16,12 @@ import redis
 from fastapi.testclient import TestClient
 
 from app.api import plan, walking
-from app.api.disruptions import stationary_bus
+from app.api.disruptions import not_moving, stationary_bus
 from app.api.main import create_app
 from app.config import Settings
 from app.gtfs.loader import load_gtfs
-from app.worker.live_cache import LATEST_KEY
+from app.worker.live_cache import LATEST_KEY, ping_json
+from app.worker.parse import VehiclePing
 from tests.test_gtfs_loader import make_zip
 
 STOPS = {
@@ -342,6 +343,24 @@ def test_stationary_bus_requires_continuous_live_positions():
     assert not stationary_bus({**bus, "lon": -80.31}, points, now, start, [])
 
 
+def test_not_moving_only_counts_mid_route():
+    now = datetime.fromisoformat("2026-12-07T08:30:00-05:00")
+    start = now - timedelta(minutes=25)
+    bus = {"gps_ts": now.isoformat(), "lat": 25.8, "lon": -80.3}
+    points = [{"gps_ts": now - timedelta(minutes=m), "lat": 25.8, "lon": -80.3} for m in range(17)]
+    ends = [[25.7, -80.3], [25.9, -80.3]]
+    assert not_moving(bus, points, now, start, [], ends)
+    assert not stationary_bus(bus, points, now, start, [])  # too soon to call it a ghost
+    assert not not_moving(bus, points[:15], now, start, [], ends)
+    assert not not_moving(bus, points, now, start, [], [[25.8005, -80.3], ends[1]])
+
+
+def test_live_positions_carry_the_stop_number():
+    # Without it a bus that recovered would stay marked as a ghost.
+    ping = VehiclePing("1", datetime.now(UTC), 25.8, -80.3, trip_id="T", current_stop_sequence=7)
+    assert ping_json(ping)["current_stop_sequence"] == 7
+
+
 def test_live_ghost_threshold_and_recovery(client, redis_url, monkeypatch):
     from app.api import live, trips
 
@@ -471,5 +490,44 @@ def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, route
         return [[3000]]
 
     monkeypatch.setattr(walking, "distances", far)
-    monkeypatch.setattr(plan, "measure_walks", lambda *_: plan.asyncio.sleep(0))
+
+    async def unmeasured(request, start, end, origin, dest, far):
+        return origin, dest
+
+    monkeypatch.setattr(plan, "measure_walks", unmeasured)
     assert client.get("/api/plan", params=near).json()["note"] != "walk"
+
+
+def test_a_longer_walk_reaches_farther_stops(client):
+    # About 1.7 km north of B2, the last stop: beyond a short walk, within a long one.
+    params = {**START, "to_lat": 25.8553, "to_lon": -80.2600, "max_walk_s": 3600}
+    assert client.get("/api/plan", params=params).json()["note"] == "no_stops_near_end"
+
+    far = client.get("/api/plan", params={**params, "far": True}).json()
+    assert far["note"] is None
+    [first, *_] = far["options"]
+    assert first["legs"][-2]["alight"]["stop_id"] == "B2"
+    assert 25 * 60 <= first["walk_s"] <= 35 * 60
+
+    # The limit still applies, and an hour is the most anyone can ask for.
+    short = client.get("/api/plan", params={**params, "far": True, "max_walk_s": 600}).json()
+    assert short["options"] == [] and short["note"] == "no_stops_near_end"
+    assert client.get("/api/plan", params={**params, "max_walk_s": 3601}).status_code == 422
+
+
+def test_a_longer_walk_needs_a_real_path(client, router, monkeypatch):
+    params = {**START, "to_lat": 25.8553, "to_lon": -80.2600, "max_walk_s": 3600, "far": True}
+    assert client.get("/api/plan", params=params).json()["options"]
+
+    # A stop across the water: near in a straight line, with no way to walk there.
+    async def no_way(_, ends, stops):
+        return [[600] * len(stops), [None] * len(stops)]
+
+    monkeypatch.setattr(walking, "distances", no_way)
+    assert client.get("/api/plan", params=params).json()["options"] == []
+
+    async def not_answering(_, ends, stops):
+        return [[None] * len(stops) for _ in ends]
+
+    monkeypatch.setattr(walking, "distances", not_answering)
+    assert client.get("/api/plan", params=params).status_code == 503

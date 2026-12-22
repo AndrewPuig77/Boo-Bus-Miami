@@ -2,7 +2,7 @@ import { defaults, journeyKey, rank, settle, type Lost, type Preferences } from 
 import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchPlan, type LatLon, type Place, type Plan } from "./api";
 import { load, save } from "./storage";
@@ -46,6 +46,8 @@ interface SavedTrip {
   start: LatLon;
   plan: Plan;
   savedAt: number;
+  /** Minutes of walking agreed to for this trip, beyond the usual limit. */
+  farther?: number;
 }
 
 /** The saved trip, if any of its options hasn't arrived yet. */
@@ -124,6 +126,9 @@ export function locate(): Promise<LatLon> {
 export interface Planner {
   preferences: Preferences;
   changePreferences: (p: Preferences) => void;
+  /** Total walking (minutes) the rider agreed to for this trip only; 0 is their usual limit. */
+  farther: number;
+  walkFarther: (minutes: number) => void;
   from: Endpoint;
   setFrom: (e: Endpoint) => void;
   to: Endpoint | null;
@@ -157,6 +162,14 @@ export function usePlanner(): Planner {
     ...defaults,
     ...load<Partial<Preferences>>("routing", {}),
   }));
+  const [farther, walkFarther] = useState(initialTrip?.farther ?? 0);
+  const active = useMemo(
+    () =>
+      farther
+        ? { ...preferences, walk: Math.max(preferences.walk, farther), far: true }
+        : preferences,
+    [preferences, farther],
+  );
   const [run, setRun] = useState(0);
   const [newer, setNewer] = useState(false);
   const [lost, setLost] = useState<Record<string, Lost>>({});
@@ -221,8 +234,8 @@ export function usePlanner(): Planner {
         }
         if (cancelled) return;
         if (!previous && !keep) setState({ status: "loading" });
-        const raw = await fetchPlan(start, destination, preferences, controller.signal);
-        const plan = rank(raw, preferences);
+        const raw = await fetchPlan(start, destination, active, controller.signal);
+        const plan = rank(raw, active);
         if (cancelled) return;
         const settled = previous && !offline ? settle(previous, plan) : null;
         if (settled?.changed) {
@@ -238,6 +251,7 @@ export function usePlanner(): Planner {
           start,
           plan: raw,
           savedAt: Date.now(),
+          farther,
         } satisfies SavedTrip);
       } catch (err) {
         if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
@@ -245,7 +259,7 @@ export function usePlanner(): Planner {
         const saved = savedTrip();
         if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, destination)) {
           const { start, savedAt } = saved;
-          const plan = rank(withoutLive(saved.plan), preferences, Date.now());
+          const plan = rank(withoutLive(saved.plan), active, Date.now());
           publish(plan, start, savedAt);
           return;
         }
@@ -285,19 +299,29 @@ export function usePlanner(): Planner {
       cancelled = true;
       controller.abort();
     };
-  }, [from, to, run, initialTrip, preferences]);
+  }, [from, to, run, initialTrip, active]);
 
   return {
     preferences,
     changePreferences: (p) => {
       save("routing", p);
+      walkFarther(0);
       change(p);
       setRun((n) => n + 1);
     },
+    farther,
+    walkFarther,
+    // A longer walk is agreed to for one trip, not every trip after it.
     from,
-    setFrom,
+    setFrom: (e) => {
+      walkFarther(0);
+      setFrom(e);
+    },
     to,
-    setTo,
+    setTo: (e) => {
+      walkFarther(0);
+      setTo(e);
+    },
     picking,
     setPicking,
     state,

@@ -3,6 +3,7 @@ import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 
 import { routeLabel, tidyName, type Route } from "../api";
 import { useFavorites } from "../storage";
+import { RouteGhostTag } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 
 interface Props {
@@ -199,7 +200,8 @@ export function RoutePicker({ routes, activeByRoute, selectedRouteId, onSelectRo
                           ★{" "}
                         </span>
                       )}
-                      {route.long_name ? tidyName(route.long_name) : routeLabel(route)}
+                      {route.long_name ? tidyName(route.long_name) : routeLabel(route)}{" "}
+                      <RouteGhostTag routeId={routeId} />
                     </span>
                     <span className="picker__count">{busCount(activeByRoute.get(routeId))}</span>
                   </>

@@ -215,6 +215,8 @@ export interface NearbyStop extends Omit<Stop, "directions"> {
 export type GhostReason = "stopped" | "late" | "unconfirmed";
 export interface VehicleDelays {
   issues?: Record<string, { trip_id: string; reason: GhostReason }>;
+  /** vehicle_id -> trip_id of buses stopped mid-route for 15 minutes. */
+  not_moving?: Record<string, string>;
   server_time: string;
   delays: Record<string, number>; // vehicle_id -> seconds late (negative: early)
 }
@@ -289,6 +291,7 @@ export interface RideLeg {
   live: {
     possible_no_show?: boolean;
     ghost_reason?: GhostReason;
+    not_moving?: boolean;
     // scheduled: not due yet. not_tracking: due soon, but no bus is on the road for it.
     // untracked: a route that never reports positions. unknown: live data is down.
     status: "tracking" | "not_tracking" | "scheduled" | "untracked" | "unknown";
@@ -343,7 +346,7 @@ export const fetchWalk = (from: LatLon, to: LatLon) =>
   );
 export const fetchPlan = (from: LatLon, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
   getJson<Plan>(
-    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}`,
+    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}${prefs.far ? "&far=true" : ""}`,
     signal,
   );
 

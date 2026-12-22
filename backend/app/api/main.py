@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 
 from app.api import alerts, live, plan, reliability, schedule, trips, walking
 from app.api.forecast import Forecast, repeat
+from app.api.limits import Limits
 from app.api.road_events import current
 from app.config import Settings, get_settings
 
@@ -55,7 +56,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await relay
             await app.state.redis.aclose()
 
-    app = FastAPI(title="Ghost Bus Miami API", lifespan=lifespan)
+    app = FastAPI(title="Boo Bus Miami API", lifespan=lifespan)
+    app.add_middleware(Limits)
     app.include_router(live.router)
     app.include_router(schedule.router)
     app.include_router(reliability.router)

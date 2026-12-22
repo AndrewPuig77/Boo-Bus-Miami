@@ -1,6 +1,6 @@
 {
-  "name": "Ghost Bus Miami",
-  "short_name": "Ghost Bus",
+  "name": "Boo Bus Miami",
+  "short_name": "Boo Bus",
   "description": "See where your bus is, how late it is, and how often it actually shows up.",
   "start_url": "/",
   "display": "standalone",

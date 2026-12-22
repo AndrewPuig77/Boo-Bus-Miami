@@ -15,6 +15,7 @@ import {
   type Stop,
 } from "../api";
 import { alertForDeparture, useAlertsAvailable } from "../alerts";
+import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 
 const MIN_TRIPS_FOR_MISS_RATE = 5;
@@ -138,6 +139,7 @@ export function StopDepartures({
               key={d.trip_id}
               departure={d}
               stopId={stop.stop_id}
+              serverNow={Date.parse(data.server_time)}
               alertsAvailable={alertsAvailable && !offline}
             />
           ))}
@@ -150,45 +152,76 @@ export function StopDepartures({
 const LIVE_LABEL = {
   canceled: tr("Canceled", "Cancelado"),
   tracking: tr("Tracking live", "En vivo"),
-  not_tracking: tr("Not tracking yet", "Aún sin señal"),
+  not_tracking: tr("No GPS signal yet", "Aún sin señal GPS"),
   unknown: tr("Live data unavailable", "Sin datos en vivo"),
 } as const;
 
 interface RowProps {
   departure: Departure;
   stopId: string;
+  serverNow: number;
   alertsAvailable: boolean;
 }
 
-function DepartureRow({ departure: d, stopId, alertsAvailable }: RowProps) {
+// The server only lists a bus this overdue while it's still on its way.
+const OVERDUE_MS = 10 * 60_000;
+
+function DepartureRow({ departure: d, stopId, serverNow, alertsAvailable }: RowProps) {
   const h = d.history;
+  // Its GPS can still be on, so this outranks "Tracking live" and how it usually does.
+  const now = useGhosts();
+  const ghost = now.byTrip.get(d.trip_id);
+  const overdue =
+    d.live.status === "tracking" && serverNow - Date.parse(d.scheduled_at) > OVERDUE_MS;
+  const stuck = !ghost && now.notMoving.has(d.trip_id);
   return (
-    <li className={d.live.status === "canceled" ? "departure departure--canceled" : "departure"}>
+    <li
+      className={`departure ${ghost ? "departure--ghost" : d.live.status === "canceled" ? "departure--canceled" : ""}`}
+    >
       <div className="departure__line">
         <RouteBadge route={d.route} />
         <span className="departure__time">{clockTime(d.scheduled_at)}</span>
-        <span className={`live live--${d.live.status}`}>{LIVE_LABEL[d.live.status]}</span>
-      </div>
-      {d.headsign && <div className="departure__headsign">{destination(d.headsign)}</div>}
-      <div className="departure__history">
-        {h.early && h.late ? (
-          <>
-            {tr("Usually arrives", "Llegada habitual")}{" "}
-            <strong>
-              {clockTime(h.early)}–{clockTime(h.late)}
-            </strong>
-          </>
+        {ghost ? (
+          <GhostTag reason={ghost} />
+        ) : stuck ? (
+          <strong className="stuck-tag">{tr("Not moving", "No se mueve")}</strong>
         ) : (
-          tr("Not enough history for a range yet", "Aún no hay suficientes datos")
-        )}
-        {h.trips_judged >= MIN_TRIPS_FOR_MISS_RATE && h.missed_pct != null && h.missed_pct > 0 && (
-          <span className="departure__miss">
-            {" "}
-            · {Math.round(h.missed_pct)}
-            {tr("% of trips at this time never came", "% de los viajes a esta hora no llegaron")}
+          <span className={overdue ? "live live--late" : `live live--${d.live.status}`}>
+            {overdue ? tr("Late, still coming", "Tarde, en camino") : LIVE_LABEL[d.live.status]}
           </span>
         )}
       </div>
+      {d.headsign && <div className="departure__headsign">{destination(d.headsign)}</div>}
+      {ghost ? (
+        <p className="departure__ghost">{ghostAdvice(ghost)}</p>
+      ) : stuck ? (
+        <p className="departure__stuck">{notMovingAdvice()}</p>
+      ) : (
+        <div className="departure__history">
+          {h.early && h.late ? (
+            <>
+              {tr("Usually arrives", "Llegada habitual")}{" "}
+              <strong>
+                {clockTime(h.early)}–{clockTime(h.late)}
+              </strong>
+            </>
+          ) : (
+            tr("Not enough history for a range yet", "Aún no hay suficientes datos")
+          )}
+          {h.trips_judged >= MIN_TRIPS_FOR_MISS_RATE &&
+            h.missed_pct != null &&
+            h.missed_pct > 0 && (
+              <span className="departure__miss">
+                {" "}
+                · {Math.round(h.missed_pct)}
+                {tr(
+                  "% of trips at this time never came",
+                  "% de los viajes a esta hora no llegaron",
+                )}
+              </span>
+            )}
+        </div>
+      )}
       {alertsAvailable && <AlertButton departure={d} stopId={stopId} />}
     </li>
   );
@@ -226,8 +259,8 @@ function AlertButton({ departure, stopId }: { departure: Departure; stopId: stri
       <summary>{tr("Alert me about this bus", "Avisarme sobre este autobús")}</summary>
       <p>
         {tr(
-          "Notify me of cancellations or missing tracking within 15 minutes of this time.",
-          "Avisarme de cancelaciones o falta de señal en los 15 minutos antes o después de esta hora.",
+          "Notify me if a bus within 15 minutes of this time is canceled, has no GPS signal or stops moving.",
+          "Avisarme si un autobús 15 minutos antes o después de esta hora se cancela, no tiene señal o deja de moverse.",
         )}
       </p>
       <select

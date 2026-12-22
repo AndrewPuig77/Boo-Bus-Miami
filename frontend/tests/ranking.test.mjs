@@ -1,5 +1,6 @@
 // node --experimental-strip-types --test tests/ranking.test.mjs
 import { journeyKey, recommendation, settle, share, tripReasons } from "../src/ranking.ts";
+import { ghostsNow } from "../src/ghosts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -364,4 +365,31 @@ test("a new best trip is announced instead of swapped in", () => {
   assert.equal(held.changed, true);
   assert.equal(held.plan.best, journeyKey(a));
   assert.deepEqual(held.lost, {});
+});
+test("a ghost bus is flagged on its trip and route, however reliable the route usually is", () => {
+  const bus = (vehicle_id, trip_id, route_id) => ({ vehicle_id, trip_id, route_id });
+  const fleet = [bus("1", "a", "8"), bus("2", "b", "8"), bus("3", "c", "12"), bus("4", null, "12")];
+  const issues = {
+    1: { trip_id: "a", reason: "stopped" },
+    3: { trip_id: "earlier trip", reason: "late" },
+    9: { trip_id: "gone", reason: "late" },
+  };
+  const snapshot = { server_time: at(10), issues };
+  const now = ghostsNow(fleet, snapshot, Date.parse(at(11)));
+  assert.deepEqual([...now.byTrip], [["a", "stopped"]]);
+  assert.deepEqual([...now.byRoute], [["8", { ghosts: 1, running: 2 }]]);
+  const stopped = { ...snapshot, not_moving: { 2: "b", 3: "earlier trip" } };
+  assert.deepEqual([...ghostsNow(fleet, stopped, Date.parse(at(11))).notMoving], ["b"]);
+  // Old warnings, or none at all, say nothing about now.
+  assert.equal(ghostsNow(fleet, snapshot, Date.parse(at(20))).byTrip.size, 0);
+  assert.equal(ghostsNow(fleet, null, 0).byRoute.size, 0);
+});
+
+test("a bus that has stopped moving loses its place to a similar trip", () => {
+  const moving = option([ride("A", 32)]),
+    stopped = option([ride("A", 30)]);
+  assert.deepEqual(sorted([moving, stopped]), [stopped, moving]);
+  stopped.legs[0].live.not_moving = true;
+  assert.equal(timing(stopped).tier, 1);
+  assert.deepEqual(sorted([stopped, moving]), [moving, stopped]);
 });

@@ -39,6 +39,9 @@ WALK_SPEED_MS = 1.2
 WALK_DETOUR = 1.25
 WALK_RADIUS_M = 800  # about a 12-minute walk to or from a stop
 WALK_STOPS = 12  # nearest stops considered at each end
+# When someone agrees to a longer walk: up to an hour in all, and more stops at each end.
+MAX_WALK_S = 3600
+FAR_STOPS = 24
 TOO_CLOSE_M = 400  # closer than this, walking beats waiting for a bus
 
 TRANSFER_RADIUS_M = 250  # how far you'd walk between two buses
@@ -71,6 +74,30 @@ WHERE s.feed_version_id = %(v)s AND ST_DWithin(s.geom, here.pt, %(radius)s)
   AND (NOT %(accessible)s OR s.wheelchair IS TRUE)
 ORDER BY s.geom <-> here.pt
 LIMIT %(limit)s
+"""
+
+# The closest stop for each route and direction, so a longer walk reaches buses that the
+# nearest stops don't have.
+FAR_ROUTE_STOPS = """
+WITH here AS (SELECT ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography AS pt),
+near AS (
+    SELECT s.stop_id, ST_Distance(s.geom, here.pt) AS distance_m,
+           ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon
+    FROM stops s, here
+    WHERE s.feed_version_id = %(v)s AND ST_DWithin(s.geom, here.pt, %(radius)s)
+      AND (NOT %(accessible)s OR s.wheelchair IS TRUE)
+),
+served AS (
+    SELECT DISTINCT near.stop_id, near.distance_m, near.lat, near.lon, t.route_id, t.direction_id
+    FROM near
+    JOIN stop_times st ON st.feed_version_id = %(v)s AND st.stop_id = near.stop_id
+    JOIN trips t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
+),
+closest AS (
+    SELECT DISTINCT ON (route_id, direction_id) stop_id, distance_m, lat, lon
+    FROM served ORDER BY route_id, direction_id, distance_m, stop_id
+)
+SELECT DISTINCT stop_id, distance_m, lat, lon FROM closest ORDER BY distance_m LIMIT %(limit)s
 """
 
 # Shared start: the stops near each end (with walking time) and every bus you could
@@ -233,19 +260,26 @@ ORDER BY r.i, st.stop_sequence
 """
 
 
-async def near_stops(pool, version: int, lat: float, lon: float, accessible: bool) -> list[dict]:
-    rows = await fetch_all(
-        pool,
-        NEAR_STOPS,
-        {
-            "v": version,
-            "lat": lat,
-            "lon": lon,
-            "radius": WALK_RADIUS_M,
-            "limit": WALK_STOPS,
-            "accessible": accessible,
-        },
-    )
+async def near_stops(
+    pool, version: int, lat: float, lon: float, accessible: bool, far_walk_s: int = 0
+) -> list[dict]:
+    """Stops within a short walk or, with far_walk_s, also those a longer walk reaches."""
+    params = {
+        "v": version,
+        "lat": lat,
+        "lon": lon,
+        "radius": WALK_RADIUS_M,
+        "limit": WALK_STOPS,
+        "accessible": accessible,
+    }
+    rows = await fetch_all(pool, NEAR_STOPS, params)
+    if far_walk_s:
+        radius = max(WALK_RADIUS_M, far_walk_s * WALK_SPEED_MS / WALK_DETOUR)
+        far = {**params, "radius": radius, "limit": FAR_STOPS - len(rows)}
+        known = {r["stop_id"] for r in rows}
+        rows += [
+            r for r in await fetch_all(pool, FAR_ROUTE_STOPS, far) if r["stop_id"] not in known
+        ]
     for r in rows:
         r["walk_s"] = walk_seconds(r["distance_m"])
     return rows
@@ -261,14 +295,25 @@ def ride_rows(rows: list[dict], legs: int) -> list[list[tuple]]:
     return [[ride(r, n) for n in range(1, legs + 1)] for r in rows]
 
 
-async def measure_walks(request, start: tuple, end: tuple, origin: list, dest: list) -> None:
-    """Replace the estimated walks to and from stops with real ones, where known."""
+async def measure_walks(
+    request, start: tuple, end: tuple, origin: list, dest: list, far: bool
+) -> tuple[list, list]:
+    """Replace the estimated walks to and from stops with real ones, where known.
+
+    Over a long walk a straight line can cross a bay, so there only real paths count.
+    """
     stops = [*origin, *dest]
     found = await walking.distances(request, [start, end], [(s["lat"], s["lon"]) for s in stops])
     for i, s in enumerate(stops):
         metres = found[0 if i < len(origin) else 1][i]
+        s["measured"] = metres is not None
         if metres is not None:
             s["walk_s"] = path_seconds(metres)
+    if not far or not request.app.state.settings.walk_router_url:
+        return origin, dest
+    if not any(s["measured"] for s in stops):
+        raise HTTPException(503, "Longer walks can't be checked right now")
+    return [s for s in origin if s["measured"]], [s for s in dest if s["measured"]]
 
 
 async def plan_day(
@@ -281,6 +326,7 @@ async def plan_day(
     max_walk_s: int,
     mode: str,
     accessible: bool,
+    far: bool,
 ) -> dict:
     """Options on one service day's schedule, or a note on why there are none."""
     version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
@@ -289,11 +335,21 @@ async def plan_day(
     v = version[0]["id"]
     origin_stops = await near_stops(pool, v, *start, accessible)
     dest_stops = await near_stops(pool, v, *end, accessible)
+    far_walk_s = max_walk_s if far else 0
+    if far:
+        # Look farther only at an end with no stops; at both if stops weren't the problem.
+        neither_empty = bool(origin_stops and dest_stops)
+        if neither_empty or not origin_stops:
+            origin_stops = await near_stops(pool, v, *start, accessible, far_walk_s)
+        if neither_empty or not dest_stops:
+            dest_stops = await near_stops(pool, v, *end, accessible, far_walk_s)
     if not origin_stops:
         return {"options": [], "note": "no_stops_near_start"}
     if not dest_stops:
         return {"options": [], "note": "no_stops_near_end"}
-    await measure_walks(request, start, end, origin_stops, dest_stops)
+    origin_stops, dest_stops = await measure_walks(
+        request, start, end, origin_stops, dest_stops, far
+    )
 
     origin = service_day_origin(day)
     now_s = int((now - origin).total_seconds())
@@ -305,7 +361,8 @@ async def plan_day(
         "d_stops": [s["stop_id"] for s in dest_stops],
         "d_walk": [s["walk_s"] for s in dest_stops],
         "now": now_s,
-        "board_by": now_s + int(BOARD_WITHIN.total_seconds()),
+        # A long walk to the stop shouldn't use up the time to look for a bus.
+        "board_by": now_s + int(BOARD_WITHIN.total_seconds()) + far_walk_s,
         "arrive_by": now_s + int(ARRIVE_WITHIN.total_seconds()),
         "per_route": FIRST_BUSES_PER_ROUTE,
         "xfer_radius": TRANSFER_RADIUS_M,
@@ -517,7 +574,7 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     mode = await current_mode(redis)
     by_trip: dict[str, dict] = {}
     delays: dict[str, int] = {}
-    issues = {}
+    issues, slow = {}, {}
     if mode != "down":
         max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
@@ -526,6 +583,7 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             snapshot = await trips.vehicle_delays(request)
             delays = snapshot["delays"]
             issues = snapshot.get("issues", {})
+            slow = snapshot.get("not_moving", {})
         except RedisError:
             mode = "down"
     # How late each route and direction is running right now, from its buses on the road.
@@ -592,6 +650,8 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
         issue = issues.get(vehicle["vehicle_id"]) if vehicle else None
         if issue and issue["trip_id"] == leg["trip_id"]:
             leg["live"]["ghost_reason"] = issue["reason"]
+        elif vehicle and slow.get(vehicle["vehicle_id"]) == leg["trip_id"]:
+            leg["live"]["not_moving"] = True
         if (
             mode == "live"
             and status == "not_tracking"
@@ -635,7 +695,8 @@ async def plan(
     from_lon: float = Query(ge=-180, le=180),
     to_lat: float = Query(ge=-90, le=90),
     to_lon: float = Query(ge=-180, le=180),
-    max_walk_s: int = Query(default=2100, ge=0, le=2100),
+    max_walk_s: int = Query(default=2100, ge=0, le=MAX_WALK_S),
+    far: bool = False,
     transit: Literal["all", "bus", "metro"] = "all",
     accessible: bool = False,
 ) -> dict:
@@ -674,6 +735,7 @@ async def plan(
             max_walk_s,
             transit,
             accessible,
+            far,
         )
         options.extend(found["options"])
         note = note or found["note"]
