@@ -1,3 +1,4 @@
+import type { Preferences } from "./ranking";
 import { tr } from "./language";
 // Shapes of the backend's responses (backend/app/api) and small fetch helpers.
 
@@ -238,6 +239,7 @@ export interface Place {
 }
 
 export interface PlanStop {
+  wheelchair?: boolean | null;
   stop_id: string;
   name: string | null;
   code: string | null;
@@ -254,6 +256,7 @@ export interface WalkLeg {
 }
 
 export interface RideLeg {
+  wheelchair?: boolean | null;
   type: "bus";
   trip_id: string;
   route: RouteInfo;
@@ -261,14 +264,15 @@ export interface RideLeg {
   direction_id: number | null;
   headsign: string | null;
   last_stop: string | null;
-  board: PlanStop & { at: string };
-  alight: PlanStop & { at: string };
+  board: PlanStop & { at: string; delays_s?: number[] };
+  alight: PlanStop & { at: string; delays_s?: number[] };
   stops: number;
   path: [number, number][]; // [lat, lon] of each stop on the ride
   record: {
     grade: Grade | null;
     judged: number;
     showed_up_pct: number | null;
+    on_time_pct?: number | null;
     ghost_pct: number | null;
     typical_delay_s: number | null;
   } | null;
@@ -279,6 +283,7 @@ export interface RideLeg {
     vehicle_id: string | null;
     delay_s: number | null;
     route_running_late_s: number | null;
+    gps_age_s?: number | null;
   };
 }
 
@@ -311,9 +316,9 @@ export interface LatLon {
 
 export const fetchPlaces = (query: string, signal?: AbortSignal) =>
   getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
-export const fetchPlan = (from: LatLon, to: LatLon, maxWalk: number, signal?: AbortSignal) =>
+export const fetchPlan = (from: LatLon, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
   getJson<Plan>(
-    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${maxWalk * 60}`,
+    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}`,
     signal,
   );
 

@@ -22,7 +22,7 @@ departures AS (
            coalesce(st.departure_secs, st.arrival_secs) AS dep
     FROM starts p
     JOIN stop_times st ON st.feed_version_id = %(v)s AND st.stop_id = p.stop_id
-    JOIN trips t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
+    JOIN eligible t ON t.feed_version_id = st.feed_version_id AND t.trip_id = st.trip_id
     JOIN services ON services.service_id = t.service_id
     WHERE coalesce(st.departure_secs, st.arrival_secs) BETWEEN p.ready AND %(until)s
     ORDER BY p.stop_id, t.route_id, t.direction_id, dep, st.stop_sequence
@@ -45,6 +45,7 @@ FROM stops a
 JOIN stops b ON b.feed_version_id = a.feed_version_id
     AND ST_DWithin(a.geom, b.geom, %(xfer_radius)s)
 WHERE a.feed_version_id = %(v)s AND a.stop_id = ANY(%(ids)s)
+  AND (NOT %(accessible)s OR (a.wheelchair AND b.wheelchair))
 """
 
 

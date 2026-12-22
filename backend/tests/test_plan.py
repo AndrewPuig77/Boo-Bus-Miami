@@ -10,6 +10,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import psycopg
 import pytest
 import redis
 from fastapi.testclient import TestClient
@@ -42,10 +43,16 @@ FILES = {
     "routes.txt": "route_id,route_short_name,route_long_name,route_type\n"
     "RA,10,AY,3\nRB,20,BEE,3\nRC,30,SEA,3\n"
     + "".join(f"RZ{i},Z{i},Link,{1 if i == 1 else 3}\n" for i in range(4)),
-    "stops.txt": "stop_id,stop_name,stop_lat,stop_lon\n"
-    + "".join(f"{s},Stop {s},{lat},{lon}\n" for s, (lat, lon) in STOPS.items()),
-    "trips.txt": "route_id,service_id,trip_id,direction_id,trip_headsign,shape_id\n"
-    + "".join(f"{r},WK,{t},0,To {stops[-1][0]},SH1\n" for t, (r, stops) in TRIPS.items()),
+    "stops.txt": "stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding\n"
+    + "".join(
+        f"{s},Stop {s},{lat},{lon},{0 if s == 'XB' else 1}\n" for s, (lat, lon) in STOPS.items()
+    ),
+    "trips.txt": "route_id,service_id,trip_id,direction_id,trip_headsign,"
+    "shape_id,wheelchair_accessible\n"
+    + "".join(
+        f"{r},WK,{t},0,To {stops[-1][0]},SH1,{2 if t == 'TZ1' else 1}\n"
+        for t, (r, stops) in TRIPS.items()
+    ),
     "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
     + "".join(
         f"{t},{hm}:00,{hm}:00,{s},{i + 1}\n"
@@ -174,6 +181,8 @@ def test_plan_live_states(client, redis_url, monkeypatch):
     body = client.get("/api/plan", params={**START, **END}).json()
     assert body["mode"] == "live"
     # RA's bus is out; RB has buses out but not yet this trip's; RC never reports at all.
+    live = body["options"][0]["legs"][1]["live"]
+    assert live["gps_age_s"] is not None and live["gps_age_s"] >= 0
     assert states(body) == {"10": "tracking", "20": "scheduled", "30": "untracked"}
 
     monkeypatch.setattr(plan, "NOT_TRACKING_WITHIN", timedelta(hours=1))
@@ -197,3 +206,60 @@ def test_four_rides(client):
     option = options[0]
     assert option["transfers"] == 3 and option["walk_s"] == 0
     assert [leg["route_type"] for leg in option["legs"] if leg["type"] == "bus"] == [3, 1, 3, 3]
+
+
+def test_comparable_stop_history(schedule):
+    target = datetime.fromisoformat("2026-12-07T08:10:00-05:00")
+    with psycopg.connect(schedule) as conn:
+        conn.execute("CREATE TEMP TABLE stop_arrivals (LIKE public.stop_arrivals)")
+        for days, minutes, direction, delay in (
+            (7, 0, 0, 30),
+            (14, 60, 0, 40),
+            (7, 61, 0, 50),
+            (6, 0, 0, 60),
+            (7, 0, 1, 70),
+            (98, 0, 0, 80),
+            (0, 0, 0, 90),
+        ):
+            at = target - timedelta(days=days) + timedelta(minutes=minutes)
+            conn.execute(
+                """INSERT INTO stop_arrivals
+                (service_date, trip_id, stop_sequence, stop_id, route_id, direction_id,
+                 scheduled_at, observed_at, delay_s)
+                VALUES (%s, 'T', 1, 'S', 'R', %s, %s, %s, %s)""",
+                (at.date(), direction, at, at + timedelta(seconds=delay), delay),
+            )
+        rows = conn.execute(
+            plan.STOP_HISTORY,
+            {
+                "routes": ["R"],
+                "dirs": [0],
+                "stops": ["S"],
+                "times": [target],
+                "since": target.date() - timedelta(days=90),
+                "now": target,
+            },
+        ).fetchall()
+        assert rows == [(1, [30, 40])]
+
+
+def test_access_and_transit_filters(client):
+    def options(start="A1", end="B2", **filters):
+        params = dict(
+            from_lat=STOPS[start][0],
+            from_lon=STOPS[start][1],
+            to_lat=STOPS[end][0],
+            to_lon=STOPS[end][1],
+            **filters,
+        )
+        return client.get("/api/plan", params=params).json()["options"]
+
+    assert len(options(transit="bus")) == 2
+    assert not options(transit="metro")
+    (direct,) = options(accessible=True, transit="bus")
+    ride = direct["legs"][1]
+    assert ride["trip_id"] == "TC1"
+    assert ride["wheelchair"] and ride["board"]["wheelchair"] and ride["alight"]["wheelchair"]
+    assert options("Z1", "Z2", transit="metro")
+    assert not options("Z1", "Z2", transit="metro", accessible=True)
+    assert not options("Z0", "Z4", transit="bus")

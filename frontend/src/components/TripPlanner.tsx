@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
 import {
@@ -12,8 +13,16 @@ import {
 import type { Planner } from "../usePlanner";
 import { GradeBadge } from "./GradeBadge";
 import { PlaceField } from "./PlaceField";
-import { RideIcon, TripSummary, TripControls, WalkReview, atTime } from "./TripChoice";
-import { timing } from "../ranking";
+import {
+  ScoreDetails,
+  RideIcon,
+  TripSummary,
+  AccessChoices,
+  TripControls,
+  WalkReview,
+  atTime,
+} from "./TripChoice";
+import { timing, liveDelay, recommendation } from "../ranking";
 import type { LatLon } from "../api";
 
 interface Props {
@@ -166,7 +175,7 @@ function Steps({
             </div>
             <div>
               {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
-              {leg.live.status === "tracking" && leg.live.delay_s !== null && (
+              {liveDelay(leg) != null && leg.live.delay_s !== null && (
                 <span className="steps__live">
                   {" "}
                   {tr("· now", "· ahora")} {delayText(leg.live.delay_s)}
@@ -194,6 +203,15 @@ function Steps({
 /** "Where to?": trips from here (or anywhere) to a place, best first, as steps in order. */
 export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
   const { from, setFrom, to, setTo, setPicking, state, selected, setSelected, refresh } = planner;
+  const [expanded, setExpanded] = useState<PlanOption | null>(null);
+  const filtered =
+    state.status === "done" &&
+    state.plan.note !== "no_schedule" &&
+    (planner.preferences.accessible || planner.preferences.transit !== "all");
+  const best =
+    state.status === "done"
+      ? recommendation(state.plan.options, planner.preferences.night)
+      : undefined;
 
   return (
     <section className="planner" aria-label={tr("Plan a trip", "Planear viaje")}>
@@ -215,12 +233,16 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
       />
 
       <Shortcuts planner={planner} />
-      <TripControls planner={planner} />
+      <AccessChoices planner={planner} />
+      <details className="trip-settings">
+        <summary>{tr("Walking & sorting", "Caminata y orden")}</summary>
+        <TripControls planner={planner} />
+      </details>
       {state.status === "locating" && (
         <p className="planner__status">{tr("Finding your location…", "Buscando tu ubicación…")}</p>
       )}
       {state.status === "loading" && (
-        <p className="planner__status">{tr("Finding buses…", "Buscando autobuses…")}</p>
+        <p className="planner__status">{tr("Finding trips…", "Buscando viajes…")}</p>
       )}
       {state.status === "error" && (
         <p className="planner__status planner__status--error" role="alert">
@@ -240,7 +262,21 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
           </button>
         </p>
       )}
+      {state.status === "done" && !state.plan.options.length && filtered && (
+        <p role="status" className="planner__status">
+          {planner.preferences.accessible
+            ? tr(
+                "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
+                "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
+              )
+            : tr(
+                "No trips match these choices. Try another type of transit or allow more walking.",
+                "No hay viajes con estas opciones. Prueba otro transporte o permite caminar más.",
+              )}
+        </p>
+      )}
       {state.status === "done" &&
+        !filtered &&
         !state.plan.options.length &&
         (!state.plan.note || state.plan.note === "no_buses") && (
           <p role="status" className="planner__status">
@@ -260,24 +296,18 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
         </p>
       )}
       {state.status === "done" &&
+        !filtered &&
         state.plan.note &&
         state.plan.note !== "walk" &&
         state.plan.note !== "no_buses" && (
           <p className="planner__status">{NOTES[state.plan.note]}</p>
         )}
 
-      {state.status === "done" && state.plan.options.length > 0 && (
+      {state.status === "done" && best && (
         <>
-          <details className="rank-help">
-            <summary>{tr("How trips are ranked", "Cómo se ordenan los viajes")}</summary>
-            {tr(
-              "Green starts with an A or B grade. Missing tracking near departure, 10% or more no-shows or over 5 minutes late moves it to amber. Red means D, F or over 15 minutes late. Mixed rides and unknown grades are amber. Arrival estimates assume current delays continue. Night mode prioritizes shorter walks within groups. Walking times are approximate.",
-              "Verde indica A o B. Pasa a ámbar si falta señal cerca de la salida, si el 10% o más no llega o si hay más de 5 minutos de retraso. Rojo indica D, F o más de 15 minutos de retraso. Viajes mixtos o sin nota aparecen en ámbar. Suponemos que los retrasos se mantienen. De noche priorizamos caminar menos en cada grupo. Caminatas estimadas.",
-            )}
-          </details>
           <ul className="trips" aria-label={tr("Trip options", "Opciones de viaje")}>
             {state.plan.options.map((option, i) => {
-              const open = selected === i;
+              const open = selected === i && expanded === option;
               const notes = alerts(option);
               return (
                 <li key={i} className={`trip ${open ? "trip--open" : ""}`}>
@@ -285,21 +315,27 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                     type="button"
                     className="trip__head"
                     aria-expanded={open}
-                    onClick={() => setSelected(open ? null : i)}
+                    onClick={() => {
+                      setExpanded(open ? null : option);
+                      setSelected(open ? null : i);
+                    }}
                   >
-                    <TripSummary
-                      option={option}
-                      first={timing(state.plan.options[0]).arrive}
-                      fastest={Math.min(...state.plan.options.map((o) => timing(o).arrive))}
-                    />
-                    {notes.map((n) => (
-                      <span key={n.text} className={`trip__alert trip__alert--${n.tone}`}>
-                        {n.text}
-                      </span>
-                    ))}
+                    <TripSummary option={option} best={best} />
                   </button>
                   {open && (
                     <div className="trip__body">
+                      <strong>
+                        {tr("Trip time", "Duración")} ·{" "}
+                        {minutes((timing(option).arrive - timing(option).leave) / 1000)}
+                      </strong>
+                      {notes.map((n) => (
+                        <p
+                          key={n.text}
+                          className={n.tone === "warn" ? "trip__alert--warn" : "trip__alert--good"}
+                        >
+                          {n.text}
+                        </p>
+                      ))}
                       <Steps
                         option={option}
                         from={state.from}
@@ -315,12 +351,21 @@ export function TripPlanner({ planner, onShowOnMap, onFollow }: Props) {
                             {tr("Follow my bus", "Seguir mi autobús")}
                           </button>
                         )}
+                      <ScoreDetails option={option} />
                     </div>
                   )}
                 </li>
               );
             })}
           </ul>
+          <details className="rank-help">
+            <summary>{tr("How trips are ranked", "Cómo se ordenan los viajes")}</summary>
+            {tr(
+              "Green starts at 80, amber at 60. Missing route history keeps a ride amber. Green requires transfer data for connections. We compare 30 days of service and up to 90 days of arrivals at the same stop, direction and weekday within one hour. The score is a guide, not an arrival probability.",
+              "Verde desde 80, ámbar desde 60. Sin historial de ruta se indica ámbar. Las conexiones requieren datos para aparecer en verde. Usamos 30 días de servicio y hasta 90 días de llegadas en la misma parada, dirección y día de la semana, con una hora de margen. La nota es orientativa.",
+            )}
+          </details>
+
           <p className="planner__footer">
             {tr(
               "Times use available vehicle delays ·",
