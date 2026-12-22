@@ -1,13 +1,29 @@
 # SITE_ADDRESS is ":80" for plain HTTP (local, or the server before it has a domain).
 # Set it to a domain name and Caddy fetches and renews an HTTPS certificate itself.
+{
+	servers {
+		# Tailscale Funnel reaches Caddy from a local address and passes on the visitor's.
+		trusted_proxies static private_ranges
+	}
+}
+
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 
+	# The largest real request is one alert, well under this.
+	request_body {
+		max_size 16KB
+	}
+
 	handle /api/* {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 	handle /ws/* {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 	handle /health {
 		reverse_proxy api:8000
@@ -26,6 +42,14 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+		# Run only this site's own scripts, and never inside another site's page. Map tiles
+		# come from OpenStreetMap. Leaflet's markers need inline styles. Older Safari needs
+		# the WebSocket address spelled out.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' wss://{hostport} ws://{hostport}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Frame-Options DENY
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
+		# Browsers ignore this on plain HTTP, so local use still works.
+		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
 }

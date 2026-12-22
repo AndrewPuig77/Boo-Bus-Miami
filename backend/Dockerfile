@@ -15,4 +15,8 @@ COPY app ./app
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 
+# Nothing here needs root or writes to /app.
+RUN useradd --system --no-create-home app
+USER app
+
 CMD ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

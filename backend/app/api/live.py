@@ -118,7 +118,8 @@ async def feed_statuses(redis: Redis) -> dict[str, dict]:
         feeds[name] = {
             "last_attempt": status.get("last_attempt") or None,
             "last_ok": status.get("last_ok") or None,
-            "last_error": status.get("last_error") or None,
+            # The details (which can quote the feed's reply) stay in the worker's log.
+            "last_error": "failed" if status.get("last_error") else None,
         }
     return dict(sorted(feeds.items()))
 
