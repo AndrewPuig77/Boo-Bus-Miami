@@ -152,6 +152,12 @@ Each finished trip gets one outcome:
 - Place search: [Nominatim](https://nominatim.org/), with OpenStreetMap data. Searches run
   only when submitted, at most one a second, and are cached, as its
   [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks.
+- Walking paths: [OSRM](https://routing.openstreetmap.de/about.html) run by FOSSGIS, with OpenStreetMap
+  data.
+
+Any license or permission given for this repository covers only its own code, not Swiftly's data.
+That data belongs to Swiftly, is subject to its terms, and isn't included here. Running the project
+needs your own Swiftly API key. Tests use made-up data.
 
 This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
 Miami-Dade Transit, or Swiftly.
