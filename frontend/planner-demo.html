@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ghost Bus Miami · Planner demo</title>
+<title>Boo Bus Miami · Planner demo</title>
 <style>
 body#demo {background:#10232c; height:auto; margin:0; padding:24px 12px; min-height:100dvh}
 #demo main {margin:auto; background:var(--bg); border-radius:24px; max-width:820px; padding:24px}
@@ -17,7 +17,7 @@ body#demo {background:#10232c; height:auto; margin:0; padding:24px 12px; min-hei
 #demo #choices{display:flex;flex-direction:column}
 @media(max-width:500px){body#demo{padding:0}#demo main {padding:16px;border-radius:0;min-height:100dvh}}
 </style>
-<body id="demo"><main><header><small>GHOST BUS MIAMI · SIMULATED TRIPS</small>
+<body id="demo"><main><header><small>BOO BUS MIAMI · SIMULATED TRIPS</small>
 <h1>Downtown → Market</h1>
 <p>Tap a trip for directions.</p>
 </header><nav style="display:flex;gap:16px;margin-bottom:14px"><a href="?">Trips</a><a href="?places">Places</a><a href="?settings">Settings</a></nav><div id="choices" class="demo-zoom"></div></main>
@@ -80,11 +80,11 @@ const field=(label,value,onChange,allowMe,origin)=>React.createElement(PlaceFiel
 return React.createElement(React.Fragment,null,field("From",a,setA,true),field("To",b,setB,false,a?.kind==="me"?undefined:a))}
 applyDisplay();
 const settingsDemo=location.search.includes("settings");
-if(settingsDemo){document.querySelector("h1").textContent="Settings";document.querySelector("header small").textContent="GHOST BUS MIAMI";document.querySelector("header p").textContent="Personalize the app.";}
+if(settingsDemo){document.querySelector("h1").textContent="Settings";document.querySelector("header small").textContent="BOO BUS MIAMI";document.querySelector("header p").textContent="Personalize the app.";}
 const searchDemo=location.search.includes("places");
 if(searchDemo){
 document.querySelector("h1").textContent="Find a place";
-document.querySelector("header small").textContent="GHOST BUS MIAMI · PLACE SEARCH";
+document.querySelector("header small").textContent="BOO BUS MIAMI · PLACE SEARCH";
 document.querySelector("header p").textContent="Try Publix or pizza. Tap a pin to confirm.";
 document.head.insertAdjacentHTML("beforeend","<style>#demo #choices .place{display:block;margin-bottom:18px}</style>")}
 createRoot(document.querySelector("#choices")).render(React.createElement(settingsDemo?Settings:searchDemo?SearchDemo:Demo))

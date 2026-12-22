@@ -56,7 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await relay
             await app.state.redis.aclose()
 
-    app = FastAPI(title="Ghost Bus Miami API", lifespan=lifespan)
+    app = FastAPI(title="Boo Bus Miami API", lifespan=lifespan)
     app.add_middleware(Limits)
     app.include_router(live.router)
     app.include_router(schedule.router)

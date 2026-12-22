@@ -1,4 +1,4 @@
-# Ghost Bus Miami
+# Boo Bus Miami
 
 [![CI](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml)
 
@@ -20,7 +20,7 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 Recorded on December 14, 2026, running locally against real Miami-Dade data
 ([MP4 version](docs/demo/ghost-bus-miami-demo.mp4)):
 
-![Ghost Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
+![Boo Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
 
 1. The live map: about 400 buses, each colored by how late it is, with the key in the bottom bar.
 2. How the day's buses actually did: of 2,258 trips checked, 93% showed up, 5% were no-shows and

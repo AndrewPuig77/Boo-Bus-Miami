@@ -324,6 +324,7 @@ export function TripSummary({
       )}
       {note && <span className="trip-note">{note}</span>}
       <span className="trip-reasons">
+        {tier > 0 && tags.some((t) => reasonLabels[t][0] > 0) && <b>{tr("Why:", "Motivo:")}</b>}
         {tags.map((reason) => {
           const [riskLevel, label] = reasonLabels[reason];
           return (

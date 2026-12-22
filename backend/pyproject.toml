@@ -1,7 +1,7 @@
 [project]
 name = "ghost-bus-miami-backend"
 version = "0.1.0"
-description = "API and ingestion worker for Ghost Bus Miami"
+description = "API and ingestion worker for Boo Bus Miami"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",
