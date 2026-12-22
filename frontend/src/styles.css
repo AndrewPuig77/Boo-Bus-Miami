@@ -2282,3 +2282,5 @@ details[open] > .section__title::after {
 }
 .picker__option > span:not(.route-badge, .picker__count) { min-width:0; overflow-wrap:anywhere; }
 :root[data-text="largest"] .picker__option { flex-wrap:wrap; }
+.longer-walk { display:grid; gap:10px; font-size:17px; line-height:1.4; }
+.longer-walk p { margin:0; }

@@ -13,6 +13,7 @@ import {
 } from "../api";
 import { endpointName, type Planner } from "../usePlanner";
 import { notMovingAdvice } from "./GhostTag";
+import { LongerWalk } from "./LongerWalk";
 import { PlaceField } from "./PlaceField";
 import {
   ScoreDetails,
@@ -486,8 +487,8 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
         (!state.plan.note || state.plan.note === "no_buses") && (
           <p role="status" className="planner__status">
             {tr(
-              "No reachable trips within your walking limit. Try more walking or refresh.",
-              "No hay viajes con ese límite a pie. Aumenta el límite o actualiza.",
+              "No trips leave in the next 90 minutes from stops a short walk away.",
+              "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
             )}
           </p>
         )}
@@ -507,6 +508,23 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
         state.plan.note !== "no_buses" && (
           <p className="planner__status">{NOTES[state.plan.note]}</p>
         )}
+
+      {state.status === "done" &&
+        !state.savedAt &&
+        !options.length &&
+        p.walk > 0 &&
+        !!state.plan.note?.match(/^no_(stops|buses)/) && (
+          <LongerWalk planner={planner} state={state} />
+        )}
+      {state.status === "done" && planner.farther > 0 && options.length > 0 && !opened && (
+        <p className="planner__status">
+          {tr("Showing trips with up to", "Viajes con hasta")} {planner.farther}{" "}
+          {tr("min of walking.", "min a pie.")}{" "}
+          <button type="button" className="link-button" onClick={() => planner.walkFarther(0)}>
+            {tr("Back to shorter walks", "Volver a menos caminata")}
+          </button>
+        </p>
+      )}
 
       {!best && busProblems}
       {state.status === "done" && best && reference && (

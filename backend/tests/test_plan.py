@@ -490,5 +490,44 @@ def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, route
         return [[3000]]
 
     monkeypatch.setattr(walking, "distances", far)
-    monkeypatch.setattr(plan, "measure_walks", lambda *_: plan.asyncio.sleep(0))
+
+    async def unmeasured(request, start, end, origin, dest, far):
+        return origin, dest
+
+    monkeypatch.setattr(plan, "measure_walks", unmeasured)
     assert client.get("/api/plan", params=near).json()["note"] != "walk"
+
+
+def test_a_longer_walk_reaches_farther_stops(client):
+    # About 1.7 km north of B2, the last stop: beyond a short walk, within a long one.
+    params = {**START, "to_lat": 25.8553, "to_lon": -80.2600, "max_walk_s": 3600}
+    assert client.get("/api/plan", params=params).json()["note"] == "no_stops_near_end"
+
+    far = client.get("/api/plan", params={**params, "far": True}).json()
+    assert far["note"] is None
+    [first, *_] = far["options"]
+    assert first["legs"][-2]["alight"]["stop_id"] == "B2"
+    assert 25 * 60 <= first["walk_s"] <= 35 * 60
+
+    # The limit still applies, and an hour is the most anyone can ask for.
+    short = client.get("/api/plan", params={**params, "far": True, "max_walk_s": 600}).json()
+    assert short["options"] == [] and short["note"] == "no_stops_near_end"
+    assert client.get("/api/plan", params={**params, "max_walk_s": 3601}).status_code == 422
+
+
+def test_a_longer_walk_needs_a_real_path(client, router, monkeypatch):
+    params = {**START, "to_lat": 25.8553, "to_lon": -80.2600, "max_walk_s": 3600, "far": True}
+    assert client.get("/api/plan", params=params).json()["options"]
+
+    # A stop across the water: near in a straight line, with no way to walk there.
+    async def no_way(_, ends, stops):
+        return [[600] * len(stops), [None] * len(stops)]
+
+    monkeypatch.setattr(walking, "distances", no_way)
+    assert client.get("/api/plan", params=params).json()["options"] == []
+
+    async def not_answering(_, ends, stops):
+        return [[None] * len(stops) for _ in ends]
+
+    monkeypatch.setattr(walking, "distances", not_answering)
+    assert client.get("/api/plan", params=params).status_code == 503

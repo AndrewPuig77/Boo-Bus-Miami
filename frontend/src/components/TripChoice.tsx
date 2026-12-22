@@ -85,7 +85,7 @@ export function TripControls({ planner }: { planner: Planner }) {
           <label>
             {tr("Total walk limit", "Máximo a pie")}
             <select value={p.walk} onChange={(e) => change({ ...p, walk: Number(e.target.value) })}>
-              {[5, 10, 15, 20, 25, 30, 35].map((n) => (
+              {[5, 10, 15, 20, 25, 30, 35, 45, 60].map((n) => (
                 <option key={n} value={n}>
                   {n} min
                 </option>

@@ -5,9 +5,13 @@ export type Preferences = {
   transit: "all" | "bus" | "metro";
   accessible: boolean;
   walk: number;
+  /** Look at stops beyond a short walk, for this trip only. */
+  far?: boolean;
   night: boolean;
   priority: Priority;
 };
+/** The longest total walk the planner offers. */
+export const MAX_WALK_MIN = 60;
 export const defaults: Preferences = {
   transit: "all",
   accessible: false,

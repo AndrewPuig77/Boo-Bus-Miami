@@ -61,7 +61,7 @@ const fresh=rank(current,preferences),shown=React.useRef(null),wanted=JSON.strin
 const [,redraw]=React.useState(0);
 if(shown.current?.wanted!==wanted)shown.current={wanted,plan:fresh};
 const held=settle(shown.current.plan,fresh);
-const planner={newer:held.changed,lost:held.lost,updating:false,check(){},setFrom(){},setTo(){},setPicking(){},showNewer:()=>{shown.current={wanted,plan:fresh};setSelected(null);redraw(n=>n+1)},refresh:()=>recheck(true),from:{...stop,kind:"place"},to:{...end,kind:"place"},selected,setSelected,preferences,changePreferences:p=>{setSelected(null);set(p)},state:{status:"done",from:stop,to:end,plan:held.plan}};
+const planner={farther:0,walkFarther(){},newer:held.changed,lost:held.lost,updating:false,check(){},setFrom(){},setTo(){},setPicking(){},showNewer:()=>{shown.current={wanted,plan:fresh};setSelected(null);redraw(n=>n+1)},refresh:()=>recheck(true),from:{...stop,kind:"place"},to:{...end,kind:"place"},selected,setSelected,preferences,changePreferences:p=>{setSelected(null);set(p)},state:{status:"done",from:stop,to:end,plan:held.plan}};
 const pos=[25.774,-80.193],el=React.createElement;
 const bus={vehicle_id:"Demo",trip_id:"8",route_id:"8",lat:pos[0],lon:pos[1],gps_ts:new Date().toISOString(),bearing:null,speed:null};
 const active=following?.legs.find(l=>l.type==="bus"&&l.route_type===3);
