@@ -50,7 +50,9 @@ Recorded on December 14, 2026, running locally against real Miami-Dade data
 - **Trip planner.** Type where you're going (or tap the map) and get the buses that take you there, with at most one transfer, as steps in order. Each trip warns you if its bus isn't on the road yet, its route is running late, or it often doesn't show up
 - **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses
 - **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode
-- **Commute alerts.** A browser notification if your bus is canceled or no bus is tracking it
+- **Problem buses in plain words.** A bus that hasn't moved in 30 minutes ("Not moving 30+ min"), or is that late ("Very late"), is flagged at stops, on routes and in trips, however good its record
+- **Early warning.** A bus stopped mid-route for 15 minutes is shown as "Not moving". The limit comes from saved history: after 10 minutes, nearly half were moving again within 5 more
+- **Commute alerts.** A browser notification if your bus is canceled, no bus is tracking it or it stops moving
 - **Works on a weak signal.** The site still opens with no connection, showing the last buses loaded and your saved trip
 
 ## How it works

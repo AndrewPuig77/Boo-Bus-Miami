@@ -6,7 +6,7 @@ a fake sender records what would have been.
 """
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import psycopg
 import pytest
@@ -20,7 +20,7 @@ from app.alerts.push import allowed_endpoint
 from app.api import alerts as alerts_api
 from app.api.main import create_app
 from app.config import Settings
-from tests.test_detection_job import loaded  # noqa: F401  (fixture)
+from tests.test_detection_job import LAT, STOP_LONS, loaded  # noqa: F401  (fixture)
 
 MONDAY = date(2026, 12, 7)
 ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc123"
@@ -209,6 +209,48 @@ def test_warns_when_no_bus_is_tracking(saved_alert, loaded):  # noqa: F811
 def test_quiet_when_the_bus_is_tracking(saved_alert, loaded):  # noqa: F811
     set_live(saved_alert, tracked_trip="T1")
     assert check(loaded, saved_alert, at("08:04"), FakeSender()) == []
+
+
+def test_warns_when_the_bus_stops_moving(saved_alert, loaded):  # noqa: F811
+    set_live(saved_alert)
+    now = at("08:18")
+
+    def titles(lon: float, next_stop: int) -> list[str]:
+        """T1 has sat between stops 1 and 2 (or wherever lon is) since 08:01."""
+        bus = {
+            "vehicle_id": "9",
+            "trip_id": "T1",
+            "gps_ts": now.isoformat(),
+            "lat": LAT,
+            "lon": lon,
+            "current_stop_sequence": next_stop,
+        }
+        saved_alert.hset("vehicles:latest", "9", json.dumps(bus))
+        with psycopg.connect(loaded) as conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS vehicle_positions_20261207 PARTITION OF "
+                "vehicle_positions FOR VALUES FROM ('2026-12-07 00:00+00') "
+                "TO ('2026-12-08 00:00+00')"
+            )
+            conn.execute("DELETE FROM vehicle_positions WHERE vehicle_id = '9'")
+            for m in range(18):
+                conn.execute(
+                    "INSERT INTO vehicle_positions (vehicle_id, gps_ts, fetched_at, lat, lon, "
+                    "trip_id, route_id, service_date) VALUES ('9', %s, %s, %s, %s, 'T1', 'R1', "
+                    "%s)",
+                    (now - timedelta(minutes=m), now, LAT, lon, MONDAY),
+                )
+        fake = FakeSender()
+        found = check(loaded, saved_alert, now, fake)
+        assert all("Next: 8:25 AM" in p["body"] for _, p in fake.sent)
+        return found
+
+    between = (STOP_LONS[0] + STOP_LONS[1]) / 2
+    assert titles(between, next_stop=3) == []  # already past the rider's stop
+    assert titles(STOP_LONS[0], next_stop=2) == []  # waiting at the first stop
+    # Due at 8:05, so already late: the riders still waiting are the ones to tell.
+    assert titles(between, next_stop=2) == ["Route 1 at 8:05 AM has stopped moving"]
+    assert titles(between, next_stop=2) == []  # once per trip
 
 
 def test_quiet_when_live_data_is_down(saved_alert, loaded):  # noqa: F811

@@ -25,8 +25,8 @@ export function MyAlerts() {
       {alerts.length === 0 ? (
         <p className="today__empty">
           {tr(
-            "Pick a route, click your stop, then \"Alert me\" on your bus. You'll get a notification if it's canceled or no bus is tracking it.",
-            "Elige una ruta, toca tu parada y selecciona «Avisarme». Recibirás un aviso si se cancela el viaje o si no se detecta el autobús.",
+            "Pick a route, click your stop, then \"Alert me\" on your bus. You'll get a notification if it's canceled, no bus is tracking it or it stops moving.",
+            "Elige una ruta, toca tu parada y selecciona «Avisarme». Recibirás un aviso si se cancela el viaje, no se detecta el autobús o deja de moverse.",
           )}
         </p>
       ) : (

@@ -152,10 +152,17 @@ async def vehicle_delays(request: Request) -> dict:
         if delay is not None:
             delays[v["vehicle_id"]] = delay
 
-    issues = (
-        await bus_issues(state, fleet, version[0]["id"], origins[0], now, delays) if version else {}
+    issues, slow = (
+        await bus_issues(state, fleet, version[0]["id"], origins[0], now, delays)
+        if version
+        else ({}, {})
     )
-    body = {"server_time": now.isoformat(), "delays": delays, "issues": issues}
+    body = {
+        "server_time": now.isoformat(),
+        "delays": delays,
+        "issues": issues,
+        "not_moving": slow,
+    }
     _delays_cache.update(at=now, body=body)
     return body
 

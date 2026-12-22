@@ -33,6 +33,7 @@ def ping_json(p: VehiclePing) -> dict:
         "route_id": p.route_id,
         "direction_id": p.direction_id,
         "stop_id": p.stop_id,
+        "current_stop_sequence": p.current_stop_sequence,
     }
 
 

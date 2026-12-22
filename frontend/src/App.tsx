@@ -121,8 +121,15 @@ export default function App() {
       return;
     checkedSnapshot.current = snapshot.server_time;
     const affected = new Set(Object.values(snapshot.issues ?? {}).map((issue) => issue.trip_id));
+    const stuck = new Set(Object.values(snapshot.not_moving ?? {}));
     if (
-      plan.plan.options.some((o) => o.legs.some((l) => l.type === "bus" && affected.has(l.trip_id)))
+      plan.plan.options.some((o) =>
+        o.legs.some(
+          (l) =>
+            l.type === "bus" &&
+            (affected.has(l.trip_id) || (stuck.has(l.trip_id) && !l.live.not_moving)),
+        ),
+      )
     )
       planner.check();
   }, [snapshot, plan, planner]);

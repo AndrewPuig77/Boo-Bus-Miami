@@ -16,11 +16,12 @@ import redis
 from fastapi.testclient import TestClient
 
 from app.api import plan, walking
-from app.api.disruptions import stationary_bus
+from app.api.disruptions import not_moving, stationary_bus
 from app.api.main import create_app
 from app.config import Settings
 from app.gtfs.loader import load_gtfs
-from app.worker.live_cache import LATEST_KEY
+from app.worker.live_cache import LATEST_KEY, ping_json
+from app.worker.parse import VehiclePing
 from tests.test_gtfs_loader import make_zip
 
 STOPS = {
@@ -340,6 +341,24 @@ def test_stationary_bus_requires_continuous_live_positions():
     points[4]["lat"] = 25.801
     assert not stationary_bus(bus, points, now, start, [])
     assert not stationary_bus({**bus, "lon": -80.31}, points, now, start, [])
+
+
+def test_not_moving_only_counts_mid_route():
+    now = datetime.fromisoformat("2026-12-07T08:30:00-05:00")
+    start = now - timedelta(minutes=25)
+    bus = {"gps_ts": now.isoformat(), "lat": 25.8, "lon": -80.3}
+    points = [{"gps_ts": now - timedelta(minutes=m), "lat": 25.8, "lon": -80.3} for m in range(17)]
+    ends = [[25.7, -80.3], [25.9, -80.3]]
+    assert not_moving(bus, points, now, start, [], ends)
+    assert not stationary_bus(bus, points, now, start, [])  # too soon to call it a ghost
+    assert not not_moving(bus, points[:15], now, start, [], ends)
+    assert not not_moving(bus, points, now, start, [], [[25.8005, -80.3], ends[1]])
+
+
+def test_live_positions_carry_the_stop_number():
+    # Without it a bus that recovered would stay marked as a ghost.
+    ping = VehiclePing("1", datetime.now(UTC), 25.8, -80.3, trip_id="T", current_stop_sequence=7)
+    assert ping_json(ping)["current_stop_sequence"] == 7
 
 
 def test_live_ghost_threshold_and_recovery(client, redis_url, monkeypatch):

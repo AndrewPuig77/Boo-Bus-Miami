@@ -30,6 +30,9 @@ TIME_WINDOW_S = 3600
 MIN_SAMPLES = 5
 DEPARTURES_AHEAD = timedelta(minutes=90)
 DEPARTURES_BEHIND = timedelta(minutes=10)
+# A bus this late stays listed while live data shows it still has to reach the stop.
+LATE_BEHIND = timedelta(minutes=60)
+MAX_LATE = 3
 MAX_DEPARTURES = 8
 
 DAY_TYPE = (
@@ -313,7 +316,21 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
         raise HTTPException(404, "unknown stop")
 
     now = utcnow()
+    # Fallback mode: with live data down, schedule and history still answer the question,
+    # but "not tracking" would wrongly suggest the bus isn't coming.
+    redis = request.app.state.redis
+    mode = await current_mode(redis)
+    live: dict[str, dict] = {}
+    if mode != "down":
+        max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
+        try:
+            live = {
+                v["trip_id"]: v for v in await current_vehicles(redis, max_age) if v.get("trip_id")
+            }
+        except RedisError:
+            mode = "down"
     upcoming: list[dict] = []
+    late: list[dict] = []
     # Yesterday's service day too: its trips can run past midnight.
     local_today = now.astimezone(TZ).date()
     for day in (local_today - timedelta(days=1), local_today):
@@ -322,26 +339,36 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
             continue
         origin = service_day_origin(day)
         query = departures_query(day, by_route=bool(route_id))
+        due = int((now - DEPARTURES_BEHIND - origin).total_seconds())
+        params = {"v": version[0]["id"], "day": day, "stop": stop_id, "route": route_id}
         rows = await fetch_all(
             pool,
             query,
             {
-                "v": version[0]["id"],
-                "day": day,
-                "stop": stop_id,
-                "route": route_id,
-                "lo": int((now - DEPARTURES_BEHIND - origin).total_seconds()),
+                **params,
+                "lo": due,
                 "hi": int((now + DEPARTURES_AHEAD - origin).total_seconds()),
                 "limit": MAX_DEPARTURES,
             },
         )
-        for r in rows:
+        overdue = []
+        if live:
+            span = int((LATE_BEHIND - DEPARTURES_BEHIND).total_seconds())
+            for r in await fetch_all(
+                pool, query, {**params, "lo": due - span, "hi": due - 1, "limit": 500}
+            ):
+                next_stop = live.get(r["trip_id"], {}).get("current_stop_sequence")
+                if next_stop is not None and next_stop <= r["stop_sequence"]:
+                    overdue.append(r)
+        for r in rows + overdue:
             r["service_date"] = day
             r["scheduled_at"] = origin + timedelta(seconds=r.pop("secs"))
             r["scheduled_start"] = origin + timedelta(seconds=r.pop("start_secs"))
         upcoming.extend(rows)
+        late.extend(overdue)
     upcoming.sort(key=lambda r: r["scheduled_at"])
-    upcoming = upcoming[:MAX_DEPARTURES]
+    late.sort(key=lambda r: r["scheduled_at"])
+    upcoming = late[-MAX_LATE:] + upcoming[:MAX_DEPARTURES]
     if not upcoming:
         return {"stop": stop[0], "server_time": now.isoformat(), "departures": []}
 
@@ -373,19 +400,6 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
             (list({d["service_date"] for d in upcoming}), [d["trip_id"] for d in upcoming]),
         )
     }
-    # Fallback mode: with live data down, schedule and history still answer the question,
-    # but "not tracking" would wrongly suggest the bus isn't coming.
-    redis = request.app.state.redis
-    mode = await current_mode(redis)
-    live: dict[str, dict] = {}
-    if mode != "down":
-        max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
-        try:
-            live = {
-                v["trip_id"]: v for v in await current_vehicles(redis, max_age) if v.get("trip_id")
-            }
-        except RedisError:
-            mode = "down"
     names = await route_names(pool, list({d["route_id"] for d in upcoming}))
 
     out = []

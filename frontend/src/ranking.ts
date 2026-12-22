@@ -87,6 +87,7 @@ export function connectionChance(a: RideLeg, b: RideLeg, walk: number) {
 function tracked(ride: RideLeg) {
   return (
     !ride.live.ghost_reason &&
+    !ride.live.not_moving &&
     ride.live.status === "tracking" &&
     ride.live.gps_age_s != null &&
     ride.live.gps_age_s <= 90
@@ -156,7 +157,8 @@ export function reliability(legs: PlanOption["legs"]) {
   );
   const uncertain = missing.has("show") || missing.has("punctual") || missing.has("transfer");
   const liveProblem = rides.some(
-    (r) => tracked(r) && ((liveDelay(r) ?? 0) > 300 || (liveDelay(r) ?? 0) < -60),
+    (r) =>
+      r.live.not_moving || (tracked(r) && ((liveDelay(r) ?? 0) > 300 || (liveDelay(r) ?? 0) < -60)),
   );
   const onTime =
     rides.length > 0 && !liveProblem && rides.every((r) => tracked(r) && liveDelay(r) != null);

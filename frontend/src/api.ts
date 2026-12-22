@@ -215,6 +215,8 @@ export interface NearbyStop extends Omit<Stop, "directions"> {
 export type GhostReason = "stopped" | "late" | "unconfirmed";
 export interface VehicleDelays {
   issues?: Record<string, { trip_id: string; reason: GhostReason }>;
+  /** vehicle_id -> trip_id of buses stopped mid-route for 15 minutes. */
+  not_moving?: Record<string, string>;
   server_time: string;
   delays: Record<string, number>; // vehicle_id -> seconds late (negative: early)
 }
@@ -289,6 +291,7 @@ export interface RideLeg {
   live: {
     possible_no_show?: boolean;
     ghost_reason?: GhostReason;
+    not_moving?: boolean;
     // scheduled: not due yet. not_tracking: due soon, but no bus is on the road for it.
     // untracked: a route that never reports positions. unknown: live data is down.
     status: "tracking" | "not_tracking" | "scheduled" | "untracked" | "unknown";

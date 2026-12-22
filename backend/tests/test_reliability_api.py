@@ -111,6 +111,25 @@ def test_departures_with_live_data(client, redis_url):
     assert by_trip["T5"]["status"] == "not_tracking"
 
 
+def test_a_late_bus_stays_listed_until_it_passes(client, redis_url, monkeypatch):
+    # 08:35: T1 was due at stop 2 at 08:05.
+    now = datetime.fromisoformat("2026-12-07T08:35:00-05:00")
+    monkeypatch.setattr(reliability, "utcnow", lambda: now)
+    monkeypatch.setattr(live, "utcnow", lambda: now)
+
+    def listed(next_stop: int | None) -> list[str]:
+        bus = {"vehicle_id": "300", "gps_ts": now.isoformat(), "trip_id": "T1", "lat": 0}
+        with redis.Redis.from_url(redis_url) as r:
+            r.hset("feed:gtfs-rt-vehicle-positions:status", mapping={"last_ok": now.isoformat()})
+            r.hset(LATEST_KEY, "300", json.dumps(bus | {"current_stop_sequence": next_stop}))
+        body = client.get("/api/stops/S2/departures", params={"route_id": "R1"}).json()
+        return [d["trip_id"] for d in body["departures"]]
+
+    assert listed(2)[0] == "T1"
+    assert "T1" not in listed(3)
+    assert "T1" not in listed(None)
+
+
 def test_trip_while_running(client, monkeypatch):
     # 08:30 on the judged day: T1 left 17 minutes late and has passed stops 1-3.
     monkeypatch.setattr(

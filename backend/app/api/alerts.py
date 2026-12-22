@@ -159,7 +159,7 @@ async def create_alert(request: Request, alert: NewAlert) -> dict:
     # A confirmation push shows right away that notifications reach this device.
     confirmation = {
         "title": "Ghost Bus Miami alerts are on",
-        "body": "You'll hear from us if your bus is canceled or isn't tracking.",
+        "body": "You'll hear from us if your bus is canceled, has no GPS signal or stops moving.",
         "tag": f"confirm:{alert_id}",
         "url": "/",
     }

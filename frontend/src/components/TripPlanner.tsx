@@ -12,7 +12,7 @@ import {
   type RideLeg,
 } from "../api";
 import { endpointName, type Planner } from "../usePlanner";
-import { GhostTag } from "./GhostTag";
+import { notMovingAdvice } from "./GhostTag";
 import { PlaceField } from "./PlaceField";
 import {
   ScoreDetails,
@@ -76,7 +76,13 @@ function ghostHeadline(leg: RideLeg): string {
     case "stopped":
       return name + tr(" isn't moving. Don't wait for it.", " no se mueve. No lo esperes.");
     case "late":
-      return name + tr(" is very late. Don't wait for it.", " va muy tarde. No lo esperes.");
+      return (
+        name +
+        tr(
+          " is very late. The next bus may come first.",
+          " va muy tarde. El siguiente podría llegar antes.",
+        )
+      );
     case undefined:
     case null:
       return name + tr(" may not come.", " podría no pasar.");
@@ -125,6 +131,11 @@ function alerts(option: PlanOption): Alert[] {
   }
   for (const r of rides) {
     const label = routeName(r.route);
+    if (r.live.not_moving)
+      out.push({
+        tone: "warn",
+        text: label + ": " + notMovingAdvice(),
+      });
     const ghost = r.record?.ghost_pct;
     if (ghost != null && ghost >= GHOST_WARNING_PCT) {
       out.push({
@@ -336,7 +347,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
       <h3 className="card__problem">✕ {tr("Bus problems", "Problemas de autobuses")}</h3>
       {leftOut.map((leg) => (
         <p key={leg.trip_id}>
-          {leg.live.ghost_reason && <GhostTag />} <strong>{ghostHeadline(leg)}</strong>{" "}
+          <strong>{ghostHeadline(leg)}</strong>{" "}
           <span className="card__quiet">
             {tr("Scheduled for", "Programado para las")} {clockTime(leg.board.at)}
           </span>
@@ -510,7 +521,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
               <div className="card card--problem trip-trouble">
                 {problems(shown).map((leg) => (
                   <h3 key={leg.trip_id} className="card__problem">
-                    {leg.live.ghost_reason ? <GhostTag /> : "✕"} {ghostHeadline(leg)}
+                    ✕ {ghostHeadline(leg)}
                   </h3>
                 ))}
                 {shownLost === "problem" ? (

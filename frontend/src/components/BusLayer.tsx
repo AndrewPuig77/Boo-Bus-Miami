@@ -1,4 +1,3 @@
-import { ghostReason } from "../ghostReason";
 import { tr } from "../language";
 import { divIcon, type DivIcon } from "leaflet";
 import { useEffect, useState } from "react";
@@ -28,6 +27,7 @@ import {
 import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
 import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
 import { GradeBadge } from "./GradeBadge";
+import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { isTrain, markerHtml } from "./ModeIcon";
 import { RouteBadge } from "./RouteBadge";
 
@@ -182,6 +182,7 @@ function useView() {
 }
 
 export function BusLayer(props: Props) {
+  const stuck = useGhosts().notMoving;
   const { vehicles, routes, serverNow, onSelectRoute, colorMode, delays, headings, clearSignal } =
     props;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -226,9 +227,11 @@ export function BusLayer(props: Props) {
             <div className="bus-popup">
               {ghost && (
                 <strong className="ghost-notice">
-                  {tr("✕ Ghost bus · ", "✕ Autobús fantasma · ")}
-                  {ghostReason(ghost)}
+                  <GhostTag reason={ghost} /> {ghostAdvice(ghost)}
                 </strong>
+              )}
+              {!ghost && stuck.has(v.trip_id ?? "") && (
+                <strong className="ghost-notice ghost-notice--stuck">{notMovingAdvice()}</strong>
               )}
               <div className="bus-popup__title">
                 {route ? (

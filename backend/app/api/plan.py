@@ -517,7 +517,7 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     mode = await current_mode(redis)
     by_trip: dict[str, dict] = {}
     delays: dict[str, int] = {}
-    issues = {}
+    issues, slow = {}, {}
     if mode != "down":
         max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
@@ -526,6 +526,7 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             snapshot = await trips.vehicle_delays(request)
             delays = snapshot["delays"]
             issues = snapshot.get("issues", {})
+            slow = snapshot.get("not_moving", {})
         except RedisError:
             mode = "down"
     # How late each route and direction is running right now, from its buses on the road.
@@ -592,6 +593,8 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
         issue = issues.get(vehicle["vehicle_id"]) if vehicle else None
         if issue and issue["trip_id"] == leg["trip_id"]:
             leg["live"]["ghost_reason"] = issue["reason"]
+        elif vehicle and slow.get(vehicle["vehicle_id"]) == leg["trip_id"]:
+            leg["live"]["not_moving"] = True
         if (
             mode == "live"
             and status == "not_tracking"
