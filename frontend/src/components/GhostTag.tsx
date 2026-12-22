@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import type { GhostReason } from "../api";
 import type { Ghosts } from "../ghosts";
 import { tr } from "../language";
+import { Caution } from "./Caution";
 
 /** Ghost buses on the road right now, for any screen that names a route or a trip. */
 export const GhostContext = createContext<Ghosts>({
@@ -14,19 +15,32 @@ export const useGhosts = () => useContext(GhostContext);
 
 /** What's wrong with this bus, in plain words. Riders never see the word "ghost". */
 export function GhostTag({ reason }: { reason: GhostReason }) {
+  if (reason === "late")
+    return (
+      <strong className="ghost-tag ghost-tag--late">
+        <Caution /> {tr("Very late", "Muy tarde")}
+      </strong>
+    );
   return (
     <strong className="ghost-tag">
       ✕{" "}
       {reason === "stopped"
         ? tr("Not moving 30+ min", "Sin moverse 30+ min")
-        : reason === "late"
-          ? tr("Very late", "Muy tarde")
-          : tr("May not come", "Podría no pasar")}
+        : tr("May not come", "Podría no pasar")}
     </strong>
   );
 }
 
-function ProblemCount({ count }: { count: number }) {
+function ProblemCount({ count, late }: { count: number; late: number }) {
+  if (late === count)
+    return (
+      <strong className="ghost-tag ghost-tag--late">
+        <Caution />{" "}
+        {count === 1
+          ? tr("1 bus very late", "1 bus muy tarde")
+          : tr(`${count} buses very late`, `${count} buses muy tarde`)}
+      </strong>
+    );
   return (
     <strong className="ghost-tag">
       ✕{" "}
@@ -40,7 +54,7 @@ function ProblemCount({ count }: { count: number }) {
 /** Marks a route in a list when one of its buses has a problem right now. */
 export function RouteGhostTag({ routeId }: { routeId: string }) {
   const route = useGhosts().byRoute.get(routeId);
-  return route ? <ProblemCount count={route.ghosts} /> : null;
+  return route ? <ProblemCount count={route.ghosts} late={route.late} /> : null;
 }
 
 /** What it means for someone waiting, in a sentence or two. */
@@ -73,11 +87,29 @@ export function notMovingAdvice() {
 export function RouteGhostWarning({ routeId }: { routeId: string }) {
   const route = useGhosts().byRoute.get(routeId);
   if (!route) return null;
-  const { ghosts, running } = route;
+  const { ghosts, late, running } = route;
   const all = ghosts >= running;
+  if (late === ghosts)
+    return (
+      <div className="ghost-now ghost-now--late" role="status">
+        <ProblemCount count={ghosts} late={late} />
+        <strong>
+          {tr(
+            `${ghosts} of ${running} buses on this route ${ghosts === 1 ? "is" : "are"} 30 minutes late or more.`,
+            `${ghosts} de ${running} buses de esta ruta ${ghosts === 1 ? "lleva" : "llevan"} 30 minutos o más de retraso.`,
+          )}
+        </strong>
+        <span>
+          {tr(
+            "Look for the yellow caution sign on the map. The next bus may come first.",
+            "Busca la señal amarilla de precaución en el mapa. El siguiente podría llegar antes.",
+          )}
+        </span>
+      </div>
+    );
   return (
     <div className="ghost-now" role="status">
-      <ProblemCount count={ghosts} />
+      <ProblemCount count={ghosts} late={late} />
       <strong>
         {all
           ? tr("Avoid this route right now.", "Evita esta ruta por ahora.")
@@ -93,8 +125,8 @@ export function RouteGhostWarning({ routeId }: { routeId: string }) {
               "Ningún bus que vemos funciona con normalidad, aunque su nota sea buena.",
             )
           : tr(
-              "Before you wait, look for the one marked ✕ on the map, even if the grade below is good.",
-              "Antes de esperar, busca el marcado con ✕ en el mapa, aunque la nota sea buena.",
+              "Before you wait, look for a red ✕ or a yellow caution sign on the map, even if the grade below is good.",
+              "Antes de esperar, busca una ✕ roja o una señal amarilla de precaución en el mapa, aunque la nota sea buena.",
             )}
       </span>
     </div>

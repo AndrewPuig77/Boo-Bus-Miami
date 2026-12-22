@@ -25,8 +25,9 @@ import {
   type Vehicle,
   type VehicleDelays,
 } from "../api";
-import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
+import { FRESHNESS, freshnessOf } from "../freshness";
 import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
+import { Age } from "./Age";
 import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { isTrain, markerHtml } from "./ModeIcon";
@@ -37,6 +38,7 @@ interface Props {
   vehicles: Vehicle[];
   routes: Map<string, Route>;
   serverNow: number;
+  clockOffsetMs: number;
   onSelectRoute: (routeId: string) => void;
   colorMode: ColorMode;
   /** A route or trip is chosen, so there are few enough vehicles to number them all. */
@@ -45,6 +47,8 @@ interface Props {
   oneRoute?: boolean;
   /** The trips the rider is taking. The rest shrink to dots, so the path stays visible. */
   taking?: Set<string>;
+  /** The bus the rider just said they're on, before there's a trip: bigger, with a ring. */
+  mine?: string;
   issues?: VehicleDelays["issues"];
   delays: Record<string, number>;
   headings: Map<string, number>;
@@ -174,8 +178,14 @@ const CLOSE_ZOOM = 16;
 
 // Reused, so an unchanged vehicle's marker isn't rebuilt on every update.
 const icons = new Map<string, DivIcon>();
-function vehicleIcon(train: boolean, label: string, color: string, extra: string) {
-  const html = markerHtml(train, label, color, extra);
+function vehicleIcon(
+  train: boolean,
+  label: string,
+  color: string,
+  extra: string,
+  veryLate: boolean,
+) {
+  const html = markerHtml(train, label, color, extra, veryLate);
   let icon = icons.get(html);
   if (!icon) {
     icon = divIcon({ className: "vehicle-marker", html, iconSize: [0, 0], popupAnchor: [0, -14] });
@@ -245,7 +255,7 @@ export function BusLayer(props: Props) {
           <Popup {...CLEAR_OF_CONTROLS}>
             <div className="bus-popup">
               {ghost && (
-                <strong className="ghost-notice">
+                <strong className={`ghost-notice ${ghost === "late" ? "ghost-notice--late" : ""}`}>
                   <GhostTag reason={ghost} /> {ghostAdvice(ghost)}
                 </strong>
               )}
@@ -295,7 +305,8 @@ export function BusLayer(props: Props) {
               )}
               <div className="bus-popup__row bus-popup__muted">
                 <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
-                {tr("Position updated", "Ubicación actualizada")} {formatAge(ageS)}
+                {tr("Position updated", "Ubicación actualizada")}{" "}
+                <Age since={Date.parse(v.gps_ts)} clockOffsetMs={props.clockOffsetMs} />
               </div>
               {ghost ? null : trip ? (
                 <TripStats detail={detail} onSelectRoute={onSelectRoute} />
@@ -349,14 +360,17 @@ export function BusLayer(props: Props) {
         const train = isTrain(route?.route_type);
         const numbers = props.numbered || view.zoom >= NUMBERED_ZOOM;
         const other = !!props.taking?.size && !props.taking.has(v.trip_id ?? "");
+        // Always shown as a bus, so its caution sign isn't taken for trouble on the road.
+        const veryLate = ghost === "late";
+        const cross = ghost && !veryLate;
         // Metrorail stands out from the buses even on the whole-county map.
         const metrorail = route?.route_type === 1 || route?.route_type === 2;
         if (
-          !ghost &&
-          !other &&
+          !cross &&
+          (!other || veryLate) &&
           inService &&
-          route &&
-          (numbers || metrorail) &&
+          (route || veryLate) &&
+          (numbers || metrorail || veryLate) &&
           (v.vehicle_id === openId || view.bounds.contains([v.lat, v.lon]))
         )
           return (
@@ -365,18 +379,22 @@ export function BusLayer(props: Props) {
               position={[v.lat, v.lon]}
               icon={vehicleIcon(
                 train,
-                numbers && !metrorail && !props.oneRoute ? markerName(route) : "",
-                color,
+                route && numbers && !metrorail && !props.oneRoute && !other
+                  ? markerName(route)
+                  : "",
+                veryLate ? LATENESS.very_late.color : color,
                 [
                   faded && "vehicle--faded",
                   view.zoom >= CLOSE_ZOOM && "vehicle--close",
                   // Solid, to tell the bus itself from the label on its line.
                   props.taking?.has(v.trip_id ?? "") && "vehicle--taking",
+                  props.mine === v.trip_id && "vehicle--close vehicle--mine",
                 ]
                   .filter(Boolean)
                   .join(" "),
+                veryLate,
               )}
-              zIndexOffset={train ? 100 : 0}
+              zIndexOffset={props.mine === v.trip_id ? 300 : veryLate ? 200 : train ? 100 : 0}
               keyboard={false}
               eventHandlers={eventHandlers}
             >
@@ -385,19 +403,19 @@ export function BusLayer(props: Props) {
           );
         return (
           <CircleMarker
-            key={v.vehicle_id + (ghost ? "-ghost" : "-regular")}
+            key={v.vehicle_id + (cross ? "-ghost" : "-regular")}
             center={[v.lat, v.lon]}
-            radius={ghost ? 12 : inService && !other ? 6 : 4}
+            radius={cross ? 12 : inService && !other ? 6 : 4}
             bubblingMouseEvents={false}
             pathOptions={{
               color: "#ffffff",
               weight: 1.5,
-              fillColor: ghost ? "#fff" : color,
+              fillColor: cross ? "#fff" : color,
               fillOpacity: !inService ? 0.45 : faded ? 0.5 : 0.95,
             }}
             eventHandlers={eventHandlers}
           >
-            {ghost && (
+            {cross && (
               <Tooltip permanent direction="center" className="ghost-cross">
                 ×
               </Tooltip>

@@ -26,7 +26,7 @@ import {
   weights,
 } from "../ranking";
 import type { Planner } from "../usePlanner";
-import { feetOrMiles, useWalks, walkKey } from "../walks";
+import { feetOrMiles, noPath, useWalks, walkKey } from "../walks";
 import { ModeIcon, isTrain } from "./ModeIcon";
 
 export function AccessChoices({ planner }: { planner: Planner }) {
@@ -431,6 +431,7 @@ export function WalkDistance({ from, to }: { from: LatLon; to: LatLon }) {
   return walk ? <span className="steps__time"> · {feetOrMiles(walk.distance_m)}</span> : null;
 }
 
+/** What the map can't show. Google Maps is only for a walk we have no path for. */
 export function WalkReview({
   from,
   to,
@@ -440,6 +441,7 @@ export function WalkReview({
   to: LatLon & { name?: string | null };
   night: boolean;
 }) {
+  useWalks([{ from, to }]);
   const url =
     "https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=" +
     from.lat +
@@ -459,9 +461,11 @@ export function WalkReview({
           )}{" "}
         </span>
       )}
-      <a className="walk-review" href={url} target="_blank" rel="noreferrer">
-        {tr("Review walk in Google Maps", "Ver caminata en Google Maps")} ↗
-      </a>
+      {noPath({ from, to }) && (
+        <a className="walk-review" href={url} target="_blank" rel="noreferrer">
+          {tr("See this walk in Google Maps", "Ver esta caminata en Google Maps")} ↗
+        </a>
+      )}
     </div>
   );
 }

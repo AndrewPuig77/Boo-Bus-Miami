@@ -1,3 +1,4 @@
+import { useWalks, walkKey, walkTime } from "../walks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
@@ -14,6 +15,7 @@ import {
   type RideLeg,
 } from "../api";
 import { endpointName, type Planner } from "../usePlanner";
+import { Caution } from "./Caution";
 import { notMovingAdvice } from "./GhostTag";
 import { LongerWalk } from "./LongerWalk";
 import type { LiveBuses } from "./BusPicker";
@@ -36,6 +38,8 @@ import type { LatLon } from "../api";
 interface Props {
   planner: Planner;
   onFollow: () => void;
+  /** Go through the open trip one step at a time on the map. */
+  onGuide: () => void;
   /** Show the chosen trip on the map (minimizes the panel on phones). */
   onShowOnMap: () => void;
   /** Put everything back to how the app opens. */
@@ -55,6 +59,12 @@ export function minutes(seconds: number): string {
   return `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
 }
 
+/** A walk's minutes, corrected when its path turns out longer than the planner guessed. */
+function WalkMinutes({ from, to, guess }: { from: LatLon; to: LatLon; guess: number }) {
+  const walk = useWalks([{ from, to }]).get(walkKey({ from, to }));
+  return <>{minutes(walkTime(guess, walk))}</>;
+}
+
 function stopName(s: { name: string | null; stop_id: string }): string {
   return s.name ? tidyName(s.name) : tr("Stop ", "Parada ") + s.stop_id;
 }
@@ -69,6 +79,8 @@ function recordText(record: NonNullable<RideLeg["record"]>): string | null {
   if (record.on_time_pct >= 60) return tr("Sometimes not on time", "A veces no es puntual");
   return tr("Often not on time", "A menudo no es puntual");
 }
+
+const isVeryLate = (leg: RideLeg) => leg.live.ghost_reason === "late";
 
 function ghostHeadline(leg: RideLeg): string {
   const ride = rideName(leg.route, leg.route_type);
@@ -193,7 +205,13 @@ function Steps({
           }
           return (
             <li key={i} className="steps__item steps__item--walk">
-              {tr("Walk", "Camina")} {minutes(leg.duration_s)} {tr("to", "hasta")}{" "}
+              {tr("Walk", "Camina")}{" "}
+              <WalkMinutes
+                from={previous?.type === "bus" ? previous.alight : from}
+                to={leg.to ?? to}
+                guess={leg.duration_s}
+              />{" "}
+              {tr("to", "hasta")}{" "}
               {leg.to ? <strong>{stopName(leg.to)}</strong> : tr("your destination", "tu destino")}
               <WalkDistance
                 from={previous?.type === "bus" ? previous.alight : from}
@@ -283,6 +301,7 @@ export function TripPlanner({
   planner,
   onShowOnMap,
   onFollow,
+  onGuide,
   onReset,
   buses,
   onEditingFrom,
@@ -363,7 +382,10 @@ export function TripPlanner({
   );
   const busProblems = leftOut.length > 0 && (
     <section className="card" role="status">
-      <h3 className="card__problem">✕ {tr("Bus problems", "Problemas de autobuses")}</h3>
+      <h3 className="card__problem">
+        {leftOut.every(isVeryLate) ? <Caution /> : "✕"}{" "}
+        {tr("Bus problems", "Problemas de autobuses")}
+      </h3>
       {leftOut.map((leg) => (
         <p key={leg.trip_id}>
           <strong>{ghostHeadline(leg)}</strong>{" "}
@@ -582,7 +604,7 @@ export function TripPlanner({
               <div className="card card--problem trip-trouble">
                 {problems(shown).map((leg) => (
                   <h3 key={leg.trip_id} className="card__problem">
-                    ✕ {ghostHeadline(leg)}
+                    {isVeryLate(leg) ? <Caution /> : "✕"} {ghostHeadline(leg)}
                   </h3>
                 ))}
                 {shownLost === "problem" ? (
@@ -632,7 +654,10 @@ export function TripPlanner({
                   </p>
                 ))}
                 <Steps option={opened} from={state.from} to={state.to} night={p.night} />
-                <button type="button" className="trip__map" onClick={onShowOnMap}>
+                <button type="button" className="big-button big-button--main" onClick={onGuide}>
+                  {tr("Start trip guide", "Empezar guía del viaje")}
+                </button>
+                <button type="button" className="big-button" onClick={onShowOnMap}>
                   {tr("Show on map", "Ver en el mapa")}
                 </button>
                 {(() => {

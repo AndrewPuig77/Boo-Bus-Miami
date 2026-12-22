@@ -14,6 +14,7 @@ import {
   tidyName,
   destination,
   toward,
+  type LatLon,
   type RideLeg,
   type Vehicle,
   type VehicleDelays,
@@ -22,6 +23,10 @@ import {
 } from "./api";
 import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
+import { BusFocus } from "./components/BusFocus";
+import { Guide } from "./components/Guide";
+import { finished, guideSteps } from "./guide";
+import { useHere } from "./useHere";
 import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
@@ -190,6 +195,35 @@ export default function App() {
         )
       : undefined;
 
+  // The trip one step at a time. Location moves it along; the buttons always work.
+  const [stepIndex, setStepIndex] = useState<number | null>(null);
+  const steps = useMemo(
+    () => (planOption && plan ? guideSteps(planOption, plan.from, plan.to) : []),
+    [planOption, plan],
+  );
+  const guideStep = stepIndex === null ? null : (steps[stepIndex] ?? null);
+  const here = useHere(!!guideStep);
+  // Going back means the rider knows better: don't move that step along for them.
+  const held = useRef<number | null>(null);
+  useEffect(() => setStepIndex(null), [activeJourney]);
+  useEffect(() => {
+    if (!here || !guideStep || stepIndex === null || stepIndex >= steps.length - 1) return;
+    if (held.current === stepIndex) return;
+    const line = guideStep.kind === "walk" ? [] : guideStep.ride.path;
+    if (finished(guideStep, here, line)) setStepIndex(stepIndex + 1);
+  }, [here, guideStep, stepIndex, steps]);
+  const goToStep = (index: number) => {
+    held.current = stepIndex !== null && index < stepIndex ? index : null;
+    setStepIndex(index);
+  };
+  const startGuide = () => {
+    follow(false);
+    held.current = null;
+    setStepIndex(0);
+    if (matchMedia(PHONE).matches) setPanelOpen(false);
+  };
+  const mine = !planOption && planner.from.kind === "bus" ? planner.from.trip_id : undefined;
+
   // A trip on the map replaces the chosen route; picking a route puts the trip away.
   useEffect(() => {
     if (planOption) setSelectedRouteId("");
@@ -238,9 +272,15 @@ export default function App() {
 
   // "I'm on this bus": the trip starts from it, wherever it was chosen.
   const [editingFrom, setEditingFrom] = useState(false);
+  // The map shows the bus chosen, so the rider can check it's theirs.
+  const [busAt, setBusAt] = useState<LatLon | null>(null);
+  const [halfSignal, setHalfSignal] = useState(0);
   const board = async (v: Vehicle, heading?: string) => {
     if (!v.trip_id) return;
     planner.setPicking(null);
+    setSelectedRouteId("");
+    setBusAt({ lat: v.lat, lon: v.lon });
+    setHalfSignal((n) => n + 1);
     map.current?.closePopup();
     // Saying which way it's going lets the rider check it's the right one.
     if (!heading) {
@@ -352,6 +392,7 @@ export default function App() {
     () => ghostsNow(vehicles.values(), snapshot, serverNow),
     [vehicles, snapshot, serverNow],
   );
+  const marks = new Set(shown.map((v) => ghosts.byTrip.get(v.trip_id ?? "")));
 
   // Buses in service on each route right now, for the route picker.
   const allVehicles = useMemo(() => [...vehicles.values()], [vehicles]);
@@ -422,14 +463,16 @@ export default function App() {
             vehicles={shown}
             routes={routesById}
             serverNow={serverNow}
+            clockOffsetMs={clockOffsetMs}
             onSelectRoute={(id) => {
               selectRoute(id);
               setPage("Reports");
               setPanelOpen(true);
             }}
-            taking={planTripIds}
+            taking={mine ? new Set([mine]) : planTripIds}
+            mine={mine}
             oneRoute={!!selectedRouteId}
-            numbered={planRouteIds.size > 0 || !!selectedRouteId}
+            numbered={planRouteIds.size > 0 || !!selectedRouteId || !!mine}
             colorMode={colorMode}
             delays={delays}
             issues={snapshot?.issues}
@@ -445,8 +488,11 @@ export default function App() {
               option={planOption}
               fitSignal={fitSignal}
               followPath={followPath}
+              step={guideStep}
+              here={here}
             />
           )}
+          <BusFocus at={busAt} />
           <Follow vehicle={tracked} />
           <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
           {/* First tap closes an open bus or stop; the next one leaves the route. */}
@@ -509,6 +555,27 @@ export default function App() {
             )}
           </div>
         )}
+        {planOption &&
+          !planner.picking &&
+          (!mobile || !panelOpen) &&
+          (guideStep && stepIndex !== null ? (
+            <Guide
+              steps={steps}
+              index={stepIndex}
+              arrive={timing(planOption).arrive}
+              stopsLeft={
+                guideStep.kind === "ride" && guideStep.ride.on_board ? countdown?.left : undefined
+              }
+              onStep={goToStep}
+              onEnd={() => setStepIndex(null)}
+            />
+          ) : (
+            !following && (
+              <button type="button" className="guide-start" onClick={startGuide}>
+                {tr("Start trip guide", "Empezar guía")}
+              </button>
+            )
+          ))}
         <Panel
           mobile={mobile}
           page={page}
@@ -594,6 +661,7 @@ export default function App() {
           onColorMode={setColorMode}
           legend={legend}
           expanded={panelOpen}
+          halfSignal={halfSignal}
           onExpanded={setPanelOpen}
           planner={
             <TripPlanner
@@ -607,6 +675,7 @@ export default function App() {
                 serverNow,
                 onChoose: (v, info) => board(v, info && toward(info)),
               }}
+              onGuide={startGuide}
               onFollow={() => {
                 follow(true);
                 setPanelOpen(false);
@@ -619,7 +688,7 @@ export default function App() {
           }
           summary={
             planOption ? (
-              countdown ? (
+              countdown && !guideStep ? (
                 <span className="countdown">
                   <strong>
                     {countdown.left === 1
@@ -680,10 +749,11 @@ export default function App() {
         <StatusBar
           service={service}
           connection={connection}
-          serverNow={serverNow}
+          clockOffsetMs={clockOffsetMs}
           shown={shown.length}
           legend={legend}
-          problems={shown.some((v) => v.trip_id !== null && ghosts.byTrip.has(v.trip_id))}
+          problems={marks.has("stopped") || marks.has("unconfirmed")}
+          veryLate={marks.has("late")}
         />
       </div>
     </GhostContext.Provider>

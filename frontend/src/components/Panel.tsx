@@ -6,6 +6,7 @@ import { routeLabel, type Route } from "../api";
 import type { ColorMode } from "../lateness";
 import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";
+import { Caution } from "./Caution";
 import { RouteGhostWarning } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 import { RoutePicker } from "./RoutePicker";
@@ -32,6 +33,8 @@ interface Props {
   onColorMode: (mode: ColorMode) => void;
   legend: LegendItem[];
   expanded: boolean;
+  /** Bumped to open the panel over only half a phone's screen. */
+  halfSignal: number;
   onExpanded: (expanded: boolean) => void;
   /** The trip planner, first in the panel. */
   planner: ReactNode;
@@ -84,6 +87,12 @@ export function Panel(props: Props) {
 
   const { mobile, page, navigate } = props;
   const [half, setHalf] = useState(false);
+  // A bus was just chosen: leave half the screen for the map, so it can be seen.
+  useEffect(() => {
+    if (!props.halfSignal) return;
+    setHalf(true);
+    if (content.current) content.current.scrollTop = 0;
+  }, [props.halfSignal]);
   const start = useRef<number | null>(null);
   const dragged = useRef(false);
   const content = useRef<HTMLDivElement>(null);
@@ -289,6 +298,15 @@ export function Panel(props: Props) {
                       <span className="legend__count">{item.count}</span>
                     </li>
                   ))}
+                  <li>
+                    <Caution size={16} />
+                    <span>
+                      {tr(
+                        "30 minutes late or more. The next bus may come first.",
+                        "30 minutos o más de retraso. El siguiente podría llegar antes.",
+                      )}
+                    </span>
+                  </li>
                   <li>
                     <span className="key-cross" aria-hidden>
                       ✕
