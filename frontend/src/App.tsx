@@ -422,6 +422,7 @@ export default function App() {
             vehicles={shown}
             routes={routesById}
             serverNow={serverNow}
+            clockOffsetMs={clockOffsetMs}
             onSelectRoute={(id) => {
               selectRoute(id);
               setPage("Reports");
@@ -680,7 +681,7 @@ export default function App() {
         <StatusBar
           service={service}
           connection={connection}
-          serverNow={serverNow}
+          clockOffsetMs={clockOffsetMs}
           shown={shown.length}
           legend={legend}
           problems={shown.some((v) => v.trip_id !== null && ghosts.byTrip.has(v.trip_id))}

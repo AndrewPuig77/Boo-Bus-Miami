@@ -25,8 +25,9 @@ import {
   type Vehicle,
   type VehicleDelays,
 } from "../api";
-import { FRESHNESS, formatAge, freshnessOf } from "../freshness";
+import { FRESHNESS, freshnessOf } from "../freshness";
 import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
+import { Age } from "./Age";
 import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { isTrain, markerHtml } from "./ModeIcon";
@@ -37,6 +38,7 @@ interface Props {
   vehicles: Vehicle[];
   routes: Map<string, Route>;
   serverNow: number;
+  clockOffsetMs: number;
   onSelectRoute: (routeId: string) => void;
   colorMode: ColorMode;
   /** A route or trip is chosen, so there are few enough vehicles to number them all. */
@@ -295,7 +297,8 @@ export function BusLayer(props: Props) {
               )}
               <div className="bus-popup__row bus-popup__muted">
                 <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
-                {tr("Position updated", "Ubicación actualizada")} {formatAge(ageS)}
+                {tr("Position updated", "Ubicación actualizada")}{" "}
+                <Age since={Date.parse(v.gps_ts)} clockOffsetMs={props.clockOffsetMs} />
               </div>
               {ghost ? null : trip ? (
                 <TripStats detail={detail} onSelectRoute={onSelectRoute} />

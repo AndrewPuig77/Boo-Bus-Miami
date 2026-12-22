@@ -1,8 +1,8 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
 
-import { formatAge } from "../freshness";
 import type { Connection } from "../useLiveVehicles";
+import { Age } from "./Age";
 import type { LegendItem } from "./Panel";
 import type { ServiceStatus } from "../useServiceStatus";
 
@@ -26,7 +26,7 @@ function useOnline(): boolean {
 interface Props {
   service: ServiceStatus;
   connection: Connection;
-  serverNow: number;
+  clockOffsetMs: number;
   shown: number;
   /** What the bus colors mean, shown under the status so first-time visitors can read the map. */
   legend: LegendItem[];
@@ -34,15 +34,16 @@ interface Props {
   problems: boolean;
 }
 
-export function StatusBar({ service, connection, serverNow, shown, legend, problems }: Props) {
+export function StatusBar({ service, connection, clockOffsetMs, shown, legend, problems }: Props) {
   const { status, unreachable, mode } = service;
   const lastOk = status?.feeds[POSITIONS_FEED]?.last_ok;
   const parsed = lastOk ? Date.parse(lastOk) : NaN;
-  const feedAgeS = Number.isNaN(parsed) ? null : (serverNow - parsed) / 1000;
+  const updated = Number.isNaN(parsed) ? null : parsed;
   const online = useOnline();
   const healthy = online && !unreachable && connection === "live" && mode === "live";
 
   let message: string;
+  let aged = false;
   if (!online)
     message = shown
       ? tr("No signal · showing the last buses loaded", "Sin señal · últimas posiciones")
@@ -51,17 +52,23 @@ export function StatusBar({ service, connection, serverNow, shown, legend, probl
   else if (connection === "connecting") message = tr("Connecting…", "Conectando…");
   else if (connection === "reconnecting")
     message = tr("Connection lost, reconnecting…", "Reconectando…");
-  else if (feedAgeS === null)
+  else if (updated === null)
     message = tr("Waiting for the first live update", "Esperando datos en vivo");
-  else if (!healthy)
-    message = tr("Live data delayed: last update ", "Datos atrasados · ") + formatAge(feedAgeS);
-  else message = tr("Live · updated ", "En vivo · ") + formatAge(feedAgeS);
+  else {
+    aged = true;
+    message = healthy
+      ? tr("Live · updated ", "En vivo · ")
+      : tr("Live data delayed: last update ", "Datos atrasados · ");
+  }
 
   return (
     <div className={`status-bar ${healthy ? "" : "status-bar--warn"}`}>
       <div className="status-bar__row" role="status">
         <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
-        <span>{message}</span>
+        <span>
+          {message}
+          {aged && updated !== null && <Age since={updated} clockOffsetMs={clockOffsetMs} />}
+        </span>
       </div>
       {shown > 0 && (
         <ul className="status-bar__key" aria-label={tr("Bus colors", "Colores de los autobuses")}>

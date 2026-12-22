@@ -2326,6 +2326,7 @@ details[open] > .section__title::after {
 @media (prefers-color-scheme: dark) {
   .map-tag span { background:#0f172a; color:#fff; box-shadow:0 0 0 2px #fff, 0 1px 5px #0008; }
 }
+.age { font-variant-numeric:tabular-nums; }
 .key-cross { color:var(--bad); font-weight:800; line-height:1; }
 
 /* Browsing a route: one direction at a time */
