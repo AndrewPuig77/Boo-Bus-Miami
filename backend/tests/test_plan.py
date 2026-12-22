@@ -15,7 +15,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import plan
+from app.api import plan, walking
 from app.api.disruptions import stationary_bus
 from app.api.main import create_app
 from app.config import Settings
@@ -81,7 +81,7 @@ def schedule(dsn):
 def client(schedule, redis_url, monkeypatch):
     now = datetime.fromisoformat("2026-12-07T08:00:00-05:00")
     monkeypatch.setattr(plan, "utcnow", lambda: now)
-    app = create_app(Settings(database_url=schedule, redis_url=redis_url))
+    app = create_app(Settings(database_url=schedule, redis_url=redis_url, walk_router_url=""))
     with TestClient(app) as c:
         yield c
 
@@ -393,3 +393,83 @@ def test_api_predicts_alighting_on_affected_leg_only(client):
     )
     assert "forecast" not in first["legs"][3]
     assert "_segments" not in first["legs"][1]
+
+
+@pytest.fixture
+def router(client, monkeypatch):
+    """A walking server where every walk is 600 m, plus 10 m to reach the path at each end."""
+    seen = []
+
+    def osrm(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        near = {"distance": 10}
+        if "/table/" in request.url.path:
+            rows = request.url.params["sources"].count(";") + 1
+            columns = request.url.params["destinations"].count(";") + 1
+            return httpx.Response(
+                200,
+                json={
+                    "code": "Ok",
+                    "distances": [[600] * columns for _ in range(rows)],
+                    "sources": [near] * rows,
+                    "destinations": [near] * columns,
+                },
+            )
+        line = {"coordinates": [[-80.3, 25.8], [-80.3, 25.81]]}
+        route = {"distance": 600, "geometry": line}
+        return httpx.Response(200, json={"code": "Ok", "routes": [route], "waypoints": [near] * 2})
+
+    client.app.state.settings.walk_router_url = "https://walk.test"
+    monkeypatch.setattr(walking, "transport", httpx.MockTransport(osrm))
+    monkeypatch.setattr(walking, "GAP_S", 0)
+    monkeypatch.setitem(walking._turn, "next", 0.0)
+    return seen
+
+
+def test_walks_to_and_from_stops_follow_real_paths(client, router):
+    first = client.get("/api/plan", params={**START, **END}).json()["options"][0]
+    assert first["legs"][0]["duration_s"] == round(620 / plan.WALK_SPEED_MS)
+    assert first["legs"][-1]["duration_s"] == round(620 / plan.WALK_SPEED_MS)
+    assert first["walk_s"] > 1000
+    # A real walk over the rider's limit rules the trip out.
+    params = {**START, **END, "max_walk_s": 600}
+    assert client.get("/api/plan", params=params).json()["options"] == []
+    assert len(router) == 1  # the same places are only measured once
+    assert router[0].headers["user-agent"].startswith("ghost-bus-miami")
+
+
+def test_walking_path(client, router):
+    ends = {"from_lat": 25.8, "from_lon": -80.3, "to_lat": 25.81, "to_lon": -80.3}
+    body = client.get("/api/walk", params=ends).json()
+    assert body == {"distance_m": 620, "path": [[25.8, -80.3], [25.81, -80.3]]}
+    assert client.get("/api/walk", params={**ends, "to_lat": 26.5}).status_code == 422
+    client.get("/api/walk", params=ends)
+    assert len(router) == 1
+
+
+def test_planning_survives_a_broken_walking_server(client, router, monkeypatch):
+    for reply in (httpx.Response(500), httpx.Response(200, json={"code": "Ok"})):
+        monkeypatch.setattr(walking, "transport", httpx.MockTransport(lambda _, r=reply: r))
+        first = client.get("/api/plan", params={**START, **END}).json()["options"][0]
+        assert first["legs"][0]["duration_s"] < 120
+        ends = {"from_lat": 25.8, "from_lon": -80.3, "to_lat": 25.81, "to_lon": -80.3}
+        assert client.get("/api/walk", params=ends).status_code == 503
+
+
+def test_a_busy_walking_server_is_skipped(client, router, monkeypatch):
+    monkeypatch.setitem(walking._turn, "next", plan.clock.monotonic() + 60)
+    assert client.get("/api/plan", params={**START, **END}).json()["options"]
+    assert router == []
+
+
+def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, router, monkeypatch):
+    near = {**START, "to_lat": 25.8010, "to_lon": -80.2990}
+    body = client.get("/api/plan", params=near).json()
+    assert body["note"] == "walk" and body["walk_only_s"] == round(620 / plan.WALK_SPEED_MS)
+
+    async def far(*_):
+        return [[3000]]
+
+    monkeypatch.setattr(walking, "distances", far)
+    monkeypatch.setattr(plan, "measure_walks", lambda *_: plan.asyncio.sleep(0))
+    assert client.get("/api/plan", params=near).json()["note"] != "walk"

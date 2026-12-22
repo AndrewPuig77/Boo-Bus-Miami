@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import sql
 from redis.exceptions import RedisError
 
-from app.api import trips
+from app.api import trips, walking
 from app.api.connections import longer_paths
 from app.api.disruptions import metres_between
 from app.api.live import current_mode, current_vehicles, utcnow
@@ -33,7 +33,8 @@ from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin, services_c
 
 router = APIRouter()
 
-# Walking: straight-line distance stretched for street corners, at an easy pace.
+# Walking, at an easy pace. Distances to and from stops follow real paths when the walking
+# server answers; otherwise they are straight lines stretched for street corners.
 WALK_SPEED_MS = 1.2
 WALK_DETOUR = 1.25
 WALK_RADIUS_M = 800  # about a 12-minute walk to or from a stop
@@ -56,9 +57,15 @@ def walk_seconds(metres: float) -> int:
     return round(metres * WALK_DETOUR / WALK_SPEED_MS)
 
 
+def path_seconds(metres: float) -> int:
+    """Time to walk a distance measured along the path itself."""
+    return round(metres / WALK_SPEED_MS)
+
+
 NEAR_STOPS = """
 WITH here AS (SELECT ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography AS pt)
-SELECT s.stop_id, ST_Distance(s.geom, here.pt) AS distance_m
+SELECT s.stop_id, ST_Distance(s.geom, here.pt) AS distance_m,
+       ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon
 FROM stops s, here
 WHERE s.feed_version_id = %(v)s AND ST_DWithin(s.geom, here.pt, %(radius)s)
   AND (NOT %(accessible)s OR s.wheelchair IS TRUE)
@@ -254,8 +261,26 @@ def ride_rows(rows: list[dict], legs: int) -> list[list[tuple]]:
     return [[ride(r, n) for n in range(1, legs + 1)] for r in rows]
 
 
+async def measure_walks(request, start: tuple, end: tuple, origin: list, dest: list) -> None:
+    """Replace the estimated walks to and from stops with real ones, where known."""
+    stops = [*origin, *dest]
+    found = await walking.distances(request, [start, end], [(s["lat"], s["lon"]) for s in stops])
+    for i, s in enumerate(stops):
+        metres = found[0 if i < len(origin) else 1][i]
+        if metres is not None:
+            s["walk_s"] = path_seconds(metres)
+
+
 async def plan_day(
-    pool, day, now: datetime, start: tuple, end: tuple, max_walk_s: int, mode: str, accessible: bool
+    request,
+    pool,
+    day,
+    now: datetime,
+    start: tuple,
+    end: tuple,
+    max_walk_s: int,
+    mode: str,
+    accessible: bool,
 ) -> dict:
     """Options on one service day's schedule, or a note on why there are none."""
     version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
@@ -268,6 +293,7 @@ async def plan_day(
         return {"options": [], "note": "no_stops_near_start"}
     if not dest_stops:
         return {"options": [], "note": "no_stops_near_end"}
+    await measure_walks(request, start, end, origin_stops, dest_stops)
 
     origin = service_day_origin(day)
     now_s = int((now - origin).total_seconds())
@@ -621,13 +647,13 @@ async def plan(
         "distance_m": round(straight),
         "walk_only_s": walk_seconds(straight),
     }
-    if (
-        not accessible
-        and transit == "all"
-        and straight < TOO_CLOSE_M
-        and walk_seconds(straight) <= max_walk_s
-    ):
-        return {**body, "options": [], "note": "walk"}
+    if not accessible and transit == "all" and straight < TOO_CLOSE_M:
+        # A canal or highway in between can turn a short hop into a long way round.
+        [[metres]] = await walking.distances(request, [(from_lat, from_lon)], [(to_lat, to_lon)])
+        if metres is not None:
+            body["walk_only_s"] = path_seconds(metres)
+        if body["walk_only_s"] <= min(max_walk_s, 2 * walk_seconds(TOO_CLOSE_M)):
+            return {**body, "options": [], "note": "walk"}
 
     pool = request.app.state.pool
     local_now = now.astimezone(TZ)
@@ -639,7 +665,15 @@ async def plan(
     note = None
     for day in days:
         found = await plan_day(
-            pool, day, now, (from_lat, from_lon), (to_lat, to_lon), max_walk_s, transit, accessible
+            request,
+            pool,
+            day,
+            now,
+            (from_lat, from_lon),
+            (to_lat, to_lon),
+            max_walk_s,
+            transit,
+            accessible,
         )
         options.extend(found["options"])
         note = note or found["note"]

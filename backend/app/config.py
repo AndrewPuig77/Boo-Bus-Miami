@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
     geocoder_user_agent: str = "ghost-bus-miami (+https://github.com/AndrewPuig77/ghost-bus-miami)"
 
+    # Walking distances and paths (OSRM, foot profile). The public server allows light use, at
+    # most one request a second. Empty goes back to straight-line estimates.
+    walk_router_url: str = "https://routing.openstreetmap.de/routed-foot"
+
     @property
     def psycopg_dsn(self) -> str:
         """DATABASE_URL without the SQLAlchemy driver suffix, for direct psycopg use."""
