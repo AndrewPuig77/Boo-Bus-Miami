@@ -20,10 +20,14 @@ def route_sort_key(route: dict) -> tuple:
 
 
 async def fetch_all(
-    pool: AsyncConnectionPool, query: str | sql.Composable, params: tuple | dict = ()
+    pool: AsyncConnectionPool,
+    query: str | sql.Composable,
+    params: tuple | dict = (),
+    prepare: bool | None = None,
 ) -> list[dict]:
+    """Rows as dicts. With prepare=False the query is planned for these values every time."""
     async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        await cur.execute(query, params)
+        await cur.execute(query, params, prepare=prepare)
         return await cur.fetchall()
 
 

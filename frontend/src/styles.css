@@ -2284,3 +2284,22 @@ details[open] > .section__title::after {
 :root[data-text="largest"] .picker__option { flex-wrap:wrap; }
 .longer-walk { display:grid; gap:10px; font-size:17px; line-height:1.4; }
 .longer-walk p { margin:0; }
+
+/* Already on a bus or train */
+.place__icon--bus { display:grid; place-items:center; width:auto; height:auto; border-radius:0; color:var(--accent); }
+.bus-picker { display:grid; gap:6px; margin-top:4px; }
+.bus-picker h4 { margin:0; font-size:20px; }
+.bus-picker p { margin:4px 0; font-size:17px; line-height:1.4; }
+.bus-picker .place__option .place__text { display:grid; gap:2px; font-size:17px; }
+.bus-picker .place__option small { color:var(--muted); font-size:15px; }
+.on-board { display:grid; gap:10px; min-width:0; }
+.on-board select { width:100%; min-width:0; min-height:52px; margin-top:4px; font-size:17px; text-overflow:ellipsis; }
+.on-board .card { margin:0; }
+.your-trip .got-off { border:2px solid var(--accent); }
+.your-trip .got-off .big-button { margin-top:10px; }
+.get-off { display:block; font-size:17px; }
+.bus-popup .big-button { min-height:48px; font-size:16px; }
+
+/* Direction arrows on a trip */
+.path-arrow { pointer-events:none; }
+.path-arrow svg { display:block; overflow:visible; }

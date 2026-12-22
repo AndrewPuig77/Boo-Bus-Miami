@@ -39,11 +39,17 @@ interface Props {
   colorMode: ColorMode;
   /** A route or trip is chosen, so there are few enough vehicles to number them all. */
   numbered: boolean;
+  /** The trips the rider is taking. The rest shrink to dots, so the path stays visible. */
+  taking?: Set<string>;
   issues?: VehicleDelays["issues"];
   delays: Record<string, number>;
   headings: Map<string, number>;
   /** Bumped when the map is tapped, to close the open bus and its path. */
   clearSignal: number;
+  /** "I'm on this bus", from its popup. */
+  onBoard: (vehicle: Vehicle, toward?: string) => void;
+  /** The starting place is being chosen: tapping a bus means the rider is on it. */
+  choosing: boolean;
 }
 
 const MPS_TO_MPH = 2.23694;
@@ -222,7 +228,8 @@ export function BusLayer(props: Props) {
         const heading =
           headings.get(v.vehicle_id) ??
           (trip && detail.shape ? pathBearing(detail.shape.coordinates, v) : undefined);
-        const popup = (
+        const choosing = props.choosing && inService;
+        const popup = choosing ? null : (
           <Popup>
             <div className="bus-popup">
               {ghost && (
@@ -294,6 +301,19 @@ export function BusLayer(props: Props) {
                   </div>
                 )
               )}
+              {inService && (
+                <button
+                  type="button"
+                  className="big-button"
+                  onClick={() =>
+                    props.onBoard(v, trip && detail.headsign ? destination(detail.headsign) : "")
+                  }
+                >
+                  {isTrain(route?.route_type)
+                    ? tr("I'm on this train", "Voy en este tren")
+                    : tr("I'm on this bus", "Voy en este autobús")}
+                </button>
+              )}
               <div className="bus-popup__meta">
                 {isTrain(route?.route_type) ? tr("Train", "Tren") : tr("Bus", "Autobús")}{" "}
                 {v.vehicle_id}
@@ -308,15 +328,18 @@ export function BusLayer(props: Props) {
           </Popup>
         );
         const eventHandlers = {
+          ...(choosing && { click: () => props.onBoard(v) }),
           popupopen: () => setOpenId(v.vehicle_id),
           popupclose: () => setOpenId((id) => (id === v.vehicle_id ? null : id)),
         };
         const train = isTrain(route?.route_type);
         const numbers = props.numbered || view.zoom >= NUMBERED_ZOOM;
+        const other = !!props.taking?.size && !props.taking.has(v.trip_id ?? "");
         // Metrorail stands out from the buses even on the whole-county map.
         const metrorail = route?.route_type === 1 || route?.route_type === 2;
         if (
           !ghost &&
+          !other &&
           inService &&
           route &&
           (numbers || metrorail) &&
@@ -326,7 +349,12 @@ export function BusLayer(props: Props) {
             <Marker
               key={v.vehicle_id + "-icon"}
               position={[v.lat, v.lon]}
-              icon={vehicleIcon(train, numbers ? markerName(route) : "", color, faded)}
+              icon={vehicleIcon(
+                train,
+                numbers && !metrorail ? markerName(route) : "",
+                color,
+                faded,
+              )}
               zIndexOffset={train ? 100 : 0}
               keyboard={false}
               eventHandlers={eventHandlers}
@@ -338,7 +366,7 @@ export function BusLayer(props: Props) {
           <CircleMarker
             key={v.vehicle_id + (ghost ? "-ghost" : "-regular")}
             center={[v.lat, v.lon]}
-            radius={ghost ? 12 : inService ? 6 : 4}
+            radius={ghost ? 12 : inService && !other ? 6 : 4}
             bubblingMouseEvents={false}
             pathOptions={{
               color: "#ffffff",

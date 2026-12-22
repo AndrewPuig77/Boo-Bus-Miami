@@ -270,14 +270,17 @@ export interface RideLeg {
   next_departure_gap_s?: number | null;
   wheelchair?: boolean | null;
   type: "bus";
+  /** The rider is already on this one; `board` is the last stop it reached. */
+  on_board?: boolean;
   trip_id: string;
   route: RouteInfo;
   route_type: number | null; // GTFS: 3 bus, 2 Metrorail, 0 Metromover
   direction_id: number | null;
   headsign: string | null;
   last_stop: string | null;
-  board: PlanStop & { at: string; delays_s?: number[] };
-  alight: PlanStop & { at: string; delays_s?: number[] };
+  // sequence: the stop's place in the trip.
+  board: PlanStop & { at: string; sequence?: number; delays_s?: number[] };
+  alight: PlanStop & { at: string; sequence?: number; delays_s?: number[] };
   stops: number;
   path: [number, number][]; // [lat, lon] of each stop on the ride
   record: {
@@ -313,9 +316,31 @@ export interface PlanOption {
 }
 
 export type PlanNote =
-  "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule";
+  "walk" | "no_stops_near_start" | "no_stops_near_end" | "no_buses" | "no_schedule" | "bus_gone";
+
+/** The bus the rider is on: where it is, and when it should reach the stops it has left. */
+export interface PlanBus extends LatLon {
+  trip_id: string;
+  vehicle_id: string;
+  gps_age_s: number;
+  route: RouteInfo;
+  route_type: number | null;
+  headsign: string | null;
+  last_stop: string | null;
+  /** The stop the rider chose, by its place in the trip; null when the best one is found. */
+  get_off: number | null;
+  stops: {
+    sequence: number;
+    stop_id: string;
+    name: string | null;
+    lat: number;
+    lon: number;
+    at: string;
+  }[];
+}
 
 export interface Plan {
+  bus?: PlanBus;
   possibleNoShows?: RideLeg[];
   server_time: string;
   distance_m: number;
@@ -333,8 +358,30 @@ export interface LatLon {
   lon: number;
 }
 
+/** Where a trip starts: a point, or the bus the rider is on. */
+export interface Start extends LatLon {
+  trip_id?: string;
+  get_off?: number;
+}
+
+/** Enough about a running bus to recognize it. */
+export interface BusInfo {
+  trip_id: string;
+  headsign: string | null;
+  route_type: number | null;
+  last_stop: string | null;
+  next_stop: string | null;
+}
+export const fetchBuses = (trips: string[], signal?: AbortSignal) =>
+  getJson<BusInfo[]>(`/api/buses?trips=${encodeURIComponent(trips.join(","))}`, signal);
+
 export const fetchPlaces = (query: string, signal?: AbortSignal) =>
   getJson<Place[]>(`/api/places?q=${encodeURIComponent(query)}`, signal);
+/** The streets or tracks between two stops of a trip, as [lat, lon]. */
+export const fetchRidePath = (tripId: string, from: number, to: number) =>
+  getJson<[number, number][]>(
+    `/api/trips/${encodeURIComponent(tripId)}/path?from=${from}&to=${to}`,
+  );
 /** The way on foot between two points: its real length and its path, as [lat, lon]. */
 export interface Walk {
   distance_m: number;
@@ -344,9 +391,13 @@ export const fetchWalk = (from: LatLon, to: LatLon) =>
   getJson<Walk>(
     `/api/walk?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}`,
   );
-export const fetchPlan = (from: LatLon, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
+export const fetchPlan = (from: Start, to: LatLon, prefs: Preferences, signal?: AbortSignal) =>
   getJson<Plan>(
-    `/api/plan?from_lat=${from.lat}&from_lon=${from.lon}&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}${prefs.far ? "&far=true" : ""}`,
+    `/api/plan?${
+      from.trip_id
+        ? `on_trip=${encodeURIComponent(from.trip_id)}${from.get_off ? `&get_off=${from.get_off}` : ""}`
+        : `from_lat=${from.lat}&from_lon=${from.lon}`
+    }&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}${prefs.far ? "&far=true" : ""}`,
     signal,
   );
 
@@ -453,3 +504,15 @@ export interface Incident {
 
 export const fetchIncidents = (signal: AbortSignal) =>
   getJson<Incident[]>("/api/incidents", signal);
+
+/** Which way a ride goes. Rail headsigns are service notes, so trains use their last stop. */
+export function toward(ride: Pick<RideLeg, "route_type" | "last_stop" | "headsign">): string {
+  if (ride.route_type !== 3 && ride.last_stop) {
+    return tidyName(ride.last_stop.replace(/\s+RAIL\s+(NORTH|SOUTH)BOUND$/i, ""));
+  }
+  return ride.headsign
+    ? destination(ride.headsign)
+    : ride.last_stop
+      ? tidyName(ride.last_stop)
+      : "";
+}

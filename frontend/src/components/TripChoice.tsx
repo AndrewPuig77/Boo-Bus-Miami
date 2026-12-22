@@ -2,6 +2,7 @@ import {
   clockTime,
   delayText,
   routeName,
+  tidyName,
   type LatLon,
   type PlanOption,
   type RideLeg,
@@ -155,7 +156,11 @@ export function atTime(iso: string, leg: RideLeg) {
   );
 }
 
-function rideStatus(leg: RideLeg) {
+function rideStatus(leg: RideLeg): string {
+  if (leg.on_board) {
+    const late = liveDelay(leg);
+    return tr("You're on it", "Vas a bordo") + (late == null ? "" : " · " + delayText(late));
+  }
   if (leg.live.ghost_reason === "stopped") return tr("Not moving", "No se mueve");
   if (leg.live.ghost_reason === "late") return tr("Very late", "Muy tarde");
   if (leg.live.ghost_reason) return tr("Has a problem", "Tiene un problema");
@@ -336,7 +341,15 @@ export function TripSummary({
       </span>
       <span className="trip-clock">
         <span>
-          {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
+          {rides[0]?.on_board ? (
+            <>
+              {tr("Get off", "Bajar")} <b>{atTime(rides[0].alight.at, rides[0])}</b>
+            </>
+          ) : (
+            <>
+              {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
+            </>
+          )}
         </span>
         <span>
           {rides.at(-1)?.forecast?.adjustment_s
@@ -345,6 +358,12 @@ export function TripSummary({
           <b>{clockTime(new Date(arrive).toISOString())}</b>
         </span>
       </span>
+      {rides[0]?.on_board && (
+        <span className="get-off">
+          {tr("Get off at", "Baja en")}{" "}
+          <b>{rides[0].alight.name ? tidyName(rides[0].alight.name) : rides[0].alight.stop_id}</b>
+        </span>
+      )}
       {rides.map((leg, i) => (
         <span className="ride-status" key={leg.trip_id}>
           {i > 0 && <span className="visually-hidden">{tr("Transfer to", "Cambia a")} </span>}

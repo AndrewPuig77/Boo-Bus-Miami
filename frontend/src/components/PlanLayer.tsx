@@ -4,10 +4,12 @@ import { atTime } from "./TripChoice";
 import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
 import { divIcon } from "leaflet";
-import { Fragment, useEffect } from "react";
-import { CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
+import { Fragment, useEffect, useState } from "react";
+import { CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 
 import { markerName, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
+import { arrowsAlong, changeArrow, type Px } from "../arrows";
+import { useRidePaths } from "../ridePaths";
 import { useWalks, walkKey, walkLegs } from "../walks";
 import { isTrain, markerHtml } from "./ModeIcon";
 
@@ -38,11 +40,69 @@ function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple
 
 /** The ride's icon and number, halfway along its line. */
 function rideLabel(r: RideLeg, color: string) {
+  // Its long name would cover a short ride, and the icon is enough.
+  const metrorail = r.route_type === 1 || r.route_type === 2;
   return divIcon({
     className: "vehicle-marker",
-    html: markerHtml(isTrain(r.route_type), markerName(r.route), color, "vehicle--label"),
+    html: markerHtml(
+      isTrain(r.route_type),
+      metrorail ? "" : markerName(r.route),
+      color,
+      "vehicle--label",
+    ),
     iconSize: [0, 0],
   });
+}
+
+const ARROW_EVERY_PX = 75;
+// Dark, so it shows on any route's color.
+const ARROW = "#0f172a";
+// The ride's label sits on the line; an arrow under it would only peek out.
+const LABEL_PX = 34;
+
+function arrowIcon(angle: number, color: string, big: boolean) {
+  const size = big ? 30 : 22;
+  return divIcon({
+    className: "path-arrow",
+    html: `<svg width="${size}" height="${size}" viewBox="0 0 20 20" style="transform:rotate(${Math.round(angle)}deg)" aria-hidden="true"><path d="M4 2.5 17 10 4 17.5 7.5 10Z" fill="${color}" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" paint-order="stroke"/></svg>`,
+    iconSize: [size, size],
+  });
+}
+
+/** Arrowheads showing which way to travel along a line, or from one ride to the next. */
+function Arrows({
+  points,
+  color,
+  change = false,
+  label,
+}: {
+  points: Pt[];
+  color: string;
+  change?: boolean;
+  label?: Pt;
+}) {
+  const map = useMap();
+  const [, redraw] = useState(0);
+  useMapEvents({ moveend: () => redraw((n) => n + 1) });
+  const zoom = map.getZoom();
+  const line = points.map((p) => map.project(p, zoom));
+  const one = change ? changeArrow(line) : null;
+  const near = label && map.project(label, zoom);
+  const clear = (a: Px) => !near || Math.hypot(a.x - near.x, a.y - near.y) > LABEL_PX;
+  const view = map.getBounds().pad(0.2);
+  return (change ? (one ? [one] : []) : arrowsAlong(line, ARROW_EVERY_PX).filter(clear))
+    .map((a) => ({ ...a, at: map.unproject([a.x, a.y], zoom) }))
+    .filter((a) => view.contains(a.at))
+    .map((a, i) => (
+      <Marker
+        key={i}
+        position={a.at}
+        icon={arrowIcon(a.angle, color, change)}
+        interactive={false}
+        keyboard={false}
+        zIndexOffset={change ? 50 : -500}
+      />
+    ));
 }
 
 /** The chosen trip: dotted walks, each ride in its route's color, and where to get on and off. */
@@ -54,13 +114,14 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
 
   const legs = walkLegs(option, from, to);
   const known = useWalks(legs);
+  const lineOf = useRidePaths(rides);
   const walks = legs.map((leg) => {
     const path = known.get(walkKey(leg))?.path;
     const ends: [Pt, Pt] = [
       [leg.from.lat, leg.from.lon],
       [leg.to.lat, leg.to.lon],
     ];
-    return { real: !!path, points: path ? [ends[0], ...path, ends[1]] : ends };
+    return { ...leg, real: !!path, points: path ? [ends[0], ...path, ends[1]] : ends };
   });
 
   const key = journeyKey(option);
@@ -96,9 +157,20 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
           />
         ),
       )}
+      {walks.map((w, i) => (
+        <Arrows
+          key={`walk-arrows-${i}`}
+          points={w.points}
+          color={WALK}
+          // Walks from one ride to the next; the first and last are to and from places.
+          change={rides.some((r) => r.board === w.to) && rides.some((r) => r.alight === w.from)}
+        />
+      ))}
       {rides.map((r) => {
         const full =
           followPath?.tripId === r.trip_id && followPath.points.length >= 2 ? followPath : null;
+        const line = lineOf(r);
+        const middle = line[Math.floor((line.length - 1) / 2)];
         const color = full ? "#0759c7" : `#${r.route.color ?? "334155"}`;
         return (
           <Fragment key={r.trip_id}>
@@ -124,26 +196,23 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
             ) : (
               <>
                 <Polyline
-                  positions={r.path}
+                  positions={line}
                   interactive={false}
                   pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.9 }}
                 />
-                <Polyline
-                  positions={r.path}
-                  interactive={false}
-                  pathOptions={{ color, weight: 5 }}
-                />
+                <Polyline positions={line} interactive={false} pathOptions={{ color, weight: 5 }} />
               </>
             )}
-            {r.path.length > 0 && (
+            <Arrows points={full ? full.points : line} color={ARROW} label={middle} />
+            {middle && (
               <Marker
-                position={r.path[Math.floor((r.path.length - 1) / 2)]}
+                position={middle}
                 icon={rideLabel(r, color)}
                 interactive={false}
                 keyboard={false}
               />
             )}
-            {(["board", "alight"] as const).map((end) => (
+            {(r.on_board ? (["alight"] as const) : (["board", "alight"] as const)).map((end) => (
               <CircleMarker
                 key={end}
                 center={[r[end].lat, r[end].lon]}

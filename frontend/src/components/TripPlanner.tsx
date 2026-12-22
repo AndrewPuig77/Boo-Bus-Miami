@@ -5,8 +5,8 @@ import {
   clockTime,
   routeName,
   delayText,
-  destination,
   tidyName,
+  toward,
   type PlanNote,
   type PlanOption,
   type RideLeg,
@@ -14,6 +14,8 @@ import {
 import { endpointName, type Planner } from "../usePlanner";
 import { notMovingAdvice } from "./GhostTag";
 import { LongerWalk } from "./LongerWalk";
+import type { LiveBuses } from "./BusPicker";
+import { OnBoard } from "./OnBoard";
 import { PlaceField } from "./PlaceField";
 import {
   ScoreDetails,
@@ -36,6 +38,9 @@ interface Props {
   onShowOnMap: () => void;
   /** Put everything back to how the app opens. */
   onReset: () => void;
+  buses: LiveBuses;
+  /** The starting place is being changed. */
+  onEditingFrom: (editing: boolean) => void;
 }
 
 // A route that misses at least this share of its trips gets a warning.
@@ -46,14 +51,6 @@ export function minutes(seconds: number): string {
   const m = Math.max(1, Math.round(seconds / 60));
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
-}
-
-/** Which way the ride goes. Rail headsigns are service notes, so trains use their last stop. */
-function toward(leg: RideLeg): string {
-  if (leg.route_type !== 3 && leg.last_stop) {
-    return tidyName(leg.last_stop.replace(/\s+RAIL\s+(NORTH|SOUTH)BOUND$/i, ""));
-  }
-  return leg.headsign ? destination(leg.headsign) : leg.last_stop ? tidyName(leg.last_stop) : "";
 }
 
 function stopName(s: { name: string | null; stop_id: string }): string {
@@ -106,6 +103,10 @@ const NOTES: Record<PlanNote, string> = {
     "No buses can get you there in the next 90 minutes. Try again later.",
     "No hay conexión en los próximos 90 minutos. Inténtalo más tarde.",
   ),
+  bus_gone: tr(
+    "We can't see your bus right now. It may have finished its trip. Tap Change to choose again.",
+    "No vemos tu autobús ahora. Quizá terminó su viaje. Toca Cambiar para elegir de nuevo.",
+  ),
   no_schedule: tr("There's no bus schedule for today.", "No hay horario para hoy."),
 };
 
@@ -137,7 +138,7 @@ function alerts(option: PlanOption): Alert[] {
         tone: "warn",
         text: label + ": " + notMovingAdvice(),
       });
-    const ghost = r.record?.ghost_pct;
+    const ghost = r.on_board ? null : r.record?.ghost_pct;
     if (ghost != null && ghost >= GHOST_WARNING_PCT) {
       out.push({
         tone: "warn",
@@ -219,11 +220,17 @@ function Steps({
                 {tr("toward", "hacia")} <strong>{toward(leg)}</strong>
               </span>
             </div>
-            {record && recordText(record) && (
+            {!leg.on_board && record && recordText(record) && (
               <div className="steps__record">{recordText(record)}</div>
             )}
             <div>
-              {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
+              {leg.on_board ? (
+                <strong>{tr("You're on it now", "Ya vas a bordo")}</strong>
+              ) : (
+                <>
+                  {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
+                </>
+              )}
               {liveDelay(leg) != null && leg.live.delay_s !== null && (
                 <span className="steps__live" data-warning={Math.abs(leg.live.delay_s) >= 30}>
                   {" "}
@@ -269,7 +276,14 @@ function Fold({ title, note, children }: { title: string; note: string; children
 }
 
 /** "Where to?": the best trip from here (or anywhere) to a place, then everything else. */
-export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) {
+export function TripPlanner({
+  planner,
+  onShowOnMap,
+  onFollow,
+  onReset,
+  buses,
+  onEditingFrom,
+}: Props) {
   const { from, setFrom, to, setTo, setPicking, state, setSelected, refresh } = planner;
   const { newer, lost, updating } = planner;
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -301,6 +315,7 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
   const filtered =
     state.status === "done" &&
     state.plan.note !== "no_schedule" &&
+    state.plan.note !== "bus_gone" &&
     (p.accessible || p.transit !== "all");
 
   const showTop = () =>
@@ -396,10 +411,23 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
           {to && !editing && state.status !== "error" ? (
             <div className="your-trip">
               <span>
-                <strong>{endpointName(from)}</strong>
+                <strong>
+                  {endpointName(
+                    from.kind === "bus" && plan?.bus ? { ...from, toward: toward(plan.bus) } : from,
+                  )}
+                </strong>
                 <br />
                 {tr("to", "a")} <strong>{endpointName(to)}</strong>
               </span>
+              {from.kind === "bus" && plan?.bus && !(state.status === "done" && state.savedAt) && (
+                <OnBoard
+                  key={from.trip_id}
+                  planner={planner}
+                  from={from}
+                  bus={plan.bus}
+                  option={shown}
+                />
+              )}
               <span className="card__pair">
                 <button type="button" className="big-button" onClick={() => setEditing(true)}>
                   {tr("Change", "Cambiar")}
@@ -418,6 +446,8 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
                 onChange={(e) => setFrom(e ?? { kind: "me" })}
                 allowMe
                 onPickOnMap={() => setPicking("from")}
+                buses={buses}
+                onEditing={onEditingFrom}
               />
               <PlaceField
                 label={tr("To", "Destino")}
@@ -486,10 +516,20 @@ export function TripPlanner({ planner, onShowOnMap, onFollow, onReset }: Props) 
         !state.plan.options.length &&
         (!state.plan.note || state.plan.note === "no_buses") && (
           <p role="status" className="planner__status">
-            {tr(
-              "No trips leave in the next 90 minutes from stops a short walk away.",
-              "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
-            )}
+            {state.plan.bus
+              ? state.plan.bus.get_off != null
+                ? tr(
+                    "No trip works from that stop. Try “Best stop for this trip”.",
+                    "No hay viaje desde esa parada. Prueba “La mejor parada”.",
+                  )
+                : tr(
+                    "No trip found from the stops your bus has left.",
+                    "No hay viaje desde las paradas que le quedan a tu autobús.",
+                  )
+              : tr(
+                  "No trips leave in the next 90 minutes from stops a short walk away.",
+                  "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
+                )}
           </p>
         )}
       {state.status === "done" && state.plan.note === "walk" && (

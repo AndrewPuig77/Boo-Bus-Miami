@@ -39,7 +39,8 @@ WHERE coalesce(x.arrival_secs, x.departure_secs) BETWEEN r.dep AND %(arrive_by)s
 ORDER BY arr
 """
 
-_NEIGHBORS = """
+# The stops within a short walk of each of these, itself included.
+NEIGHBORS = """
 SELECT a.stop_id AS origin, b.stop_id, ST_Distance(a.geom, b.geom) AS metres
 FROM stops a
 JOIN stops b ON b.feed_version_id = a.feed_version_id
@@ -59,8 +60,11 @@ class Path:
     changes: tuple = ()
 
 
-async def longer_paths(pool, services, params, walk_seconds):
-    """Search up to four rides. Times are seconds from the GTFS service-day origin."""
+async def longer_paths(pool, services, params, walk_seconds, aboard=None):
+    """Search up to four rides. Times are seconds from the GTFS service-day origin.
+
+    `aboard` is the ride the traveler is already on, as rows like _ROUND's.
+    """
     targets = dict(zip(params["d_stops"], params["d_walk"], strict=True))
     frontier = {
         stop: Path(params["now"] + walk, walk, walk)
@@ -72,16 +76,20 @@ async def longer_paths(pool, services, params, walk_seconds):
     for depth in range(1, 5):
         if not frontier:
             break
-        rows = await fetch_all(
-            pool,
-            query,
-            {
-                **params,
-                "ids": list(frontier),
-                "ready": [p.ready for p in frontier.values()],
-                "until": params["board_by"] if depth == 1 else params["arrive_by"],
-            },
-        )
+        if aboard and depth == 1:
+            rows = aboard
+        else:
+            rows = await fetch_all(
+                pool,
+                query,
+                {
+                    **params,
+                    "ids": list(frontier),
+                    "ready": [p.ready for p in frontier.values()],
+                    "until": params["board_by"] if depth == 1 else params["arrive_by"],
+                },
+            )
+        late = params["late"] if depth == 1 else 0
         reached: dict[str, Path] = {}
         for row in rows:
             base = frontier[row["board"]]
@@ -98,7 +106,7 @@ async def longer_paths(pool, services, params, walk_seconds):
                 row["arr"],
             )
             path = Path(
-                row["arr"],
+                row["arr"] + late,
                 base.walk,
                 base.initial,
                 (*base.rides, ride),
@@ -117,7 +125,7 @@ async def longer_paths(pool, services, params, walk_seconds):
         if depth == 4 or not reached:
             break
         ids = sorted(reached, key=lambda k: reached[k].ready)[:FRONTIER_LIMIT]
-        neighbors = await fetch_all(pool, _NEIGHBORS, {**params, "ids": ids})
+        neighbors = await fetch_all(pool, NEIGHBORS, {**params, "ids": ids})
         candidates: dict[str, Path] = {}
         for row in neighbors:
             base = reached[row["origin"]]

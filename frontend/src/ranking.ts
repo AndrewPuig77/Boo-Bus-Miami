@@ -89,6 +89,7 @@ export function connectionChance(a: RideLeg, b: RideLeg, walk: number) {
 }
 
 function tracked(ride: RideLeg) {
+  if (ride.on_board) return true;
   return (
     !ride.live.ghost_reason &&
     !ride.live.not_moving &&
@@ -128,6 +129,10 @@ export function reliability(legs: PlanOption["legs"]) {
     }
     const chance = previous ? connectionChance(previous, leg, walk) : 100;
     if (previous) transfer *= value("transfer", chance) / 100;
+    if (leg.on_board) {
+      previous = leg;
+      continue;
+    }
     const show = tracked(leg) ? 100 : rideFactors(leg).show;
     const gap = leg.next_departure_gap_s;
     if (chance == null || show == null || gap == null || gap <= 0) wait = null;
@@ -217,7 +222,7 @@ export function tripReasons(legs: PlanOption["legs"]) {
   const incident = rides.find((r) => r.forecast?.incident)?.forecast?.incident;
   if (incident) tags.push(incident);
   if (rides.some((r) => (r.forecast?.traffic_s ?? 0) >= 30)) tags.push("traffic");
-  const gaps = rides.map((r) => r.next_departure_gap_s);
+  const gaps = rides.filter((r) => !r.on_board).map((r) => r.next_departure_gap_s);
   const first = rides[0];
   if (
     rides.some(
@@ -245,6 +250,7 @@ export function tripReasons(legs: PlanOption["legs"]) {
     tags.push("tight");
   const pattern = (test: (s: number) => boolean) =>
     rides.some((r) => {
+      if (r.on_board) return false;
       const samples = r.board.delays_s ?? [];
       return samples.length >= 5 && samples.filter(test).length > samples.length / 2;
     });
@@ -278,7 +284,7 @@ export function timing(option: PlanOption) {
     weak,
     liveProblem,
     onTime,
-    leave: Date.parse(option.leave_at) + (first ? delay(first) * 1000 : 0),
+    leave: Date.parse(option.leave_at) + (first && !first.on_board ? delay(first) * 1000 : 0),
     arrive: Date.parse(option.arrive_at) + (last ? arrivalDelay(last) * 1000 : 0),
     live: rides.some((r) => liveDelay(r) != null),
   };
@@ -290,7 +296,7 @@ function reachable(option: PlanOption, now: number) {
   for (const leg of option.legs) {
     if (leg.type === "walk") ready += leg.duration_s * 1000;
     else {
-      if (Date.parse(leg.board.at) + delay(leg) * 1000 < ready) return false;
+      if (!leg.on_board && Date.parse(leg.board.at) + delay(leg) * 1000 < ready) return false;
       ready = Date.parse(leg.alight.at) + (arrivalDelay(leg) + 120) * 1000;
     }
   }
@@ -402,6 +408,7 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
     .filter((o) =>
       o.legs.every((leg) => {
         if (leg.type === "walk") return true;
+        if (leg.on_board) return !prefs.accessible || leg.alight.wheelchair === true;
         if (prefs.transit === "bus" && leg.route_type !== 3) return false;
         if (prefs.transit === "metro" && leg.route_type !== 1 && leg.route_type !== 2) return false;
         return (
@@ -459,6 +466,11 @@ export function journeyKey(option: PlanOption | null) {
   return JSON.stringify(
     option?.legs
       .filter((l): l is RideLeg => l.type === "bus")
-      .map((l) => [l.trip_id, l.board.stop_id, l.board.at, l.alight.stop_id, l.alight.at]) ?? [],
+      .map((l) =>
+        // The last stop a moving bus reached keeps changing; it's still the same trip.
+        l.on_board
+          ? [l.trip_id, l.alight.stop_id, l.alight.at]
+          : [l.trip_id, l.board.stop_id, l.board.at, l.alight.stop_id, l.alight.at],
+      ) ?? [],
   );
 }

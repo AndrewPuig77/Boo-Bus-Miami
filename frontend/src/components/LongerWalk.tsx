@@ -94,7 +94,7 @@ export function LongerWalk({ planner, state }: { planner: Planner; state: Done }
           </button>
         </>
       )}
-      {!p.accessible && !!onFoot && onFoot <= MAX_WALK_MIN && (
+      {!p.accessible && !state.plan.bus && !!onFoot && onFoot <= MAX_WALK_MIN && (
         <p>
           {tr("Walking the whole way takes about", "Todo el camino a pie son unos")} {onFoot} min.
         </p>

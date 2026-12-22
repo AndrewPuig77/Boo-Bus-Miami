@@ -2,6 +2,8 @@ import { tr } from "../language";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { fetchPlaces, type LatLon, type Place } from "../api";
+import { BusPicker, type LiveBuses } from "./BusPicker";
+import { ModeIcon } from "./ModeIcon";
 import { PlaceMap } from "./PlaceMap";
 import { catalog, matches, combine, miles } from "../placeSearch";
 import { locate, endpointName, recentPlaces, rememberPlace, type Endpoint } from "../usePlanner";
@@ -14,6 +16,10 @@ interface Props {
   allowMe: boolean;
   origin?: LatLon;
   onPickOnMap: () => void;
+  /** Offers "I'm on a bus or train", for the starting place. */
+  buses?: LiveBuses;
+  /** Told when the field opens or closes, so a tap on a bus can fill it. */
+  onEditing?: (editing: boolean) => void;
 }
 
 type Search =
@@ -31,7 +37,10 @@ export function PlaceField({
   allowMe,
   onPickOnMap,
   origin,
+  buses,
+  onEditing,
 }: Props) {
+  const [riding, setRiding] = useState(false);
   const [editing, setEditing] = useState(value === null);
   const [text, setText] = useState("");
   const [search, setSearch] = useState<Search>({ status: "idle" });
@@ -86,7 +95,14 @@ export function PlaceField({
     setSearch({ status: "idle" });
   }
 
-  useEffect(() => setEditing(value === null), [value]);
+  useEffect(() => {
+    setEditing(value === null);
+    setRiding(false);
+  }, [value]);
+  useEffect(() => {
+    onEditing?.(editing);
+    return () => onEditing?.(false);
+  }, [editing]);
 
   const choose = (next: Endpoint) => {
     if (next.kind === "place") rememberPlace(next);
@@ -139,6 +155,14 @@ export function PlaceField({
       </div>
     );
   }
+
+  if (riding && buses)
+    return (
+      <div className="place place--editing">
+        <span className="place__label">{label}</span>
+        <BusPicker live={buses} onMap={onPickOnMap} onBack={() => setRiding(false)} />
+      </div>
+    );
 
   const recent = search.status === "idle" && !text ? recentPlaces() : [];
   const results = query.length >= 3 ? shown : recent;
@@ -223,6 +247,18 @@ export function PlaceField({
             <button type="button" className="place__option" onClick={() => choose({ kind: "me" })}>
               <span className="place__icon place__icon--me" aria-hidden />
               <span className="place__name">{tr("My location", "Mi ubicación")}</span>
+            </button>
+          </li>
+        )}
+        {!shown.length && buses && (
+          <li>
+            <button type="button" className="place__option" onClick={() => setRiding(true)}>
+              <span className="place__icon place__icon--bus" aria-hidden>
+                <ModeIcon train={false} />
+              </span>
+              <span className="place__name">
+                {tr("I'm on a bus or train", "Voy en un autobús o tren")}
+              </span>
             </button>
           </li>
         )}

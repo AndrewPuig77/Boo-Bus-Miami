@@ -7,10 +7,13 @@ import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
 import {
   clockTime,
+  fetchBuses,
   fetchDelays,
   fetchRoutes,
   fetchShapes,
+  toward,
   type RideLeg,
+  type Vehicle,
   type VehicleDelays,
   type Route,
   type ShapeCollection,
@@ -138,6 +141,7 @@ export default function App() {
     () => (planOption?.legs.filter((l) => l.type === "bus") ?? []) as RideLeg[],
     [planOption],
   );
+  const planTripIds = useMemo(() => new Set(planRides.map((r) => r.trip_id)), [planRides]);
   const planRouteIds = useMemo(() => new Set(planRides.map((r) => r.route.route_id)), [planRides]);
 
   const [following, follow] = useState(false);
@@ -199,6 +203,34 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // "I'm on this bus": the trip starts from it, wherever it was chosen.
+  const [editingFrom, setEditingFrom] = useState(false);
+  const board = async (v: Vehicle, heading?: string) => {
+    if (!v.trip_id) return;
+    planner.setPicking(null);
+    map.current?.closePopup();
+    // Saying which way it's going lets the rider check it's the right one.
+    if (!heading) {
+      const [about] = await fetchBuses([v.trip_id]).catch(() => []);
+      heading = about && toward(about);
+    }
+    const route = routesById.get(v.route_id ?? "");
+    planner.setFrom({
+      kind: "bus",
+      trip_id: v.trip_id,
+      route: {
+        route_id: v.route_id ?? "",
+        short_name: route?.short_name ?? null,
+        route_type: route?.route_type ?? 3,
+      },
+      toward: heading || undefined,
+      lat: v.lat,
+      lon: v.lon,
+    });
+    setPage("Plan");
+    setPanelOpen(true);
+  };
 
   // Choosing a point on the map: get the panel out of the way until it's chosen.
   useEffect(() => {
@@ -279,6 +311,7 @@ export default function App() {
   );
 
   // Buses in service on each route right now, for the route picker.
+  const allVehicles = useMemo(() => [...vehicles.values()], [vehicles]);
   const activeByRoute = useMemo(() => {
     const m = new Map<string, number>();
     for (const v of vehicles.values()) {
@@ -345,12 +378,15 @@ export default function App() {
               setPage("Reports");
               setPanelOpen(true);
             }}
+            taking={planTripIds}
             numbered={planRouteIds.size > 0 || !!selectedRouteId}
             colorMode={colorMode}
             delays={delays}
             issues={snapshot?.issues}
             headings={headings}
             clearSignal={clearSignal}
+            onBoard={board}
+            choosing={planner.picking === "from" || editingFrom}
           />
           {plan && planOption && (
             <PlanLayer
@@ -496,6 +532,13 @@ export default function App() {
               planner={planner}
               key={resets}
               onReset={reset}
+              onEditingFrom={setEditingFrom}
+              buses={{
+                vehicles: allVehicles,
+                routes: routesById,
+                serverNow,
+                onChoose: (v, info) => board(v, info && toward(info)),
+              }}
               onFollow={() => {
                 follow(true);
                 setPanelOpen(false);
@@ -523,10 +566,15 @@ export default function App() {
         {planner.picking && (
           <div className="pick-banner" role="status">
             <span>
-              {tr("Tap the map to set", "Toca el mapa para elegir")}{" "}
               {planner.picking === "from"
-                ? tr("where you're starting", "tu origen")
-                : tr("where you're going", "tu destino")}
+                ? tr(
+                    "Tap where you're starting, or tap the bus you're on",
+                    "Toca tu origen, o toca el autobús en el que vas",
+                  )
+                : tr(
+                    "Tap the map to set where you're going",
+                    "Toca el mapa para elegir tu destino",
+                  )}
             </span>
             <button
               type="button"
