@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import type { Connection } from "../useLiveVehicles";
 import { Age } from "./Age";
+import { Caution } from "./Caution";
 import type { LegendItem } from "./Panel";
 import type { ServiceStatus } from "../useServiceStatus";
 
@@ -32,9 +33,19 @@ interface Props {
   legend: LegendItem[];
   /** A bus marked with a red ✕ is on the map. */
   problems: boolean;
+  /** A bus with the caution sign, 30 minutes late or more, is on the map. */
+  veryLate: boolean;
 }
 
-export function StatusBar({ service, connection, clockOffsetMs, shown, legend, problems }: Props) {
+export function StatusBar({
+  service,
+  connection,
+  clockOffsetMs,
+  shown,
+  legend,
+  problems,
+  veryLate,
+}: Props) {
   const { status, unreachable, mode } = service;
   const lastOk = status?.feeds[POSITIONS_FEED]?.last_ok;
   const parsed = lastOk ? Date.parse(lastOk) : NaN;
@@ -80,6 +91,12 @@ export function StatusBar({ service, connection, clockOffsetMs, shown, legend, p
                 {item.short}
               </li>
             ))}
+          {veryLate && (
+            <li>
+              <Caution size={14} />
+              {tr("30+ late", "30+ min tarde")}
+            </li>
+          )}
           {problems && (
             <li>
               <span className="key-cross" aria-hidden>

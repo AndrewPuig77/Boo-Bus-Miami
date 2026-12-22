@@ -352,6 +352,7 @@ export default function App() {
     () => ghostsNow(vehicles.values(), snapshot, serverNow),
     [vehicles, snapshot, serverNow],
   );
+  const marks = new Set(shown.map((v) => ghosts.byTrip.get(v.trip_id ?? "")));
 
   // Buses in service on each route right now, for the route picker.
   const allVehicles = useMemo(() => [...vehicles.values()], [vehicles]);
@@ -684,7 +685,8 @@ export default function App() {
           clockOffsetMs={clockOffsetMs}
           shown={shown.length}
           legend={legend}
-          problems={shown.some((v) => v.trip_id !== null && ghosts.byTrip.has(v.trip_id))}
+          problems={marks.has("stopped") || marks.has("unconfirmed")}
+          veryLate={marks.has("late")}
         />
       </div>
     </GhostContext.Provider>

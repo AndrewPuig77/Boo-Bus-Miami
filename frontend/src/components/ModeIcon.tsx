@@ -1,3 +1,5 @@
+import { cautionHtml } from "./Caution";
+
 // The front of a bus and of a train: different at a glance, wherever a route is named.
 const BUS =
   "M5 18V5Q5 3 8 3H16Q19 3 19 5V18H5ZM5 6H19M5 13H19M8 15.5H10M14 15.5H16M7 18V21H9V18M15 18V21H17V18M2 7V11M22 7V11";
@@ -26,11 +28,17 @@ export function ModeIcon({ train, size = 21 }: { train: boolean; size?: number }
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The same icon with the route's number, as HTML for a map marker. */
-export function markerHtml(train: boolean, label: string, color: string, extra = "") {
+export function markerHtml(
+  train: boolean,
+  label: string,
+  color: string,
+  extra = "",
+  veryLate = false,
+) {
   const path = train ? TRAIN : BUS;
   return (
     `<span class="vehicle ${train ? "vehicle--train" : ""} ${extra}" style="--vehicle:${escape(color)}">` +
     `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>` +
-    `${label && `<b>${escape(label)}</b>`}</span>`
+    `${label && `<b>${escape(label)}</b>`}${veryLate ? cautionHtml : ""}</span>`
   );
 }

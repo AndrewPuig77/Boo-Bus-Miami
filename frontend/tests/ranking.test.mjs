@@ -377,7 +377,13 @@ test("a ghost bus is flagged on its trip and route, however reliable the route u
   const snapshot = { server_time: at(10), issues };
   const now = ghostsNow(fleet, snapshot, Date.parse(at(11)));
   assert.deepEqual([...now.byTrip], [["a", "stopped"]]);
-  assert.deepEqual([...now.byRoute], [["8", { ghosts: 1, running: 2 }]]);
+  assert.deepEqual([...now.byRoute], [["8", { ghosts: 1, late: 0, running: 2 }]]);
+  // A bus that is only very late is counted apart: it is still coming.
+  const late = { ...snapshot, issues: { 2: { trip_id: "b", reason: "late" } } };
+  assert.deepEqual(
+    [...ghostsNow(fleet, late, Date.parse(at(11))).byRoute],
+    [["8", { ghosts: 1, late: 1, running: 2 }]],
+  );
   const stopped = { ...snapshot, not_moving: { 2: "b", 3: "earlier trip" } };
   assert.deepEqual([...ghostsNow(fleet, stopped, Date.parse(at(11))).notMoving], ["b"]);
   // Old warnings, or none at all, say nothing about now.

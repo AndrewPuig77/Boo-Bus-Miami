@@ -2,6 +2,8 @@ import type { GhostReason, Vehicle, VehicleDelays } from "./api";
 
 export interface RouteGhosts {
   ghosts: number;
+  /** How many of them are only very late, so still coming. */
+  late: number;
   /** Vehicles in service on the route now, ghosts included. */
   running: number;
 }
@@ -36,8 +38,10 @@ export function ghostsNow(
     // A warning belongs to one trip: the same bus can start its next one normally.
     if (issue?.trip_id !== v.trip_id) continue;
     byTrip.set(v.trip_id, issue.reason);
-    const route = byRoute.get(v.route_id) ?? { ghosts: 0, running: 0 };
-    byRoute.set(v.route_id, { ...route, ghosts: route.ghosts + 1 });
+    const route = byRoute.get(v.route_id) ?? { ghosts: 0, late: 0, running: 0 };
+    route.ghosts++;
+    if (issue.reason === "late") route.late++;
+    byRoute.set(v.route_id, route);
   }
   for (const [id, route] of byRoute) route.running = running.get(id) ?? route.ghosts;
   return { byTrip, byRoute, notMoving };

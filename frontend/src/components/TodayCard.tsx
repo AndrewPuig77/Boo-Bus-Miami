@@ -121,8 +121,8 @@ export function TodayCard({ onSelectRoute }: Props) {
           "incluye viajes programados sin aviso de cancelación ni registro de GPS. Puede que haya fallado el GPS.",
         )}{" "}
         {tr(
-          "On the map, a red ✕ marks a bus that is 30 minutes late or more, or hasn't moved in 30 minutes.",
-          "En el mapa, una ✕ roja indica un autobús con 30 minutos o más de retraso, o que lleva 30 minutos sin moverse.",
+          "On the map, a yellow caution sign marks a bus 30 minutes late or more. A red ✕ marks one that hasn't moved in 30 minutes, or had a problem and may not come.",
+          "En el mapa, una señal amarilla de precaución indica un autobús con 30 minutos o más de retraso. Una ✕ roja indica uno que lleva 30 minutos sin moverse, o que tuvo un problema y podría no pasar.",
         )}{" "}
         <strong>{tr("On time:", "A tiempo:")}</strong>{" "}
         {tr("from 1 min early to 5 min late.", "entre 1 min antes y 5 min después.")}

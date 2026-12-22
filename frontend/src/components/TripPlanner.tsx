@@ -14,6 +14,7 @@ import {
   type RideLeg,
 } from "../api";
 import { endpointName, type Planner } from "../usePlanner";
+import { Caution } from "./Caution";
 import { notMovingAdvice } from "./GhostTag";
 import { LongerWalk } from "./LongerWalk";
 import type { LiveBuses } from "./BusPicker";
@@ -69,6 +70,8 @@ function recordText(record: NonNullable<RideLeg["record"]>): string | null {
   if (record.on_time_pct >= 60) return tr("Sometimes not on time", "A veces no es puntual");
   return tr("Often not on time", "A menudo no es puntual");
 }
+
+const isVeryLate = (leg: RideLeg) => leg.live.ghost_reason === "late";
 
 function ghostHeadline(leg: RideLeg): string {
   const ride = rideName(leg.route, leg.route_type);
@@ -363,7 +366,10 @@ export function TripPlanner({
   );
   const busProblems = leftOut.length > 0 && (
     <section className="card" role="status">
-      <h3 className="card__problem">✕ {tr("Bus problems", "Problemas de autobuses")}</h3>
+      <h3 className="card__problem">
+        {leftOut.every(isVeryLate) ? <Caution /> : "✕"}{" "}
+        {tr("Bus problems", "Problemas de autobuses")}
+      </h3>
       {leftOut.map((leg) => (
         <p key={leg.trip_id}>
           <strong>{ghostHeadline(leg)}</strong>{" "}
@@ -582,7 +588,7 @@ export function TripPlanner({
               <div className="card card--problem trip-trouble">
                 {problems(shown).map((leg) => (
                   <h3 key={leg.trip_id} className="card__problem">
-                    ✕ {ghostHeadline(leg)}
+                    {isVeryLate(leg) ? <Caution /> : "✕"} {ghostHeadline(leg)}
                   </h3>
                 ))}
                 {shownLost === "problem" ? (

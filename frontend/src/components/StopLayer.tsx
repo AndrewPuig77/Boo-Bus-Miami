@@ -181,7 +181,7 @@ function DepartureRow({ departure: d, stopId, serverNow, alertsAvailable }: RowP
   const stuck = !ghost && now.notMoving.has(d.trip_id);
   return (
     <li
-      className={`departure ${ghost ? "departure--ghost" : d.live.status === "canceled" ? "departure--canceled" : ""}`}
+      className={`departure ${ghost === "late" ? "departure--late" : ghost ? "departure--ghost" : d.live.status === "canceled" ? "departure--canceled" : ""}`}
     >
       <div className="departure__line">
         <RouteBadge route={d.route} />

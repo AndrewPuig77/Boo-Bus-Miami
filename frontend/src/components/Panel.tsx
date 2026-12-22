@@ -6,6 +6,7 @@ import { routeLabel, type Route } from "../api";
 import type { ColorMode } from "../lateness";
 import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";
+import { Caution } from "./Caution";
 import { RouteGhostWarning } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";
 import { RoutePicker } from "./RoutePicker";
@@ -289,6 +290,15 @@ export function Panel(props: Props) {
                       <span className="legend__count">{item.count}</span>
                     </li>
                   ))}
+                  <li>
+                    <Caution size={16} />
+                    <span>
+                      {tr(
+                        "30 minutes late or more. The next bus may come first.",
+                        "30 minutos o más de retraso. El siguiente podría llegar antes.",
+                      )}
+                    </span>
+                  </li>
                   <li>
                     <span className="key-cross" aria-hidden>
                       ✕
