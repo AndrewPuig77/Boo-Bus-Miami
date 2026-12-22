@@ -2269,6 +2269,33 @@ details[open] > .section__title::after {
 }
 @keyframes mine { from { transform:scale(1.5); opacity:0; } 60% { opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .vehicle--mine::after { animation:none; } }
+
+/* The trip guide: one step at a time over the map */
+.guide {
+  position:absolute; z-index:1000; right:12px; bottom:36px; width:min(400px, calc(100% - 24px)); box-sizing:border-box;
+  display:grid; gap:8px; padding:10px 14px 12px; border-top:7px solid; border-radius:16px; background:var(--bg); color:var(--text);
+  box-shadow:var(--shadow);
+}
+.guide--walk { border-top-style:dotted; }
+.guide__top { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:15px; }
+.guide__top button { min-height:44px; margin:-8px -8px -8px 0; padding:0 8px; border:0; background:none; color:var(--accent); font:650 15px system-ui; cursor:pointer; }
+.guide__step { display:grid; gap:2px; line-height:1.3; }
+.guide__step strong { font-size:20px; }
+.guide__step span { color:var(--muted); font-size:16px; }
+.guide__buttons { display:flex; gap:10px; }
+.guide__buttons button { flex:1; min-height:48px; border:2px solid var(--accent); border-radius:12px; background:var(--bg); color:var(--accent); font:650 17px system-ui; cursor:pointer; }
+.guide__buttons button:disabled { border-color:var(--border); color:var(--muted); cursor:default; }
+.guide__buttons .guide__next { flex:2; background:var(--accent); color:var(--bg); }
+.guide-start {
+  position:absolute; z-index:1000; right:12px; bottom:92px; min-height:52px; padding:0 20px; border:0; border-radius:26px;
+  background:var(--accent); color:var(--bg); font:700 17px system-ui; box-shadow:var(--shadow); cursor:pointer;
+}
+/* The bar at the top already says when the server can't be reached, as on an underpass. */
+.app:has(.guide) :is(.near-me, .fallback) { display:none; }
+@media (max-width:600px), (max-height:500px) {
+  .guide { left:10px; right:10px; width:auto; bottom:calc(var(--dock) + var(--peek) + 26px); }
+  .guide-start { left:12px; right:auto; bottom:calc(var(--dock) + var(--peek) + 24px); }
+}
 .vehicle--faded { opacity:.6; }
 /* White boxes glare on a dark map. The light outline keeps navy and purple edges visible. */
 @media (prefers-color-scheme: dark) {

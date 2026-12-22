@@ -1,3 +1,5 @@
+import { stationName } from "./stationName";
+import { distinctColors } from "./rideColors";
 import type { Preferences } from "./ranking";
 import { tr } from "./language";
 import { cityName } from "./routeNames";
@@ -400,7 +402,7 @@ export const fetchPlan = (from: Start, to: LatLon, prefs: Preferences, signal?: 
         : `from_lat=${from.lat}&from_lon=${from.lon}`
     }&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}${prefs.far ? "&far=true" : ""}`,
     signal,
-  );
+  ).then((plan) => ({ ...plan, options: plan.options.map(distinctColors) }));
 
 /** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
 export function clockTime(iso: string): string {
@@ -475,6 +477,7 @@ const KEEP_LOWER = new Set(["via", "to", "and", "of"]);
 
 /** The agency's ALL-CAPS names in title case: "AVENTURA-DOWNTOWN VIA NE 2 AVE" → "Aventura-Downtown via NE 2 Ave". */
 export function tidyName(name: string): string {
+  name = stationName(name);
   // Names already in mixed case ("City of Coral Gables Trolley") are left alone.
   if (name !== name.toUpperCase()) return name;
   return name.replace(/[A-Z][A-Z']*/g, (word, offset: number) => {
@@ -522,7 +525,7 @@ export const fetchIncidents = (signal: AbortSignal) =>
 /** Which way a ride goes. Rail headsigns are service notes, so trains use their last stop. */
 export function toward(ride: Pick<RideLeg, "route_type" | "last_stop" | "headsign">): string {
   if (ride.route_type !== 3 && ride.last_stop) {
-    return tidyName(ride.last_stop.replace(/\s+RAIL\s+(NORTH|SOUTH)BOUND$/i, ""));
+    return tidyName(ride.last_stop);
   }
   return ride.headsign
     ? destination(ride.headsign)

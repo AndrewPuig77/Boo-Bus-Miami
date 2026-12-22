@@ -5,11 +5,15 @@ import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
 import { divIcon } from "leaflet";
 import { Fragment, useEffect } from "react";
-import { CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
+import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import { markerName, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
+import type { GuideStep } from "../guide";
+import { isPale } from "../rideColors";
 import { useRidePaths } from "../ridePaths";
+import type { Here } from "../useHere";
 import { useWalks, walkKey, walkLegs } from "../walks";
+import { WALK_COLOR as WALK } from "./Guide";
 import { MapArrows } from "./MapArrows";
 import { MapTags, type PlaceTag } from "./MapTags";
 import { isTrain, markerHtml } from "./ModeIcon";
@@ -21,20 +25,24 @@ interface Props {
   /** Bumped to zoom the map to the trip again. */
   fitSignal: number;
   followPath?: FollowPath | null;
+  /** The step being done: the map zooms to it, and finished parts fade. */
+  step?: GuideStep | null;
+  /** The rider, while the guide is on. */
+  here?: Here | null;
 }
 
 type Pt = [number, number];
 
 const START = "#2563eb";
 const END = "#0f172a";
-const WALK = "#1d6ff2";
 
 /** Room for the panel, so the trip isn't drawn underneath it. */
 function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple } {
   const panel = document.querySelector(".panel")?.getBoundingClientRect();
   if (!panel) return { paddingTopLeft: [30, 30], paddingBottomRight: [30, 30] };
   if (document.querySelector(".dock")) {
-    return { paddingTopLeft: [28, 78], paddingBottomRight: [28, 38] };
+    const guide = document.querySelector(".guide")?.getBoundingClientRect().height ?? 0;
+    return { paddingTopLeft: [28, guide ? 140 : 78], paddingBottomRight: [28, 38 + guide] };
   }
   return { paddingTopLeft: [panel.right + 30, 30], paddingBottomRight: [30, 50] };
 }
@@ -56,7 +64,7 @@ const routeLabelHere = (r: RideLeg) =>
     : markerName(r.route);
 
 /** The chosen trip: dotted walks, each ride in its route's color, and where to get on and off. */
-export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
+export function PlanLayer({ from, to, option, fitSignal, followPath, step, here }: Props) {
   const map = useMap();
   const start: Pt = [from.lat, from.lon];
   const end: Pt = [to.lat, to.lon];
@@ -75,22 +83,52 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
   });
 
   // Where to get on and off, in words. The destination and getting off matter most.
-  const tags: PlaceTag[] = [{ at: end, text: tr("Destination", "Destino") }];
-  for (const r of rides)
-    tags.push({ at: [r.alight.lat, r.alight.lon], text: tr("Get off here", "Baja aquí") });
-  for (const r of rides)
-    if (!r.on_board)
-      tags.push({
-        at: [r.board.lat, r.board.lon],
-        text: tr("Get on ", "Sube a ") + routeLabelHere(r),
-      });
+  const arriving: PlaceTag = { at: end, text: tr("Destination", "Destino") };
+  const gettingOff = (r: RideLeg): PlaceTag => ({
+    at: [r.alight.lat, r.alight.lon],
+    text: tr("Get off here", "Baja aquí"),
+  });
+  const gettingOn = (r: RideLeg): PlaceTag => ({
+    at: [r.board.lat, r.board.lon],
+    text: tr("Get on ", "Sube a ") + routeLabelHere(r),
+  });
+  // In the guide only the place this step ends at is named.
+  const tags: PlaceTag[] = !step
+    ? [arriving, ...rides.map(gettingOff), ...rides.filter((r) => !r.on_board).map(gettingOn)]
+    : step.kind === "ride"
+      ? [gettingOff(step.ride)]
+      : step.kind === "board"
+        ? [gettingOn(step.ride)]
+        : [step.next ? gettingOn(step.next) : arriving];
+
+  // Parts of the trip already done fade behind the current one.
+  const early = rides[0]?.on_board ? 1 : 0;
+  const shade = (part: number) => (step && part < step.part ? 0.3 : 1);
+  const stepLine: Pt[] = !step
+    ? []
+    : step.kind === "walk"
+      ? (walks[step.part / 2 - early]?.points ?? [])
+      : step.kind === "board"
+        ? [[step.ride.board.lat, step.ride.board.lon]]
+        : lineOf(rides[(step.part - 1) / 2] ?? step.ride);
+  // The real path can arrive a moment after the step does.
+  const stepKey = step ? `${step.kind}${step.part}:${stepLine.length}` : "";
 
   const key = journeyKey(option);
   useEffect(() => {
+    if (stepLine.length)
+      map.fitBounds(latLngBounds(stepLine), {
+        ...padding(),
+        maxZoom: 17,
+        animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+      });
+  }, [stepKey, map]);
+  useEffect(() => {
+    if (step) return;
     const points: Pt[] = [start, end, ...rides.flatMap((r) => r.path)];
     map.fitBounds(latLngBounds(points), { ...padding(), maxZoom: 16 });
     // Fit when the trip changes or is asked for again, not on every render.
-  }, [key, fitSignal, map]);
+  }, [key, fitSignal, !step, map]);
 
   return (
     <>
@@ -101,12 +139,24 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
             <Polyline
               positions={w.points}
               interactive={false}
-              pathOptions={{ color: "#fff", weight: 13, dashArray: "0.1 14", lineCap: "round" }}
+              pathOptions={{
+                color: "#fff",
+                weight: 13,
+                dashArray: "0.1 14",
+                lineCap: "round",
+                opacity: shade(2 * (i + early)),
+              }}
             />
             <Polyline
               positions={w.points}
               interactive={false}
-              pathOptions={{ color: WALK, weight: 8.5, dashArray: "0.1 14", lineCap: "round" }}
+              pathOptions={{
+                color: WALK,
+                weight: 8.5,
+                dashArray: "0.1 14",
+                lineCap: "round",
+                opacity: shade(2 * (i + early)),
+              }}
             />
           </Fragment>
         ) : (
@@ -114,7 +164,13 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
             key={`walk-${i}-rough`}
             positions={w.points}
             interactive={false}
-            pathOptions={{ color: "#475569", weight: 4, dashArray: "2 8", lineCap: "round" }}
+            pathOptions={{
+              color: "#475569",
+              weight: 4,
+              dashArray: "2 8",
+              lineCap: "round",
+              opacity: shade(2 * (i + early)),
+            }}
           />
         ),
       )}
@@ -127,7 +183,8 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
           change={rides.some((r) => r.board === w.to) && rides.some((r) => r.alight === w.from)}
         />
       ))}
-      {rides.map((r) => {
+      {rides.map((r, i) => {
+        const opacity = shade(2 * i + 1);
         const full =
           followPath?.tripId === r.trip_id && followPath.points.length >= 2 ? followPath : null;
         const line = lineOf(r);
@@ -159,9 +216,17 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
                 <Polyline
                   positions={line}
                   interactive={false}
-                  pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.9 }}
+                  pathOptions={{
+                    color: isPale(r.route.color ?? "334155") ? "#334155" : "#ffffff",
+                    weight: 9,
+                    opacity: 0.9 * opacity,
+                  }}
                 />
-                <Polyline positions={line} interactive={false} pathOptions={{ color, weight: 5 }} />
+                <Polyline
+                  positions={line}
+                  interactive={false}
+                  pathOptions={{ color, weight: 5, opacity }}
+                />
               </>
             )}
             <MapArrows points={full ? full.points : line} label={middle} />
@@ -208,6 +273,22 @@ export function PlanLayer({ from, to, option, fitSignal, followPath }: Props) {
           {tr("Destination", "Destino")}
         </Tooltip>
       </CircleMarker>
+      {here && (
+        <>
+          <Circle
+            center={[here.lat, here.lon]}
+            radius={here.accuracy}
+            pathOptions={{ color: START, weight: 1, fillOpacity: 0.08 }}
+            interactive={false}
+          />
+          <CircleMarker
+            center={[here.lat, here.lon]}
+            radius={9}
+            interactive={false}
+            pathOptions={{ color: "#ffffff", weight: 3, fillColor: START, fillOpacity: 1 }}
+          />
+        </>
+      )}
       <MapTags
         tags={tags}
         avoid={[

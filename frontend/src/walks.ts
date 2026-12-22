@@ -1,4 +1,5 @@
 // Walking paths along real sidewalks and crossings, shared by the map and the directions.
+import { metres } from "./guide";
 import { useEffect, useState } from "react";
 
 import { fetchWalk, type LatLon, type PlanOption, type Walk } from "./api";
@@ -26,8 +27,10 @@ export function walkLegs(option: PlanOption | null, from: LatLon, to: LatLon): W
 const spot = (p: LatLon) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
 export const walkKey = (w: WalkLeg) => `${spot(w.from)};${spot(w.to)}`;
 
+const NEXT_DOOR_M = 60;
 const known = new Map<string, Walk>();
 const asking = new Map<string, Promise<Walk | null>>();
+const failed = new Set<string>();
 
 function ask(leg: WalkLeg): Promise<Walk | null> {
   const key = walkKey(leg);
@@ -40,7 +43,10 @@ function ask(leg: WalkLeg): Promise<Walk | null> {
         known.set(key, walk);
         return walk;
       })
-      .catch(() => null)
+      .catch(() => {
+        failed.add(key);
+        return null;
+      })
       .finally(() => asking.delete(key));
     asking.set(key, request);
   }
@@ -50,15 +56,16 @@ function ask(leg: WalkLeg): Promise<Walk | null> {
 /** Paths for these walks as they arrive. A missing one means only a rough line is known. */
 export function useWalks(legs: WalkLeg[]): Map<string, Walk> {
   const [, redraw] = useState(0);
-  // The same stop needs no path.
-  const wanted = legs.filter((w) => spot(w.from) !== spot(w.to));
+  // Next door needs no path. Between a station and its bus bays the mapped one can go the
+  // long way around the block.
+  const wanted = legs.filter((w) => metres(w.from, w.to) > NEXT_DOOR_M);
   const keys = wanted.map(walkKey).join("|");
   useEffect(() => {
     let current = true;
     for (const leg of wanted)
       if (!known.has(walkKey(leg)))
-        void ask(leg).then((walk) => {
-          if (current && walk) redraw((n) => n + 1);
+        void ask(leg).then(() => {
+          if (current) redraw((n) => n + 1);
         });
     return () => {
       current = false;
@@ -66,6 +73,13 @@ export function useWalks(legs: WalkLeg[]): Map<string, Walk> {
   }, [keys]);
   return known;
 }
+
+/** Whether a path was looked for and not found, so only a rough line can be drawn. */
+export const noPath = (leg: WalkLeg) => !known.has(walkKey(leg)) && failed.has(walkKey(leg));
+
+/** The planner's guess, or longer when the real path turns out to be. 1.2 m/s, as in plan.py. */
+export const walkTime = (guess: number, path?: Walk) =>
+  Math.max(guess, path ? path.distance_m / 1.2 : 0);
 
 /** "350 ft" or "0.4 mi". */
 export function feetOrMiles(metres: number): string {

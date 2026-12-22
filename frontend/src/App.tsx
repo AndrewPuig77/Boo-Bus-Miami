@@ -24,6 +24,9 @@ import {
 import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
+import { Guide } from "./components/Guide";
+import { finished, guideSteps } from "./guide";
+import { useHere } from "./useHere";
 import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
@@ -192,6 +195,33 @@ export default function App() {
         )
       : undefined;
 
+  // The trip one step at a time. Location moves it along; the buttons always work.
+  const [stepIndex, setStepIndex] = useState<number | null>(null);
+  const steps = useMemo(
+    () => (planOption && plan ? guideSteps(planOption, plan.from, plan.to) : []),
+    [planOption, plan],
+  );
+  const guideStep = stepIndex === null ? null : (steps[stepIndex] ?? null);
+  const here = useHere(!!guideStep);
+  // Going back means the rider knows better: don't move that step along for them.
+  const held = useRef<number | null>(null);
+  useEffect(() => setStepIndex(null), [activeJourney]);
+  useEffect(() => {
+    if (!here || !guideStep || stepIndex === null || stepIndex >= steps.length - 1) return;
+    if (held.current === stepIndex) return;
+    const line = guideStep.kind === "walk" ? [] : guideStep.ride.path;
+    if (finished(guideStep, here, line)) setStepIndex(stepIndex + 1);
+  }, [here, guideStep, stepIndex, steps]);
+  const goToStep = (index: number) => {
+    held.current = stepIndex !== null && index < stepIndex ? index : null;
+    setStepIndex(index);
+  };
+  const startGuide = () => {
+    follow(false);
+    held.current = null;
+    setStepIndex(0);
+    if (matchMedia(PHONE).matches) setPanelOpen(false);
+  };
   const mine = !planOption && planner.from.kind === "bus" ? planner.from.trip_id : undefined;
 
   // A trip on the map replaces the chosen route; picking a route puts the trip away.
@@ -458,6 +488,8 @@ export default function App() {
               option={planOption}
               fitSignal={fitSignal}
               followPath={followPath}
+              step={guideStep}
+              here={here}
             />
           )}
           <BusFocus at={busAt} />
@@ -523,6 +555,27 @@ export default function App() {
             )}
           </div>
         )}
+        {planOption &&
+          !planner.picking &&
+          (!mobile || !panelOpen) &&
+          (guideStep && stepIndex !== null ? (
+            <Guide
+              steps={steps}
+              index={stepIndex}
+              arrive={timing(planOption).arrive}
+              stopsLeft={
+                guideStep.kind === "ride" && guideStep.ride.on_board ? countdown?.left : undefined
+              }
+              onStep={goToStep}
+              onEnd={() => setStepIndex(null)}
+            />
+          ) : (
+            !following && (
+              <button type="button" className="guide-start" onClick={startGuide}>
+                {tr("Start trip guide", "Empezar guía")}
+              </button>
+            )
+          ))}
         <Panel
           mobile={mobile}
           page={page}
@@ -622,6 +675,7 @@ export default function App() {
                 serverNow,
                 onChoose: (v, info) => board(v, info && toward(info)),
               }}
+              onGuide={startGuide}
               onFollow={() => {
                 follow(true);
                 setPanelOpen(false);
@@ -634,7 +688,7 @@ export default function App() {
           }
           summary={
             planOption ? (
-              countdown ? (
+              countdown && !guideStep ? (
                 <span className="countdown">
                   <strong>
                     {countdown.left === 1
