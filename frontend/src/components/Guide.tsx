@@ -1,7 +1,19 @@
-import { clockTime, rideName, tidyName, toward, type RideLeg } from "../api";
-import type { GuideStep } from "../guide";
+import { useEffect, useState } from "react";
+
+import {
+  capital,
+  clockTime,
+  fetchDepartures,
+  rideName,
+  tidyName,
+  toward,
+  type RideLeg,
+} from "../api";
+import { nextRide, probablyLeft, type GuideStep } from "../guide";
 import { tr } from "../language";
+import { delay } from "../ranking";
 import { feetOrMiles, useWalks, walkKey, walkTime } from "../walks";
+import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { atTime } from "./TripChoice";
 import { minutes } from "./TripPlanner";
 
@@ -11,27 +23,80 @@ const stopName = (s: { name: string | null; stop_id: string }) =>
 const rideColor = (r: RideLeg) => `#${r.route.color ?? "334155"}`;
 const theRide = (r: RideLeg) => rideName(r.route, r.route_type);
 
+const CHECK_MS = 60_000;
+
+/** Whether the bus about to be taken has been canceled since the trip was planned. */
+function useCanceled(ride: RideLeg | undefined): boolean {
+  const [canceled, setCanceled] = useState(false);
+  const stop = ride?.board.stop_id;
+  const trip = ride?.trip_id;
+  useEffect(() => {
+    setCanceled(false);
+    if (!stop) return;
+    const controller = new AbortController();
+    const check = () => {
+      if (document.hidden) return;
+      fetchDepartures(stop, undefined, controller.signal)
+        .then(({ departures }) =>
+          setCanceled(departures.some((d) => d.trip_id === trip && d.live.status === "canceled")),
+        )
+        // No signal: keep what was last known.
+        .catch(() => {});
+    };
+    check();
+    const timer = window.setInterval(check, CHECK_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      controller.abort();
+    };
+  }, [stop, trip]);
+  return canceled;
+}
+
 /** The step to do now, in words, over the map. */
 export function Guide({
   steps,
   index,
+  now,
   arrive,
   stopsLeft,
   onStep,
   onEnd,
+  onArrive,
 }: {
   steps: GuideStep[];
   index: number;
+  /** The server's clock, in ms. */
+  now: number;
   /** When the trip ends, in ms. */
   arrive: number;
   /** Live, for a bus the rider said they're on. */
   stopsLeft?: number;
   onStep: (index: number) => void;
   onEnd: () => void;
+  /** The rider says they're there: the trip is done. */
+  onArrive: () => void;
 }) {
   const step = steps[index];
   const walks = useWalks(step.kind === "walk" ? [step] : []);
   const last = index === steps.length - 1;
+  const coming = nextRide(steps, index);
+  const canceled = useCanceled(coming);
+  const ghosts = useGhosts();
+  const reason = coming && ghosts.byTrip.get(coming.trip_id);
+  const warning = !coming
+    ? null
+    : canceled
+      ? tr("It was canceled.", "Fue cancelado.")
+      : reason
+        ? ghostAdvice(reason)
+        : ghosts.notMoving.has(coming.trip_id)
+          ? notMovingAdvice()
+          : probablyLeft(Date.parse(coming.board.at) + delay(coming) * 1000, now)
+            ? tr("It has probably left already.", "Probablemente ya pasó.")
+            : null;
   let title: string;
   let detail: string;
   if (step.kind === "walk") {
@@ -76,6 +141,12 @@ export function Guide({
       <div className="guide__step" aria-live="polite">
         <strong>{title}</strong>
         <span>{detail}</span>
+        {coming && warning && (
+          <p className="guide__warning">
+            <b>{capital(theRide(coming))}:</b> {warning}{" "}
+            {tr("End the guide to see other trips.", "Termina la guía para ver otros viajes.")}
+          </p>
+        )}
       </div>
       <div className="guide__buttons">
         <button type="button" disabled={index === 0} onClick={() => onStep(index - 1)}>
@@ -84,7 +155,7 @@ export function Guide({
         <button
           type="button"
           className="guide__next"
-          onClick={() => (last ? onEnd() : onStep(index + 1))}
+          onClick={() => (last ? onArrive() : onStep(index + 1))}
         >
           {last
             ? tr("I'm here", "Ya llegué")

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { finished, guideSteps, metres, offLine } from "../src/guide.ts";
+import {
+  finished,
+  guideSteps,
+  metres,
+  nextRide,
+  probablyLeft,
+  offLine,
+  withDelays,
+} from "../src/guide.ts";
 import { stationName } from "../src/stationName.ts";
 import { colorGap, distinctColors, isPale } from "../src/rideColors.ts";
 
@@ -93,6 +101,34 @@ test("only very light colors count as pale", () => {
 test("platform names read as stations", () => {
   assert.equal(stationName("DOUGLAS ROAD STAT. RAIL SOUTHBOUND"), "DOUGLAS ROAD STATION");
   assert.equal(stationName("Dadeland South Stat.Rail Southbound"), "Dadeland South Station");
+  assert.equal(stationName("GOVERNMENT CTR.STAT.RAIL SOUTHBOUND"), "GOVERNMENT CTR. STATION");
   assert.equal(stationName("BRICKELL STATION RAIL NORTHBOUND"), "BRICKELL STATION");
   assert.equal(stationName("STATE RD 7 & NW 5 ST"), "STATE RD 7 & NW 5 ST");
+});
+
+test("the trip being followed keeps its live delays", () => {
+  const live = { status: "scheduled", vehicle_id: null, delay_s: null, gps_age_s: 900 };
+  const legs = [
+    walk(null),
+    ride("FF8040", { trip_id: "t1", live }),
+    ride("00AA00", { trip_id: "t2", live }),
+  ];
+  const now = withDelays({ legs }, [{ trip_id: "t1", vehicle_id: "9" }], { 9: 240 });
+  assert.deepEqual(now.legs[1].live, {
+    status: "tracking",
+    vehicle_id: "9",
+    delay_s: 240,
+    gps_age_s: 0,
+  });
+  assert.deepEqual(now.legs[2], legs[2], "a bus that isn't running yet is left as planned");
+});
+
+test("the next bus is watched until it's boarded, and noticed when it's gone", () => {
+  const trip = { legs: [walk({ ...p(25.7, -80.2) }), ride("FF8040"), walk(null), ride("00AA00")] };
+  const steps = guideSteps(trip, home, work);
+  const colors = steps.map((_, i) => nextRide(steps, i)?.route.color);
+  // walk, get on, ride, walk, get on, ride
+  assert.deepEqual(colors, ["FF8040", "FF8040", "00AA00", "00AA00", "00AA00", undefined]);
+  assert.equal(probablyLeft(0, 2 * 60_000), false);
+  assert.equal(probablyLeft(0, 4 * 60_000), true);
 });

@@ -2,12 +2,13 @@
 
 [![CI](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml)
 
-> See where your bus is, how late it is, and how often it actually shows up.
+> See where your bus is, how late it is, and how often it actually shows up. Then follow your
+> trip step by step, from your door to where you're going.
 
-A live map of every Miami-Dade bus that also keeps a record of what actually happened. Every
-GPS ping is stored, and that history is used to measure reliability: **no-shows** (scheduled trips
-with no reported cancellation and no GPS trace), lateness, bunching, and arrival estimates with honest
-ranges instead of a single minute.
+A live map of Miami-Dade's buses and trains, made for phones, that also keeps a record of what
+actually happened. Every GPS ping is stored, and that history is used to measure reliability:
+**no-shows** (scheduled trips with no reported cancellation and no GPS trace), lateness, bunching, and
+arrival estimates with honest ranges instead of a single minute.
 
 **Live:** https://andrew-puig-ideapad-flex-5-16iau7.tail036940.ts.net
 
@@ -17,45 +18,66 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Demo
 
-Recorded on December 14, 2026, running locally against real Miami-Dade data
-([MP4 version](docs/demo/ghost-bus-miami-demo.mp4)):
+Recorded on December 22, 2026, with real Miami-Dade buses
+([MP4 version](docs/demo/boo-bus-miami-demo.mp4), sharper):
 
-![Boo Bus Miami demo](docs/demo/ghost-bus-miami-demo.gif)
+![Boo Bus Miami demo](docs/demo/boo-bus-miami-demo.gif)
 
-1. The live map: about 400 buses, each colored by how late it is, with the key in the bottom bar.
-2. How the day's buses actually did: of 2,258 trips checked, 93% showed up, 5% were no-shows and
-   2% were canceled.
-3. The trip planner, from FIU to Bayside Marketplace: the 11, then the 100, step by step, with
-   each route's grade, then drawn on the map.
-4. A route's report card: Route 208 gets an F, with 19% of its trips never showing up.
-5. A stop's upcoming buses, each with the range it usually arrives in and how often it never came.
-6. Every route's grade, worst first.
-7. Fallback mode. For the recording, the live data outage is simulated in the browser.
+1. The live map, each bus colored by how late it is, then one bus's details.
+2. A trip to Dadeland Mall: the most reliable one first, with why its timing is less certain.
+3. The trip guide: walk, bus 11, walk, Metrorail, walk. The rider's movement is simulated for the
+   recording.
+4. Starting from a bus you're already on. The map zooms to it.
+5. A stop's next buses, with the range each usually arrives in.
+6. How the day's buses actually did, and every route's grade.
+7. Settings: text size, colors and language.
 
-| Trip planner on a phone | Arrival ranges at a stop | Dark mode |
-|---|---|---|
-| ![A planned trip on a phone](docs/demo/09-phone-trip.png) | ![Upcoming buses at a stop with arrival ranges](docs/demo/06-arrival-ranges.png) | ![The live map in dark mode on a phone](docs/demo/10-phone-dark.png) |
+| Trip guide | The bus you're on | Usual arrival times | How buses did | Spanish, dark, larger text |
+|---|---|---|---|---|
+| ![One step of the trip guide, riding bus 11](docs/demo/trip-guide.png) | ![The map zoomed to the chosen bus, with a ring around it](docs/demo/your-bus.png) | ![Upcoming buses at a stop with arrival ranges](docs/demo/arrival-ranges.png) | ![The day's results: 91% showed up, 6% never came](docs/demo/reports.png) | ![The trip guide in Spanish with dark colors](docs/demo/spanish-dark.png) |
 
 ## Features
 
-- **Live map.** Every bus, updated over a WebSocket as new positions arrive
-- **Live lateness.** Each bus is colored by how late it is right now, or by how old its GPS fix is
-- **Route view.** Search routes by number or place, star favorites, and share a link to any route
+**Getting there**
+
+- **Trip planner.** Type where you're going, or tap the map. The most reliable trip comes first, with
+  up to three transfers, and each trip says why it's less certain: a tight transfer, a bus that isn't
+  on the road yet, a route that often doesn't show up. You can put the earliest arrival, less walking
+  or fewer transfers first instead, or ask for wheelchair-accessible trips
+- **Trip guide.** The whole trip, one step at a time: walk, get on, ride, get off. The map zooms to
+  each step, and walks and each ride have their own color. With location on, it moves to the next step by
+  itself
+- **Already on a bus.** Start a trip from the bus or train you're riding: find it by location, pick it
+  from its route, or tap it on the map. The map zooms to it so you can check it's yours, and the planner
+  says where to get off and counts down the stops
+- **Real walking paths.** Walks follow sidewalks and crossings. When no trip is close enough, the planner
+  checks up to an hour of walking and says how long it would be before you choose it
+
+**Right now**
+
+- **Live map.** Every bus and train, updated over a WebSocket and colored by how late it is
+- **Problem buses in plain words.** A yellow caution sign marks a bus 30 or more minutes late. A red ✕
+  marks one that hasn't moved in 30 minutes, or had a problem and may not come. Stops, routes and trips
+  show the same warnings
+- **Early warning.** A bus stopped mid-route for 15 minutes is shown as "Not moving". The limit comes
+  from saved history: after 10 minutes, nearly half were moving again within 5 more
+- **Bus details.** Tap a bus to see where it's going, its next stop, how late it is, and how often that
+  trip shows up
+- **Near me.** The stops within a 10-minute walk, with their next buses
+- **Commute alerts.** A notification if your bus is canceled, no bus is tracking it, or it stops moving
+
+**How reliable it is**
+
 - **No-show detection.** Scheduled trips that were never canceled and never appeared
-- **Lateness and bunching**, measured at every stop from the GPS history
-- **Route report cards.** A letter grade per route, with on-time rates by hour
-- **Arrival ranges.** "Usually 7:44–7:53", from how that bus has actually run
-- **Fallback mode.** When live data is down, the site says so and leans on the schedule and history
-- **Bus details.** Click a bus to see which way it's heading, how late it is, its next stop, its route drawn on the map, and how that trip usually does
-- **Trip planner.** Type where you're going (or tap the map) and get the buses that take you there, with at most one transfer, as steps in order. Each trip warns you if its bus isn't on the road yet, its route is running late, or it often doesn't show up
-- **Longer walks.** When no trip is close enough, the planner checks up to an hour of walking and says how long it would be before you choose it. Only real walking paths count, so it never sends you across the water
-- **Already on a bus.** Start a trip from the bus or train you're riding: find it by location, pick it from its route, or tap it on the map. The planner says where to get off, or lets you choose, and keeps up as the bus moves. Your location stays on your phone while it looks for your bus
-- **Near me.** Shows where you are and the stops within a 10-minute walk, with their next buses
-- **Phones and dark mode.** The panel minimizes to a bar on small screens, and the site follows the device's dark mode
-- **Problem buses in plain words.** A bus that hasn't moved in 30 minutes ("Not moving 30+ min"), or is that late ("Very late"), is flagged at stops, on routes and in trips, however good its record
-- **Early warning.** A bus stopped mid-route for 15 minutes is shown as "Not moving". The limit comes from saved history: after 10 minutes, nearly half were moving again within 5 more
-- **Commute alerts.** A browser notification if your bus is canceled, no bus is tracking it or it stops moving
-- **Works on a weak signal.** The site still opens with no connection, showing the last buses loaded and your saved trip
+- **Arrival ranges.** "Usually arrives 3:26–3:36", from how that bus has actually run
+- **Route report cards.** A letter grade per route, with lateness and bunching measured at every stop
+
+**Made for everyone**
+
+- **Easy to read.** Three text sizes, light or dark colors, and English or Spanish
+- **Saved places.** Home, Work, stops and favorite routes, kept on your device with no account
+- **Works on a weak signal.** The site opens with no connection, showing the last buses loaded and your
+  saved trip. When live data is down, it says so and leans on the schedule and history
 
 ## How it works
 
@@ -110,7 +132,8 @@ Each finished trip gets one outcome:
 - **Fairness checks**, each found in the real data: routes the live feed never tracks (city
   trolleys in the county schedule) are left out instead of counted as no-shows; a bus running a
   trip without announcing it still gets credit; a bus that switches to its next trip just
-  before the last stop is followed for a few more minutes.
+  before the last stop is followed for a few more minutes; a bus that reports its next trip while
+  still finishing the one before is only judged once it leaves the first stop.
 - **Report card grade:** the average of "trips that showed up" and "stops on time" (A ≥ 90,
   F < 60), shown once a route has 20 judged trips.
 - **Arrival ranges:** the 10th to 90th percentile of past arrivals at that stop, for the same
@@ -136,6 +159,10 @@ Each finished trip gets one outcome:
 - **Self-hosted:** the same Compose stack runs on a home laptop. Tailscale Funnel gives it a
   public HTTPS address without opening router ports or exposing the home IP; Postgres, Redis
   and the API listen only on localhost, and every service restarts on its own after a reboot.
+- **Location stays on the phone:** the trip guide and "find my bus" compare positions in the
+  browser. Planning a trip or listing nearby stops does send the starting point to the server.
+- **Protected:** each address has a request limit, with lower ones on costly endpoints, so one
+  visitor or script can't slow the site down for everyone.
 - **CI:** GitHub Actions runs lint, tests against a real PostGIS database, a frontend
   type-check and image builds on every pull request; `main` only accepts changes that pass.
 
@@ -168,10 +195,14 @@ Miami-Dade Transit, or Swiftly.
 
 ## Journey estimates and verification
 
-The planner refreshes every 30 seconds while visible. The mobile list supports swipes and
-arrow buttons. When a trip is removed, the app no longer offers its directions.
-A red X flags an individual departure after 30 minutes stopped or late. A GPS gap alone
-does not establish a breakdown. The live map and planner share these warnings.
+The planner refreshes every 30 seconds while visible. When a trip is removed, the app no longer
+offers its directions. While the trip guide is on, the trip is held still instead: planning again from
+a moving bus would drop it. Its delays and warnings still come from the live data, and the next stop is
+checked every minute for a cancellation.
+
+A yellow caution sign flags a departure 30 or more minutes late, and a red ✕ one that has been
+stopped for 30 minutes. A GPS gap alone does not establish a breakdown. The live
+map and planner share these warnings.
 
 The API learns consecutive stop-to-stop travel times from GPS-derived arrivals over the
 previous 21 service dates. Ordered stop pairs approximate road segments. Each weekday or
