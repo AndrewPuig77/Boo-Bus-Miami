@@ -103,6 +103,33 @@ export function arrival(
   return { kind: near ? "arriving" : "coming", away, stops };
 }
 
+/** Most stops marked on the way to the rider's. */
+const MAX_MARKS = 3;
+
+/** How many stops to mark before the rider's: the first stop of a trip has none before it. */
+export const stopMarks = (sequence: number | undefined) =>
+  sequence == null ? 0 : Math.min(MAX_MARKS, Math.max(0, sequence - 1));
+
+/** Where the bus was when it last passed a mark, or was first seen. */
+export interface Passed {
+  stops: number;
+  away: number;
+}
+
+/**
+ * How full a bar with `marks` stops on it is, 0 to 1. The bus passes a mark only when it says it
+ * has passed that stop; in between, its distance moves the bar. The first part is for a bus
+ * farther back than the first mark, however far that is.
+ */
+export function markedFill(marks: number, stops: number, away: number, from: Passed): number {
+  const passed = Math.max(0, marks + 1 - stops);
+  const next = Math.min(stops - 1, marks);
+  // Stops are taken as evenly spaced: only the distance to the rider's is known.
+  const stretch = (from.away * (from.stops - next)) / from.stops;
+  const covered = stretch > 0 ? Math.min(1, Math.max(0, (from.away - away) / stretch)) : 1;
+  return (passed + 0.12 + 0.76 * covered) / (marks + 1);
+}
+
 const METRES = 111_320;
 export function metres(a: LatLon, b: LatLon): number {
   const narrow = Math.cos((a.lat * Math.PI) / 180);

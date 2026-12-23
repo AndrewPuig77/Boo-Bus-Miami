@@ -16,6 +16,8 @@ export interface Wait {
   done: number;
   /** It was on the map during this wait, but isn't sending its position anymore. */
   lost: boolean;
+  /** Stops marked on the bar before the rider's. */
+  marks: number;
 }
 
 /** The wait in a few words: the big one, and what goes beside it. */
@@ -55,7 +57,7 @@ export function waitWords({ ride, where, leaves, now, stuck, lost }: Wait) {
 
 /** Waiting at the stop: when the bus comes, and how far it is. */
 export function Arriving(wait: Wait) {
-  const { ride, where, stuck, done } = wait;
+  const { ride, where, stuck, done, marks } = wait;
   const { time, note } = waitWords(wait);
   const seen = where.kind !== "unseen";
   const bound = toward(ride);
@@ -68,10 +70,26 @@ export function Arriving(wait: Wait) {
         <strong>{time}</strong>
         <span>{note}</span>
       </div>
-      <div className="wait-bar" aria-hidden="true">
+      <div
+        className={`wait-bar ${where.kind === "arriving" && !stuck ? "wait-bar--here" : ""}`}
+        aria-hidden="true"
+      >
         <div className="wait-bar__track">
           <i style={{ width: `${done * 100}%` }} />
-          <b />
+          {Array.from({ length: marks }, (_, i) => {
+            const at = (i + 1) / (marks + 1);
+            return (
+              <u key={i} className={done >= at ? "passed" : ""} style={{ left: `${at * 100}%` }} />
+            );
+          })}
+          <b>
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="4" width="16" height="13" rx="3" />
+              <path d="M6 10.500h12" />
+              <circle cx="8" cy="19" r="2" />
+              <circle cx="16" cy="19" r="2" />
+            </svg>
+          </b>
         </div>
         <div className="wait-bar__ends">
           <span>{seen ? name : tr("Waiting", "Esperando")}</span>
