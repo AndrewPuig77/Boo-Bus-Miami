@@ -14,7 +14,7 @@ from app.api.disruptions import bus_issues
 from app.api.live import current_vehicles, utcnow
 from app.api.reliability import JUDGED, ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
-from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip, locate_stops
+from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip, has_started, locate_stops
 from app.detection.geometry import Path
 from app.detection.job import PING_LEAD, PING_TRAIL
 from app.service_days import VERSION_FOR_DAY, service_day_origin
@@ -213,6 +213,8 @@ async def trip(request: Request, trip_id: str) -> dict:
             for p in await fetch_all(pool, TRIP_PINGS, (day, trip_id, lo, hi))
         ]
         track = analyze_trip(path, stops, pings)
+        if not has_started(track):  # still finishing the trip before, or waiting to leave
+            track = TripTrack.for_stops(stops)
 
     last = track.arrivals[-1] if track.arrivals else None
     passed = sum(s.sequence <= last.sequence for s in stops) if last else 0

@@ -7,6 +7,11 @@
 3. The time the bus reached a stop is interpolated between the last ping before it and
    the first ping past it. The first stop uses departure (when the bus left), the others
    arrival.
+
+A bus often reports a trip before starting it, while it finishes the one before or waits at
+the terminal. On a loop that spot is also the end of the path, and since positions never go
+backwards the bus would stay there. So the trip is also tried from each time the bus left
+the first stop, and the start that matches the timetable at the most stops is kept.
 """
 
 import statistics
@@ -20,6 +25,10 @@ MAX_OFFSET_M = 150.0
 STOP_RADIUS_M = 30.0
 # Fastest plausible bus speed, used to limit how far a ping can move along the path.
 MAX_SPEED_MS = 35.0
+# How close to the first stop a bus has to come to be about to start its trip there.
+START_RADIUS_M = 150.0
+# No bus runs this early: it's still on the trip before.
+TOO_EARLY_S = -1200
 # Pings this far apart in time are too sparse to interpolate between.
 MAX_INTERPOLATION_GAP_S = 240.0
 
@@ -124,10 +133,18 @@ def locate_stops(path: Path, stops: list[StopTime]) -> list[float | None]:
     return positions
 
 
-def track_pings(path: Path, pings: list[Ping]) -> list[tuple[float, float]]:
-    """(time, distance along the path) for each usable ping, never moving backwards."""
+def track_pings(
+    path: Path, pings: list[Ping], start: float | None = None
+) -> list[tuple[float, float]]:
+    """(time, distance along the path) for each usable ping, never moving backwards.
+
+    `start` places the first ping, when it's known to be there.
+    """
     track: list[tuple[float, float]] = []
     for ping in sorted(pings, key=lambda p: p.ts):
+        if start is not None and not track:
+            track.append((ping.ts, start))
+            continue
         if track:
             last_ts, last_along = track[-1]
             reach = max(1000.0, MAX_SPEED_MS * (ping.ts - last_ts))
@@ -155,16 +172,63 @@ def crossing_time(track: list[tuple[float, float]], target: float) -> float | No
     return None
 
 
+def departures(path: Path, stop: StopTime, along: float, pings: list[Ping]) -> list[int]:
+    """Where in `pings` the bus may be leaving a stop: its last ping there, once per visit.
+
+    A bus can wait a little past the stop, so if it was never right at it, its last ping
+    nearby counts.
+    """
+    leaving: list[int] = []
+    at_stop = near_before = False
+    for i, p in enumerate(pings):
+        near = path.straight_distance((p.lon, p.lat), (stop.lon, stop.lat)) <= START_RADIUS_M
+        if near:
+            here = path.locate(p.lon, p.lat, 0, along + START_RADIUS_M)[0] <= along + STOP_RADIUS_M
+            if not near_before:
+                leaving.append(i)
+                at_stop = here
+            elif here or not at_stop:
+                leaving[-1] = i
+                at_stop = at_stop or here
+        near_before = near
+    return leaving
+
+
+def has_started(track: TripTrack) -> bool:
+    """Whether the bus is on this trip yet, not just reporting it."""
+    return any(a.delay_s > TOO_EARLY_S for a in track.arrivals)
+
+
 def analyze_trip(path: Path, stops: list[StopTime], pings: list[Ping]) -> TripTrack:
-    result = TripTrack.for_stops(stops)
     if not stops or not pings:
-        return result
-    track = track_pings(path, pings)
+        return TripTrack.for_stops(stops)
+    pings = sorted(pings, key=lambda p: p.ts)
+    places = locate_stops(path, stops)
+    tracks = [track_pings(path, pings)]
+    if places[0] is not None:
+        tracks += [
+            track_pings(path, pings[i:], start=places[0])
+            for i in departures(path, stops[0], places[0], pings)
+        ]
+    # The first of equals: the plain reading, unless another explains more of the trip.
+    return max(
+        (match_stops(path, stops, places, track) for track in tracks),
+        key=lambda t: sum(a.delay_s > TOO_EARLY_S for a in t.arrivals),
+    )
+
+
+def match_stops(
+    path: Path,
+    stops: list[StopTime],
+    places: list[float | None],
+    track: list[tuple[float, float]],
+) -> TripTrack:
+    result = TripTrack.for_stops(stops)
     result.pings_used = len(track)
     if len(track) < 2:
         return result
 
-    for index, (stop, along) in enumerate(zip(stops, locate_stops(path, stops), strict=True)):
+    for index, (stop, along) in enumerate(zip(stops, places, strict=True)):
         if along is None:
             continue
         target = along + STOP_RADIUS_M if index == 0 else along - STOP_RADIUS_M

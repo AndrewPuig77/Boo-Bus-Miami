@@ -8,6 +8,7 @@ from app.detection.analyze import (
     TripTrack,
     analyze_trip,
     classify,
+    has_started,
     locate_stops,
 )
 from app.detection.geometry import Path
@@ -131,3 +132,65 @@ def test_collection_gaps():
     assert had_collection_gap([], T0, T0 + 600)
     holed = [t for t in runs if not T0 + 1200 < t < T0 + 1600]
     assert had_collection_gap(holed, T0 + 900, T0 + 1800)
+
+
+# A loop of about 8 km: east, north, west and back south to where it started.
+LOOP = [(-80.30, 25.77), (-80.28, 25.77), (-80.28, 25.788), (-80.30, 25.788), (-80.30, 25.77)]
+
+
+def loop_stops() -> list[StopTime]:
+    """Eight stops, 4 minutes apart. The last is the first one again."""
+    path = Path(LOOP)
+    spots = [path.between(0, path.length * i / 7)[-1] for i in range(1, 8)]
+    return [StopTime(1, "S1", *LOOP[0], T0)] + [
+        StopTime(i + 2, f"S{i + 2}" if i < 6 else "S1", lon, lat, T0 + (i + 1) * 240)
+        for i, (lon, lat) in enumerate(spots)
+    ]
+
+
+def loop_drive(start: float, until: float) -> list[Ping]:
+    """Comes in on the end of the loop, waits at the terminal, and leaves at `start`."""
+    path = Path(LOOP)
+    pings = []
+    ts = T0 - 1200
+    while ts <= until:
+        if ts < T0 - 900:  # finishing the trip before
+            along = path.length - (T0 - 900 - ts) * 4
+        else:
+            along = min(max(ts - start, 0) / (7 * 240), 1) * path.length
+        pings.append(Ping(ts, *path.between(0, max(along, 1))[-1]))
+        ts += 15
+    return pings
+
+
+def test_loop_bus_finishing_its_last_trip_is_not_at_the_end_of_this_one():
+    track = analyze_trip(Path(LOOP), loop_stops(), loop_drive(T0 + 60, T0 + 7 * 240 + 120))
+    assert track.coverage == 1.0
+    assert all(30 <= a.delay_s <= 90 for a in track.arrivals)
+
+
+def test_loop_bus_waiting_to_leave_has_not_started():
+    track = analyze_trip(Path(LOOP), loop_stops(), loop_drive(T0 + 60, T0 - 300))
+    assert not has_started(track)
+
+
+def test_bus_still_driving_the_other_way_is_placed_once_it_gets_to_the_start():
+    # The trip before ran west along the same street, under this trip's number.
+    before = [
+        Ping(T0 - 1200 + i * 15, STOP_LONS[3] - i / 60 * (STOP_LONS[3] - STOP_LONS[0]), LAT)
+        for i in range(61)
+    ]
+    assert not has_started(analyze_trip(street(), stops(), before[:40]))
+    track = analyze_trip(street(), stops(), before + drive())
+    assert track.coverage == 1.0
+    assert all(abs(a.delay_s) < 10 for a in track.arrivals)
+
+
+def test_bus_waiting_just_past_its_first_stop_leaves_when_it_pulls_away():
+    # It parks 80 m past the sign for 10 minutes, then leaves on time.
+    past = STOP_LONS[0] + 80 / 100_250
+    waiting = [Ping(T0 - 600 + i * 15, past, LAT) for i in range(41)]
+    moving = [p for p in drive() if p.ts > T0 and p.lon > past]
+    track = analyze_trip(street(), stops(), waiting + moving)
+    assert track.start_delay_s is None or -20 <= track.start_delay_s <= 40
+    assert track.delay_at(2) == pytest.approx(0, abs=20)
