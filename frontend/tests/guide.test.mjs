@@ -5,9 +5,11 @@ import {
   finished,
   guideSteps,
   metres,
+  markedFill,
   nextRide,
   probablyLeft,
   offLine,
+  stopMarks,
   withDelays,
 } from "../src/guide.ts";
 import { stationName } from "../src/stationName.ts";
@@ -166,4 +168,30 @@ test("a bus that is close but not about to pick up isn't arriving", () => {
   assert.equal(arrival(board, waiting, now + 10 * 60_000, now).kind, "coming");
   // Without a stop number, how close it is has to do.
   assert.equal(arrival(board, near, now + 60_000, now).kind, "arriving");
+});
+
+test("the bar passes a stop only when the bus has", () => {
+  // Three stops marked at 1/4, 1/2 and 3/4, and the rider's at the end.
+  assert.deepEqual([stopMarks(50), stopMarks(3), stopMarks(1), stopMarks(undefined)], [3, 2, 0, 0]);
+  const inPart = (stops, part, from) => {
+    for (const away of [5000, 1200, 300, 0]) {
+      const fill = markedFill(3, stops, away, from);
+      assert.ok(fill > part / 4 && fill < (part + 1) / 4, `${stops} stops, ${away} m: ${fill}`);
+    }
+  };
+  const far = { stops: 12, away: 4800 };
+  inPart(12, 0, far);
+  inPart(4, 0, far);
+  inPart(3, 1, { stops: 3, away: 1200 });
+  inPart(2, 2, { stops: 2, away: 800 });
+  inPart(1, 3, { stops: 1, away: 400 });
+  // A far bus never slips back as it comes closer.
+  const trip = [12, 9, 6, 4].map((stops) => markedFill(3, stops, stops * 400, far));
+  assert.deepEqual(
+    trip,
+    [...trip].sort((a, b) => a - b),
+  );
+  // It moves with the bus between stops.
+  const last = { stops: 2, away: 800 };
+  assert.ok(markedFill(3, 2, 600, last) > markedFill(3, 2, 800, last));
 });

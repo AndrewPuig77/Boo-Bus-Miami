@@ -1,5 +1,6 @@
 import { useWalks, walkKey, walkTime } from "../walks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { RollingBus } from "./BooBus";
 import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
 import {
@@ -499,7 +500,10 @@ export function TripPlanner({
         <p className="planner__status">{tr("Finding your location…", "Buscando tu ubicación…")}</p>
       )}
       {state.status === "loading" && (
-        <p className="planner__status">{tr("Finding trips…", "Buscando viajes…")}</p>
+        <div className="planner__status finding">
+          <p>{tr("Finding trips…", "Buscando viajes…")}</p>
+          <RollingBus />
+        </div>
       )}
       {state.status === "error" && (
         <p className="planner__status planner__status--error" role="alert">
@@ -799,7 +803,7 @@ export function TripPlanner({
       )}
       {!opened && (
         <Fold
-          title={tr("More options", "Más opciones")}
+          title={tr("Filters and more", "Filtros y más")}
           note={
             active
               ? `${active} ${active === 1 ? tr("choice on", "opción activa") : tr("choices on", "opciones activas")}`

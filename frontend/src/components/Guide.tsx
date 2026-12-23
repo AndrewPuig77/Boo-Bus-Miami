@@ -10,7 +10,16 @@ import {
   type RideLeg,
   type Vehicle,
 } from "../api";
-import { arrival, nextRide, probablyLeft, type Arrival, type GuideStep } from "../guide";
+import {
+  arrival,
+  markedFill,
+  nextRide,
+  probablyLeft,
+  stopMarks,
+  type Arrival,
+  type GuideStep,
+  type Passed,
+} from "../guide";
 import { tr } from "../language";
 import { delay } from "../ranking";
 import { feetOrMiles, useWalks, walkKey, walkTime } from "../walks";
@@ -66,22 +75,42 @@ const BAR_M = 2500;
  * clock, from when the rider started waiting until the bus is due.
  */
 function useProgress() {
-  const first = useRef<{ trip: string; at: number; away?: number; done: number } | null>(null);
-  return (trip: string, where: Arrival, leaves: number, now: number) => {
+  const first = useRef<{
+    trip: string;
+    at: number;
+    away?: number;
+    done: number;
+    mark?: number;
+    from?: Passed;
+  } | null>(null);
+  return (ride: RideLeg, where: Arrival, leaves: number, now: number) => {
+    const trip = ride.trip_id;
     if (first.current?.trip !== trip) first.current = { trip, at: now, done: 0 };
     const start = first.current;
     let done: number;
     let lost = false;
+    let marks = 0;
     if (where.kind === "coming" || where.kind === "arriving") {
       start.away ??= Math.max(BAR_M, where.away);
-      done = start.done = Math.min(1, Math.max(0, 1 - where.away / start.away));
+      done = Math.min(1, Math.max(0, 1 - where.away / start.away));
+      if (where.stops !== null) {
+        marks = stopMarks(ride.board.sequence);
+        const mark = Math.min(where.stops, marks + 1);
+        if (!start.from || start.mark !== mark) {
+          start.mark = mark;
+          start.from = { stops: where.stops, away: where.away };
+        }
+        done = markedFill(marks, where.stops, where.away, start.from);
+      }
+      if (where.kind === "arriving") done = 1;
+      start.done = done;
     } else {
       lost = start.away !== undefined;
       done = leaves > start.at ? (now - start.at) / (leaves - start.at) : 1;
       // It got at least as far as it was last seen.
       done = Math.min(1, Math.max(start.done, done));
     }
-    return { done, lost };
+    return { done, lost, marks };
   };
 }
 
@@ -155,7 +184,7 @@ export function Guide({
           leaves,
           now,
           stuck,
-          ...progress(boarding.trip_id, where, leaves, now),
+          ...progress(boarding, where, leaves, now),
         }
       : undefined;
   const warning = !coming

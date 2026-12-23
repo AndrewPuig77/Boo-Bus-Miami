@@ -228,8 +228,8 @@ export function SavedPlaces() {
       {!LABELS.some((label) => places[label]) && (
         <p>
           {tr(
-            "Search for a place in Plan, then save it under More options.",
-            "Busca un lugar en Viaje y guárdalo en Más opciones.",
+            "Search for a place in Plan, then save it under Filters and more.",
+            "Busca un lugar en Viaje y guárdalo en Filtros y más.",
           )}
         </p>
       )}

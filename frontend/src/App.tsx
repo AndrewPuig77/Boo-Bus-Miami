@@ -25,6 +25,7 @@ import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
 import { Guide } from "./components/Guide";
+import { TripFinished } from "./components/TripFinished";
 import { finished, guideSteps, withDelays } from "./guide";
 import { useHere } from "./useHere";
 import { ghostsNow } from "./ghosts";
@@ -208,7 +209,8 @@ export default function App() {
     [planOption, plan],
   );
   const guideStep = stepIndex === null ? null : (steps[stepIndex] ?? null);
-  const here = useHere(!!guideStep);
+  const [arrived, setArrived] = useState(false);
+  const here = useHere(!!guideStep && !arrived);
   const awaited =
     guideStep?.kind === "board"
       ? [...vehicles.values()]
@@ -220,10 +222,15 @@ export default function App() {
   const held = useRef<number | null>(null);
   useEffect(() => setStepIndex(null), [activeJourney]);
   useEffect(() => {
-    if (!here || !guideStep || stepIndex === null || stepIndex >= steps.length - 1) return;
+    if (!guiding) setArrived(false);
+  }, [guiding]);
+  useEffect(() => {
+    if (!here || !guideStep || stepIndex === null) return;
     if (held.current === stepIndex) return;
     const line = guideStep.kind === "walk" ? [] : guideStep.ride.path;
-    if (finished(guideStep, here, line)) setStepIndex(stepIndex + 1);
+    if (!finished(guideStep, here, line)) return;
+    if (stepIndex < steps.length - 1) setStepIndex(stepIndex + 1);
+    else setArrived(true);
   }, [here, guideStep, stepIndex, steps]);
   const goToStep = (index: number) => {
     held.current = stepIndex !== null && index < stepIndex ? index : null;
@@ -570,7 +577,18 @@ export default function App() {
           </div>
         )}
         {planOption &&
-          (guideStep && stepIndex !== null ? (
+          (guideStep && arrived ? (
+            <TripFinished
+              hidden={!!planner.picking || (mobile && panelOpen)}
+              place={planner.to?.kind === "place" ? planner.to.name : undefined}
+              onDone={reset}
+              onBack={() => {
+                // The rider knows better than the GPS: wait for them to say it.
+                held.current = stepIndex;
+                setArrived(false);
+              }}
+            />
+          ) : guideStep && stepIndex !== null ? (
             <Guide
               hidden={!!planner.picking || (mobile && panelOpen)}
               steps={steps}
@@ -583,7 +601,7 @@ export default function App() {
               }
               onStep={goToStep}
               onEnd={() => setStepIndex(null)}
-              onArrive={reset}
+              onArrive={() => setArrived(true)}
             />
           ) : (
             !following &&
