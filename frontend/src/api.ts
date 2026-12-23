@@ -402,7 +402,7 @@ export const fetchPlan = (from: Start, to: LatLon, prefs: Preferences, signal?: 
       from.trip_id
         ? `on_trip=${encodeURIComponent(from.trip_id)}${from.get_off ? `&get_off=${from.get_off}` : ""}`
         : `from_lat=${from.lat}&from_lon=${from.lon}`
-    }&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}${prefs.far ? "&far=true" : ""}`,
+    }&to_lat=${to.lat}&to_lon=${to.lon}&max_walk_s=${prefs.walk * 60}&transit=${prefs.transit}&accessible=${prefs.accessible}${prefs.far ? "&far=true" : ""}&walk_speed=${prefs.pace}${prefs.roomy ? "&roomy_transfers=true" : ""}`,
     signal,
   ).then((plan) => ({ ...plan, options: plan.options.map(distinctColors) }));
 

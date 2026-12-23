@@ -24,6 +24,7 @@ import {
   reliability,
   tripReasons,
   weights,
+  type Pace,
 } from "../ranking";
 import type { Planner } from "../usePlanner";
 import { feetOrMiles, noPath, useWalks, walkKey } from "../walks";
@@ -95,16 +96,27 @@ export function TripControls({ planner }: { planner: Planner }) {
             </select>
           </label>
           <label>
+            {tr("Walking speed", "Velocidad al caminar")}
+            <select value={p.pace} onChange={(e) => change({ ...p, pace: e.target.value as Pace })}>
+              <option value="slow">{tr("Slow", "Lenta")}</option>
+              <option value="normal">{tr("Normal", "Normal")}</option>
+              <option value="fast">{tr("Fast", "Rápida")}</option>
+            </select>
+          </label>
+          <label>
             <input
               type="checkbox"
               checked={p.night}
               onChange={(e) => change({ ...p, night: e.target.checked, priority: "reliable" })}
             />
-            {tr(
-              "Night · reliability, then less walking",
-              "Noche · fiabilidad y luego menos caminata",
-            )}
+            {tr("Traveling at night", "Viajo de noche")}
           </label>
+          <small>
+            {tr(
+              "Shows the most reliable trips first, then the ones with less walking.",
+              "Muestra primero los viajes más confiables y luego los que piden caminar menos.",
+            )}
+          </small>
           {p.night && (
             <small>
               {tr(
@@ -123,6 +135,20 @@ export function TripControls({ planner }: { planner: Planner }) {
           )}
         </small>
       )}
+      <label>
+        <input
+          type="checkbox"
+          checked={p.roomy}
+          onChange={(e) => change({ ...p, roomy: e.target.checked })}
+        />
+        {tr("More time to change buses", "Más tiempo para cambiar de autobús")}
+      </label>
+      <small>
+        {tr(
+          "Skips rushed connections. Trips may take longer.",
+          "Evita las conexiones apuradas. El viaje puede tardar más.",
+        )}
+      </small>
     </fieldset>
   );
 }

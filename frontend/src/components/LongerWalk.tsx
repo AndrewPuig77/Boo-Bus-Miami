@@ -2,12 +2,9 @@ import { useEffect, useState } from "react";
 
 import { clockTime, fetchPlan, type Plan, type PlanOption } from "../api";
 import { tr } from "../language";
-import { MAX_WALK_MIN, rank, timing, walkMinutes } from "../ranking";
+import { MAX_WALK_MIN, WALK_MS, rank, timing, walkMinutes } from "../ranking";
 import type { Planner, PlanState } from "../usePlanner";
 import { useWalks, walkKey } from "../walks";
-
-// The same easy pace the server plans with.
-const WALK_SPEED_MS = 1.2;
 
 type Done = Extract<PlanState, { status: "done" }>;
 type Found = { kind: "looking" } | { kind: "failed" } | { kind: "none" } | Offer;
@@ -30,7 +27,7 @@ export function LongerWalk({ planner, state }: { planner: Planner; state: Done }
   const [found, setFound] = useState<Found>({ kind: "looking" });
   const [attempt, setAttempt] = useState(0);
   // Look once per search. The planner refreshes on its own every 30 seconds.
-  const search = JSON.stringify([state.from, state.to, p.transit, p.accessible]);
+  const search = JSON.stringify([state.from, state.to, p.transit, p.accessible, p.pace, p.roomy]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,7 +48,7 @@ export function LongerWalk({ planner, state }: { planner: Planner; state: Done }
   const whole = useWalks([{ from: state.from, to: state.to }]).get(
     walkKey({ from: state.from, to: state.to }),
   );
-  const onFoot = whole && Math.ceil(whole.distance_m / WALK_SPEED_MS / 60);
+  const onFoot = whole && Math.ceil(whole.distance_m / WALK_MS[p.pace] / 60);
   return (
     <section className="card longer-walk" role="status">
       {found.kind === "looking" && (

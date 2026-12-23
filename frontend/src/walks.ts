@@ -1,5 +1,6 @@
 // Walking paths along real sidewalks and crossings, shared by the map and the directions.
 import { metres } from "./guide";
+import { WALK_MS, type Pace } from "./ranking";
 import { useEffect, useState } from "react";
 
 import { fetchWalk, type LatLon, type PlanOption, type Walk } from "./api";
@@ -77,9 +78,9 @@ export function useWalks(legs: WalkLeg[]): Map<string, Walk> {
 /** Whether a path was looked for and not found, so only a rough line can be drawn. */
 export const noPath = (leg: WalkLeg) => !known.has(walkKey(leg)) && failed.has(walkKey(leg));
 
-/** The planner's guess, or longer when the real path turns out to be. 1.2 m/s, as in plan.py. */
-export const walkTime = (guess: number, path?: Walk) =>
-  Math.max(guess, path ? path.distance_m / 1.2 : 0);
+/** The planner's guess, or longer when the real path turns out to be. */
+export const walkTime = (guess: number, path: Walk | undefined, pace: Pace) =>
+  Math.max(guess, path ? path.distance_m / WALK_MS[pace] : 0);
 
 /** "350 ft" or "0.4 mi". */
 export function feetOrMiles(metres: number): string {

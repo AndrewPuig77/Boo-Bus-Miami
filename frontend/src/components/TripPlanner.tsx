@@ -33,7 +33,7 @@ import {
   WalkReview,
   atTime,
 } from "./TripChoice";
-import { defaults, journeyKey, timing, liveDelay, recommendation } from "../ranking";
+import { defaults, journeyKey, timing, liveDelay, recommendation, type Pace } from "../ranking";
 import type { LatLon } from "../api";
 
 interface Props {
@@ -61,9 +61,19 @@ export function minutes(seconds: number): string {
 }
 
 /** A walk's minutes, corrected when its path turns out longer than the planner guessed. */
-function WalkMinutes({ from, to, guess }: { from: LatLon; to: LatLon; guess: number }) {
+function WalkMinutes({
+  from,
+  to,
+  guess,
+  pace,
+}: {
+  from: LatLon;
+  to: LatLon;
+  guess: number;
+  pace: Pace;
+}) {
   const walk = useWalks([{ from, to }]).get(walkKey({ from, to }));
-  return <>{minutes(walkTime(guess, walk))}</>;
+  return <>{minutes(walkTime(guess, walk, pace))}</>;
 }
 
 function stopName(s: { name: string | null; stop_id: string }): string {
@@ -184,11 +194,13 @@ function Steps({
   from,
   to,
   night,
+  pace,
 }: {
   option: PlanOption;
   from: LatLon;
   to: LatLon;
   night: boolean;
+  pace: Pace;
 }) {
   const legs = option.legs;
   return (
@@ -211,6 +223,7 @@ function Steps({
                 from={previous?.type === "bus" ? previous.alight : from}
                 to={leg.to ?? to}
                 guess={leg.duration_s}
+                pace={pace}
               />{" "}
               {tr("to", "hasta")}{" "}
               {leg.to ? <strong>{stopName(leg.to)}</strong> : tr("your destination", "tu destino")}
@@ -339,7 +352,7 @@ export function TripPlanner({
     state.status === "done" &&
     state.plan.note !== "no_schedule" &&
     state.plan.note !== "bus_gone" &&
-    (p.accessible || p.transit !== "all");
+    (p.accessible || p.roomy || p.transit !== "all");
 
   const showTop = () =>
     requestAnimationFrame(() => {
@@ -406,7 +419,19 @@ export function TripPlanner({
     Number(p.transit !== "all") +
     Number(p.accessible) +
     Number(p.walk !== defaults.walk) +
+    Number(p.pace !== defaults.pace) +
+    Number(p.roomy) +
     Number(p.night);
+  // Sorting is chosen elsewhere, so it stays.
+  const clear = (
+    <button
+      type="button"
+      className="big-button"
+      onClick={() => planner.changePreferences({ ...defaults, priority: p.priority })}
+    >
+      ✕ {tr("Clear filters", "Quitar filtros")}
+    </button>
+  );
   const saves =
     best && faster ? Math.round((timing(best).arrive - timing(faster).arrive) / 60000) : 0;
   // Fresh times can end the advantage while the trip is still held on screen.
@@ -527,17 +552,20 @@ export function TripPlanner({
         !state.plan.possibleNoShows?.length &&
         !state.plan.options.length &&
         filtered && (
-          <p role="status" className="planner__status">
-            {planner.preferences.accessible
-              ? tr(
-                  "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
-                  "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
-                )
-              : tr(
-                  "No trips match these choices. Try another type of transit or allow more walking.",
-                  "No hay viajes con estas opciones. Prueba otro transporte o permite caminar más.",
-                )}
-          </p>
+          <div role="status" className="planner__status no-match">
+            <p>
+              {planner.preferences.accessible
+                ? tr(
+                    "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
+                    "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
+                  )
+                : tr(
+                    "No trips match your filters. Clear them to see every trip.",
+                    "No hay viajes con tus filtros. Quítalos para ver todos los viajes.",
+                  )}
+            </p>
+            {clear}
+          </div>
         )}
       {state.status === "done" &&
         !filtered &&
@@ -657,7 +685,13 @@ export function TripPlanner({
                     {n.text}
                   </p>
                 ))}
-                <Steps option={opened} from={state.from} to={state.to} night={p.night} />
+                <Steps
+                  option={opened}
+                  from={state.from}
+                  to={state.to}
+                  night={p.night}
+                  pace={p.pace}
+                />
                 <button type="button" className="big-button big-button--main" onClick={onGuide}>
                   {tr("Start trip guide", "Empezar guía del viaje")}
                 </button>
@@ -807,19 +841,16 @@ export function TripPlanner({
           note={
             active
               ? `${active} ${active === 1 ? tr("choice on", "opción activa") : tr("choices on", "opciones activas")}`
-              : tr("Wheelchair, walking, save, refresh", "Silla de ruedas, caminata, guardar")
+              : tr("Wheelchair, walking, save a place", "Silla de ruedas, caminata, guardar")
           }
         >
+          {active > 0 && clear}
           <AccessChoices planner={planner} />
           <TripControls planner={planner} />
           {to && (
             <>
               <h4>{tr("Save this place", "Guardar este lugar")}</h4>
               <Shortcuts planner={planner} />
-              <h4>{tr("This trip", "Este viaje")}</h4>
-              <button type="button" className="big-button" onClick={refresh}>
-                {tr("Refresh", "Actualizar")}
-              </button>
             </>
           )}
           <details className="rank-help">

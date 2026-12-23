@@ -198,6 +198,38 @@ def test_plan_live_states(client, redis_url, monkeypatch):
     assert states(body)["20"] == "not_tracking"
 
 
+def test_walking_speed(client):
+    def first(speed):
+        params = {**START, **END, "walk_speed": speed}
+        return client.get("/api/plan", params=params).json()["options"][0]
+
+    slow, normal, fast = first("slow"), first("normal"), first("fast")
+    assert slow["walk_s"] > normal["walk_s"] > fast["walk_s"]
+    # Every walk is slower: to the stop, between buses, and to the door.
+    for a, b in zip(slow["legs"], normal["legs"], strict=True):
+        if a["type"] == "walk":
+            assert a["duration_s"] == pytest.approx(b["duration_s"] * 1.5, abs=2)
+    assert slow["leave_at"] < normal["leave_at"]  # so there's time to reach the stop
+    params = {**START, **END, "walk_speed": "running"}
+    assert client.get("/api/plan", params=params).status_code == 422
+
+
+def test_more_time_to_change(client):
+    # Z0 to Z2 changes at Z1 with four minutes between buses.
+    params = {"from_lat": 25.70, "from_lon": -80.30, "to_lat": 25.70, "to_lon": -80.26}
+    [option] = client.get("/api/plan", params=params).json()["options"]
+    assert option["transfers"] == 1
+    roomy = {**params, "roomy_transfers": True}
+    assert client.get("/api/plan", params=roomy).json()["options"] == []
+    # Changes with enough time stay, and so do trips without any.
+    kept = client.get("/api/plan", params={**START, **END, "roomy_transfers": True}).json()
+    assert [o["transfers"] for o in kept["options"]] == [1, 0]
+    # The same goes for longer trips, searched another way.
+    far = {**params, "to_lon": -80.22, "max_walk_s": 0}
+    assert client.get("/api/plan", params=far).json()["options"]
+    assert client.get("/api/plan", params={**far, "roomy_transfers": True}).json()["options"] == []
+
+
 def test_total_walking_limit(client):
     params = {**START, **END}
     # Two short walks fit in three minutes, but the extra transfer walk does not.
@@ -493,7 +525,7 @@ def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, route
 
     monkeypatch.setattr(walking, "distances", far)
 
-    async def unmeasured(request, start, end, origin, dest, far):
+    async def unmeasured(request, start, end, origin, dest, far, speed):
         return origin, dest
 
     monkeypatch.setattr(plan, "measure_walks", unmeasured)
