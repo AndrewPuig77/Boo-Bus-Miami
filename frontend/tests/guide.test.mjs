@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  arrival,
   finished,
   guideSteps,
   metres,
@@ -131,4 +132,38 @@ test("the next bus is watched until it's boarded, and noticed when it's gone", (
   assert.deepEqual(colors, ["FF8040", "FF8040", "00AA00", "00AA00", "00AA00", undefined]);
   assert.equal(probablyLeft(0, 2 * 60_000), false);
   assert.equal(probablyLeft(0, 4 * 60_000), true);
+});
+
+test("the wait follows the bus's own position, not just the clock", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const board = { ...p(25.7, -80.2), sequence: 10 };
+  const bus = (lat, seq, age_s = 10) => ({
+    ...p(lat, -80.2),
+    current_stop_sequence: seq,
+    gps_ts: new Date(now - age_s * 1000).toISOString(),
+  });
+  const soon = now + 60_000;
+  assert.equal(arrival(board, undefined, soon, now).kind, "unseen");
+  // A position this old says nothing about now.
+  assert.equal(arrival(board, bus(25.701, 10, 300), soon, now).kind, "unseen");
+  const coming = arrival(board, bus(25.72, 8), soon, now);
+  assert.deepEqual([coming.kind, coming.stops], ["coming", 3]);
+  assert.equal(arrival(board, bus(25.701, 10), soon, now).kind, "arriving");
+  assert.equal(arrival(board, bus(25.71, 12), soon, now).kind, "passed");
+  // Still at the stop with its doors open, though it reports the next one.
+  assert.equal(arrival(board, bus(25.7001, 11), soon, now).kind, "arriving");
+});
+
+test("a bus that is close but not about to pick up isn't arriving", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const board = { ...p(25.7, -80.2), sequence: 10 };
+  const near = { ...p(25.701, -80.2), gps_ts: new Date(now).toISOString() };
+  // One street over, many stops before this one.
+  const early = { ...near, current_stop_sequence: 3 };
+  assert.equal(arrival(board, early, now + 60_000, now).kind, "coming");
+  // Waiting at its first stop until it's time to leave.
+  const waiting = { ...near, current_stop_sequence: 10 };
+  assert.equal(arrival(board, waiting, now + 10 * 60_000, now).kind, "coming");
+  // Without a stop number, how close it is has to do.
+  assert.equal(arrival(board, near, now + 60_000, now).kind, "arriving");
 });

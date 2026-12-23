@@ -16,6 +16,8 @@ export interface Vehicle {
   route_id: string | null;
   direction_id: number | null;
   stop_id: string | null;
+  /** The place in the trip of the stop it's at or heading to. */
+  current_stop_sequence?: number | null;
 }
 
 export interface VehicleMessage {

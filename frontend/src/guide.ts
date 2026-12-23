@@ -72,6 +72,37 @@ const LEFT_AFTER_MS = 3 * 60_000;
 /** Whether a bus expected at `leaves` (ms) has probably gone without the rider. */
 export const probablyLeft = (leaves: number, now: number) => now - leaves > LEFT_AFTER_MS;
 
+export type Arrival =
+  /** No position for this bus lately: only the schedule is known. */
+  | { kind: "unseen" }
+  | { kind: "passed" }
+  | { kind: "arriving" | "coming"; away: number; stops: number | null };
+
+const GPS_MAX_AGE_MS = 3 * 60_000;
+const ARRIVING_M = 400;
+const ARRIVING_MS = 3 * 60_000;
+// A bus still at the stop can already report the next one.
+export const AT_STOP_M = 150;
+
+/** Where the bus is on its way to the rider's stop, from its own position; `leaves` in ms. */
+export function arrival(
+  board: LatLon & { sequence?: number },
+  bus: Pick<Vehicle, "lat" | "lon" | "gps_ts" | "current_stop_sequence"> | undefined,
+  leaves: number,
+  now: number,
+): Arrival {
+  if (!bus || now - Date.parse(bus.gps_ts) > GPS_MAX_AGE_MS) return { kind: "unseen" };
+  const away = metres(bus, board);
+  const heading = bus.current_stop_sequence;
+  const left = heading == null || board.sequence == null ? null : board.sequence - heading + 1;
+  if (left !== null && left < 1 && away > AT_STOP_M) return { kind: "passed" };
+  const stops = left === null ? null : Math.max(1, left);
+  // Near on the map isn't enough: a winding route passes close by long before it stops, and a
+  // bus can wait at its first stop well before it leaves.
+  const near = away <= ARRIVING_M && (stops ?? 1) <= 2 && leaves - now <= ARRIVING_MS;
+  return { kind: near ? "arriving" : "coming", away, stops };
+}
+
 const METRES = 111_320;
 export function metres(a: LatLon, b: LatLon): number {
   const narrow = Math.cos((a.lat * Math.PI) / 180);
