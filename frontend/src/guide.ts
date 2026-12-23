@@ -1,5 +1,5 @@
 // A trip as one step at a time: walk, get on, ride, walk, until the door.
-import type { LatLon, PlanOption, RideLeg } from "./api";
+import type { LatLon, PlanOption, RideLeg, Vehicle } from "./api";
 
 /** `part` orders the pieces on the map: even numbers are walks, odd ones are rides. */
 export type GuideStep =
@@ -40,6 +40,37 @@ export function guideSteps(option: PlanOption, from: LatLon, to: LatLon): GuideS
   });
   return steps;
 }
+
+/** The trip being followed isn't planned again, so its buses' live delays are filled in here. */
+export function withDelays(
+  option: PlanOption,
+  vehicles: Iterable<Pick<Vehicle, "trip_id" | "vehicle_id">>,
+  delays: Record<string, number>,
+): PlanOption {
+  const running = new Map<string, string>();
+  for (const v of vehicles) if (v.trip_id) running.set(v.trip_id, v.vehicle_id);
+  return {
+    ...option,
+    legs: option.legs.map((leg) => {
+      const vehicle_id = leg.type === "bus" ? running.get(leg.trip_id) : undefined;
+      if (leg.type !== "bus" || !vehicle_id || delays[vehicle_id] === undefined) return leg;
+      // Only buses heard from lately have a delay, so how old the planned one was no longer counts.
+      const live = { ...leg.live, status: "tracking" as const, vehicle_id, gps_age_s: 0 };
+      return { ...leg, live: { ...live, delay_s: delays[vehicle_id] } };
+    }),
+  };
+}
+
+/** The next ride still to get on, even while on the one before: there's time to change plans. */
+export function nextRide(steps: GuideStep[], index: number): RideLeg | undefined {
+  return steps.slice(index).find((s) => s.kind === "board")?.ride;
+}
+
+// The bus can be a little behind its estimate, and the rider may be getting on right now.
+const LEFT_AFTER_MS = 3 * 60_000;
+
+/** Whether a bus expected at `leaves` (ms) has probably gone without the rider. */
+export const probablyLeft = (leaves: number, now: number) => now - leaves > LEFT_AFTER_MS;
 
 const METRES = 111_320;
 export function metres(a: LatLon, b: LatLon): number {

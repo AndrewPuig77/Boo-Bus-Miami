@@ -169,6 +169,11 @@ export interface Planner {
   setSelected: (i: number | null) => void;
   /** Start over from the current results. */
   refresh: () => void;
+  /**
+   * Keep the trip being followed. Looking again from where the rider is now would drop it as
+   * soon as its first bus left.
+   */
+  hold: (on: boolean) => void;
   /** Look for changes now, without moving the list. */
   check: () => void;
   /** Fresh results differ from the list on screen; showNewer() switches to them. */
@@ -204,6 +209,7 @@ export function usePlanner(): Planner {
   const [lost, setLost] = useState<Record<string, Lost>>({});
   const [updating, setUpdating] = useState(false);
   const actions = useRef({ check: () => {}, showNewer: () => {} });
+  const held = useRef(false);
   // The places the list on screen is for, so changing how it's sorted doesn't blank it.
   const shownFor = useRef<string | null>(null);
 
@@ -253,7 +259,7 @@ export function usePlanner(): Planner {
     }
     const destination = to;
     async function update() {
-      if (cancelled || busy) return;
+      if (cancelled || busy || (held.current && previous)) return;
       busy = true;
       try {
         let start: Start = from.kind === "me" ? { lat: 0, lon: 0 } : from;
@@ -265,7 +271,7 @@ export function usePlanner(): Planner {
         if (!previous && !keep) setState({ status: "loading" });
         const raw = await fetchPlan(start, destination, active, controller.signal);
         const plan = rank(raw, active);
-        if (cancelled) return;
+        if (cancelled || (held.current && previous)) return;
         // The bus has moved since the last look.
         if (raw.bus) start = { ...start, lat: raw.bus.lat, lon: raw.bus.lon };
         const settled = previous && !offline ? settle(previous, plan) : null;
@@ -285,7 +291,8 @@ export function usePlanner(): Planner {
           farther,
         } satisfies SavedTrip);
       } catch (err) {
-        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
+        if (cancelled || (held.current && previous)) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
         // No signal: fall back to the last trip found for the same places.
         const saved = savedTrip();
         if (saved && sameEndpoint(saved.from, from) && sameEndpoint(saved.to, destination)) {
@@ -359,6 +366,11 @@ export function usePlanner(): Planner {
     selected,
     setSelected,
     refresh: () => setRun((n) => n + 1),
+    hold: (on) => {
+      if (held.current === on) return;
+      held.current = on;
+      if (!on) actions.current.check();
+    },
     check: () => actions.current.check(),
     newer,
     showNewer: () => actions.current.showNewer(),

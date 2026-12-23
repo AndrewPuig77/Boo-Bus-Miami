@@ -25,7 +25,7 @@ import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
 import { Guide } from "./components/Guide";
-import { finished, guideSteps } from "./guide";
+import { finished, guideSteps, withDelays } from "./guide";
 import { useHere } from "./useHere";
 import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
@@ -157,7 +157,15 @@ export default function App() {
     )
       planner.check();
   }, [snapshot, plan, planner]);
-  const planOption = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
+  // The trip one step at a time. Location moves it along; the buttons always work.
+  const [stepIndex, setStepIndex] = useState<number | null>(null);
+  const guiding = stepIndex !== null;
+  const chosen = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
+  const planOption = useMemo(
+    () => (chosen && guiding ? withDelays(chosen, vehicles.values(), delays) : chosen),
+    [chosen, guiding, vehicles, snapshot],
+  );
+  useEffect(() => planner.hold(guiding), [guiding]);
   const planRides = useMemo(
     () => (planOption?.legs.filter((l) => l.type === "bus") ?? []) as RideLeg[],
     [planOption],
@@ -195,8 +203,6 @@ export default function App() {
         )
       : undefined;
 
-  // The trip one step at a time. Location moves it along; the buttons always work.
-  const [stepIndex, setStepIndex] = useState<number | null>(null);
   const steps = useMemo(
     () => (planOption && plan ? guideSteps(planOption, plan.from, plan.to) : []),
     [planOption, plan],
@@ -562,12 +568,14 @@ export default function App() {
             <Guide
               steps={steps}
               index={stepIndex}
+              now={serverNow}
               arrive={timing(planOption).arrive}
               stopsLeft={
                 guideStep.kind === "ride" && guideStep.ride.on_board ? countdown?.left : undefined
               }
               onStep={goToStep}
               onEnd={() => setStepIndex(null)}
+              onArrive={reset}
             />
           ) : (
             !following && (
