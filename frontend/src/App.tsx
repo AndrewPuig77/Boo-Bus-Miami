@@ -591,6 +591,7 @@ export default function App() {
           ) : guideStep && stepIndex !== null ? (
             <Guide
               hidden={!!planner.picking || (mobile && panelOpen)}
+              pace={planner.preferences.pace}
               steps={steps}
               index={stepIndex}
               now={serverNow}

@@ -21,7 +21,7 @@ import {
   type Passed,
 } from "../guide";
 import { tr } from "../language";
-import { delay } from "../ranking";
+import { delay, type Pace } from "../ranking";
 import { feetOrMiles, useWalks, walkKey, walkTime } from "../walks";
 import { Arriving, waitWords, type Wait } from "./Arriving";
 import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
@@ -117,6 +117,7 @@ function useProgress() {
 /** The step to do now, in words, over the map. */
 export function Guide({
   hidden,
+  pace,
   steps,
   index,
   now,
@@ -129,6 +130,7 @@ export function Guide({
 }: {
   /** Something is covering the map. The wait goes on, so it stays mounted. */
   hidden: boolean;
+  pace: Pace;
   steps: GuideStep[];
   index: number;
   /** The server's clock, in ms. */
@@ -218,7 +220,7 @@ export function Guide({
   if (step.kind === "walk") {
     const to = step.name ? tidyName(step.name) : tr("your destination", "tu destino");
     const path = walks.get(walkKey(step));
-    title = `${tr("Walk", "Camina")} ${minutes(walkTime(step.seconds, path))} ${tr("to", "hasta")} ${to}`;
+    title = `${tr("Walk", "Camina")} ${minutes(walkTime(step.seconds, path, pace))} ${tr("to", "hasta")} ${to}`;
     detail = [
       path && feetOrMiles(path.distance_m),
       step.next

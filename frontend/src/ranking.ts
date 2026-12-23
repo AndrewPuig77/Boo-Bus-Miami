@@ -1,12 +1,19 @@
 import type { Plan, PlanOption, RideLeg } from "./api";
 
 export type Priority = "reliable" | "earliest" | "walk" | "transfers";
+/** How fast the rider walks. */
+export type Pace = "slow" | "normal" | "fast";
+/** Metres per second, the same as the server plans with. */
+export const WALK_MS: Record<Pace, number> = { slow: 0.8, normal: 1.2, fast: 1.5 };
 export type Preferences = {
   transit: "all" | "bus" | "metro";
   accessible: boolean;
   walk: number;
   /** Look at stops beyond a short walk, for this trip only. */
   far?: boolean;
+  pace: Pace;
+  /** Skip connections with little time to change. */
+  roomy: boolean;
   night: boolean;
   priority: Priority;
 };
@@ -16,6 +23,8 @@ export const defaults: Preferences = {
   transit: "all",
   accessible: false,
   walk: 35,
+  pace: "normal",
+  roomy: false,
   night: false,
   priority: "reliable",
 };

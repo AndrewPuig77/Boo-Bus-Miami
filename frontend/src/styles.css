@@ -1887,7 +1887,7 @@ details[open] > .section__title::after {
   margin: 0 0 10px;
   padding: 6px 12px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 16px;
 }
 .journey legend {
   font-weight: 700;
@@ -1900,7 +1900,11 @@ details[open] > .section__title::after {
   min-height: 44px;
   flex-wrap: wrap;
 }
+.journey label:has(input) {
+  flex-wrap: nowrap;
+}
 .journey input {
+  flex: none;
   width: 19px;
   height: 19px;
   accent-color: var(--accent);
@@ -2318,6 +2322,8 @@ details[open] > .section__title::after {
 .wait-bar--here .wait-bar__track b path { stroke:var(--tone); stroke-width:4; }
 @keyframes bus-here { 0% { transform:scale(.8); } 35% { transform:scale(1.28); } 60% { transform:scale(.93); } 80% { transform:scale(1.05); } 100% { transform:none; } }
 @keyframes bus-ring { from { opacity:.7; } to { transform:scale(1.9); opacity:0; } }
+
+.no-match p { margin:0 0 10px; }
 
 /* The little bus: while trips are found, and when one is over */
 .boo { --edge:#0f766e; --line:#558882; display:block; width:100%; max-width:330px; margin:4px auto 0; overflow:hidden; }

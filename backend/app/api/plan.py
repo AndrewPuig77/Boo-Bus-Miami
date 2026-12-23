@@ -16,6 +16,7 @@ import json
 import statistics
 import time as clock
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Literal
 
 import httpx
@@ -36,6 +37,7 @@ router = APIRouter()
 # Walking, at an easy pace. Distances to and from stops follow real paths when the walking
 # server answers; otherwise they are straight lines stretched for street corners.
 WALK_SPEED_MS = 1.2
+WALK_SPEEDS_MS = {"slow": 0.8, "normal": WALK_SPEED_MS, "fast": 1.5}
 WALK_DETOUR = 1.25
 WALK_RADIUS_M = 800  # about a 12-minute walk to or from a stop
 WALK_STOPS = 12  # nearest stops considered at each end
@@ -46,6 +48,7 @@ TOO_CLOSE_M = 400  # closer than this, walking beats waiting for a bus
 
 TRANSFER_RADIUS_M = 250  # how far you'd walk between two buses
 MIN_TRANSFER_S = 120  # time to get off one bus and be ready for the next
+ROOMY_TRANSFER_S = 420  # the same, for riders who asked for more time
 BOARD_WITHIN = timedelta(minutes=90)
 ARRIVE_WITHIN = timedelta(hours=4)
 FIRST_BUSES_PER_ROUTE = 2  # first-leg trips tried per route and direction
@@ -56,13 +59,13 @@ NOT_TRACKING_WITHIN = timedelta(minutes=15)
 HISTORY_DAYS = 30
 
 
-def walk_seconds(metres: float) -> int:
-    return round(metres * WALK_DETOUR / WALK_SPEED_MS)
+def walk_seconds(metres: float, speed: float = WALK_SPEED_MS) -> int:
+    return round(metres * WALK_DETOUR / speed)
 
 
-def path_seconds(metres: float) -> int:
+def path_seconds(metres: float, speed: float = WALK_SPEED_MS) -> int:
     """Time to walk a distance measured along the path itself."""
-    return round(metres / WALK_SPEED_MS)
+    return round(metres / speed)
 
 
 NEAR_STOPS = """
@@ -303,7 +306,13 @@ ORDER BY r.i, st.stop_sequence
 
 
 async def near_stops(
-    pool, version: int, lat: float, lon: float, accessible: bool, far_walk_s: int = 0
+    pool,
+    version: int,
+    lat: float,
+    lon: float,
+    accessible: bool,
+    speed: float,
+    far_walk_s: int = 0,
 ) -> list[dict]:
     """Stops within a short walk or, with far_walk_s, also those a longer walk reaches."""
     params = {
@@ -316,14 +325,14 @@ async def near_stops(
     }
     rows = await fetch_all(pool, NEAR_STOPS, params)
     if far_walk_s:
-        radius = max(WALK_RADIUS_M, far_walk_s * WALK_SPEED_MS / WALK_DETOUR)
+        radius = max(WALK_RADIUS_M, far_walk_s * speed / WALK_DETOUR)
         far = {**params, "radius": radius, "limit": FAR_STOPS - len(rows)}
         known = {r["stop_id"] for r in rows}
         rows += [
             r for r in await fetch_all(pool, FAR_ROUTE_STOPS, far) if r["stop_id"] not in known
         ]
     for r in rows:
-        r["walk_s"] = walk_seconds(r["distance_m"])
+        r["walk_s"] = walk_seconds(r["distance_m"], speed)
     return rows
 
 
@@ -338,7 +347,7 @@ def ride_rows(rows: list[dict], legs: int) -> list[list[tuple]]:
 
 
 async def measure_walks(
-    request, start: tuple, end: tuple, origin: list, dest: list, far: bool
+    request, start: tuple, end: tuple, origin: list, dest: list, far: bool, speed: float
 ) -> tuple[list, list]:
     """Replace the estimated walks to and from stops with real ones, where known.
 
@@ -350,7 +359,7 @@ async def measure_walks(
         metres = found[0 if i < len(origin) else 1][i]
         s["measured"] = metres is not None
         if metres is not None:
-            s["walk_s"] = path_seconds(metres)
+            s["walk_s"] = path_seconds(metres, speed)
     if not far or not request.app.state.settings.walk_router_url:
         return origin, dest
     if not any(s["measured"] for s in stops):
@@ -373,7 +382,7 @@ async def after_getting_off(request, pool, services, params, bus, riding) -> lis
     for n in await fetch_all(
         pool, NEIGHBORS, {**params, "ids": list(stops), "xfer_radius": WALK_RADIUS_M}
     ):
-        off, on_foot = stops[n["origin"]], walk_seconds(n["metres"])
+        off, on_foot = stops[n["origin"]], walk_seconds(n["metres"], params["speed"])
         if on_foot <= params["max_walk"]:
             ready = off["arr"] + params["late"] + params["min_xfer"] + on_foot
             ways.setdefault(n["stop_id"], []).append((ready, on_foot, n["metres"], off))
@@ -430,15 +439,22 @@ async def check_changes(request, pool, params: dict, options: list[tuple]) -> li
         # Walks between rides are kept as straight lines, so undo the allowance for corners.
         if (metres := found[offs.index(ride[0][4])][ons.index(ride[1][1])]) is not None:
             changes = (metres / WALK_DETOUR, *changes[1:])
-        ready = ride[0][6] + params["late"] + params["min_xfer"] + walk_seconds(changes[0])
-        on_foot = last + sum(map(walk_seconds, changes))
+        ready = ride[0][6] + params["late"] + params["min_xfer"]
+        ready += walk_seconds(changes[0], params["speed"])
+        on_foot = last + sum(walk_seconds(m, params["speed"]) for m in changes)
         if ready <= ride[1][3] and on_foot <= params["max_walk"]:
             kept.append((ride, (0, last, changes)))
     return kept
 
 
 def bus_stop_near(
-    bus: dict, end: tuple, known: list, get_off: int | None, max_walk_s: int, accessible: bool
+    bus: dict,
+    end: tuple,
+    known: list,
+    get_off: int | None,
+    max_walk_s: int,
+    accessible: bool,
+    speed: float,
 ) -> list[dict]:
     """The rider's own bus's closest stop to the destination, or the one they chose.
 
@@ -446,16 +462,14 @@ def bus_stop_near(
     """
     stops = []
     for s in bus["ahead"]:
-        away = metres_between(s["lat"], s["lon"], *end)
-        limit = max_walk_s if s["sequence"] == get_off else walk_seconds(WALK_RADIUS_M)
+        on_foot = walk_seconds(metres_between(s["lat"], s["lon"], *end), speed)
+        limit = max_walk_s if s["sequence"] == get_off else walk_seconds(WALK_RADIUS_M, speed)
         if (
             get_off in (None, s["sequence"])
-            and walk_seconds(away) <= limit
+            and on_foot <= limit
             and (s["wheelchair"] is True or not accessible)
         ):
-            stops.append(
-                {**{k: s[k] for k in ("stop_id", "lat", "lon")}, "walk_s": walk_seconds(away)}
-            )
+            stops.append({**{k: s[k] for k in ("stop_id", "lat", "lon")}, "walk_s": on_foot})
     closest = min(stops, key=lambda s: s["walk_s"], default=None)
     if closest is None or any(k["stop_id"] == closest["stop_id"] for k in known):
         return []
@@ -473,6 +487,8 @@ async def plan_day(
     mode: str,
     accessible: bool,
     far: bool,
+    speed: float,
+    min_transfer_s: int,
     bus: dict | None = None,
     get_off: int | None = None,
 ) -> dict:
@@ -487,24 +503,24 @@ async def plan_day(
     if bus:
         origin_stops = [{"stop_id": bus["last"]["stop_id"], "walk_s": 0}]
     else:
-        origin_stops = await near_stops(pool, v, *start, accessible)
-    dest_stops = await near_stops(pool, v, *end, accessible)
+        origin_stops = await near_stops(pool, v, *start, accessible, speed)
+    dest_stops = await near_stops(pool, v, *end, accessible, speed)
     far_walk_s = max_walk_s if far else 0
     if far:
         # Look farther only at an end with no stops; at both if stops weren't the problem.
         neither_empty = bool(origin_stops and dest_stops)
         if not bus and (neither_empty or not origin_stops):
-            origin_stops = await near_stops(pool, v, *start, accessible, far_walk_s)
+            origin_stops = await near_stops(pool, v, *start, accessible, speed, far_walk_s)
         if neither_empty or not dest_stops:
-            dest_stops = await near_stops(pool, v, *end, accessible, far_walk_s)
+            dest_stops = await near_stops(pool, v, *end, accessible, speed, far_walk_s)
     if not origin_stops:
         return {"options": [], "note": "no_stops_near_start"}
     if bus:
-        dest_stops += bus_stop_near(bus, end, dest_stops, get_off, max_walk_s, accessible)
+        dest_stops += bus_stop_near(bus, end, dest_stops, get_off, max_walk_s, accessible, speed)
     if not dest_stops:
         return {"options": [], "note": "no_stops_near_end"}
     measured, dest_stops = await measure_walks(
-        request, start, end, [] if bus else origin_stops, dest_stops, far
+        request, start, end, [] if bus else origin_stops, dest_stops, far, speed
     )
     if not bus:
         origin_stops = measured
@@ -524,8 +540,9 @@ async def plan_day(
         "arrive_by": now_s + int(ARRIVE_WITHIN.total_seconds()),
         "per_route": FIRST_BUSES_PER_ROUTE,
         "xfer_radius": TRANSFER_RADIUS_M,
-        "min_xfer": MIN_TRANSFER_S,
-        "walk_factor": WALK_DETOUR / WALK_SPEED_MS,
+        "min_xfer": min_transfer_s,
+        "speed": speed,
+        "walk_factor": WALK_DETOUR / speed,
         "limit": MAX_TRANSFER,
         "max_walk": max_walk_s,
         "accessible": accessible,
@@ -597,7 +614,8 @@ async def plan_day(
                 rides.append(ride)
                 walks.append(walk)
     if len(rides) < (1 if bus else 3):
-        for _, path, last_walk in await longer_paths(pool, services, params, walk_seconds, riding):
+        on_foot = partial(walk_seconds, speed=speed)
+        for _, path, last_walk in await longer_paths(pool, services, params, on_foot, riding):
             rides.append(list(path.rides))
             walks.append((path.initial, last_walk, path.changes))
     if not rides:
@@ -659,7 +677,7 @@ async def plan_day(
                         "type": "walk",
                         "to": place(board),
                         "distance_m": round(xfer_m),
-                        "duration_s": walk_seconds(xfer_m),
+                        "duration_s": walk_seconds(xfer_m, speed),
                         "transfer": True,
                     }
                 )
@@ -901,6 +919,8 @@ async def plan(
     far: bool = False,
     transit: Literal["all", "bus", "metro"] = "all",
     accessible: bool = False,
+    walk_speed: Literal["slow", "normal", "fast"] = "normal",
+    roomy_transfers: bool = False,
 ) -> dict:
     """Bus trips from one point to another leaving soon, best first.
 
@@ -908,6 +928,7 @@ async def plan(
     (its place in the trip) where they want to leave it; otherwise the best one is found.
     """
     now = utcnow()
+    speed = WALK_SPEEDS_MS[walk_speed]
     bus = await aboard.find_bus(request, on_trip, now) if on_trip else None
     if bus:
         from_lat, from_lon = bus["lat"], bus["lon"]
@@ -928,14 +949,14 @@ async def plan(
     body: dict = {
         "server_time": now.isoformat(),
         "distance_m": round(straight),
-        "walk_only_s": walk_seconds(straight),
+        "walk_only_s": walk_seconds(straight, speed),
     }
     if not bus and not accessible and transit == "all" and straight < TOO_CLOSE_M:
         # A canal or highway in between can turn a short hop into a long way round.
         [[metres]] = await walking.distances(request, [(from_lat, from_lon)], [(to_lat, to_lon)])
         if metres is not None:
-            body["walk_only_s"] = path_seconds(metres)
-        if body["walk_only_s"] <= min(max_walk_s, 2 * walk_seconds(TOO_CLOSE_M)):
+            body["walk_only_s"] = path_seconds(metres, speed)
+        if body["walk_only_s"] <= min(max_walk_s, 2 * walk_seconds(TOO_CLOSE_M, speed)):
             return {**body, "options": [], "note": "walk"}
 
     pool = request.app.state.pool
@@ -958,6 +979,8 @@ async def plan(
             transit,
             accessible,
             far,
+            speed,
+            ROOMY_TRANSFER_S if roomy_transfers else MIN_TRANSFER_S,
             bus,
             get_off,
         )

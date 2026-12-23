@@ -7,8 +7,9 @@ from psycopg import sql
 from app.api.schedule import fetch_all
 
 # Keep the earliest arrival at each stop in each round. Limit the number of stops
-# expanded, and board at most one vehicle per route/direction per stop.
-FRONTIER_LIMIT = 180
+# expanded (too few, and a busy area crowds out the farther stops a trip needs), and board
+# at most one vehicle per route/direction per stop.
+FRONTIER_LIMIT = 2000
 RESULT_LIMIT = 6
 
 _ROUND = """
