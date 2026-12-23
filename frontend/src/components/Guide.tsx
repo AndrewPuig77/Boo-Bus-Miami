@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   capital,
@@ -8,12 +8,15 @@ import {
   tidyName,
   toward,
   type RideLeg,
+  type Vehicle,
 } from "../api";
-import { nextRide, probablyLeft, type GuideStep } from "../guide";
+import { arrival, nextRide, probablyLeft, type Arrival, type GuideStep } from "../guide";
 import { tr } from "../language";
 import { delay } from "../ranking";
 import { feetOrMiles, useWalks, walkKey, walkTime } from "../walks";
+import { Arriving, waitWords, type Wait } from "./Arriving";
 import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
+import { GuideMini } from "./GuideMini";
 import { atTime } from "./TripChoice";
 import { minutes } from "./TripPlanner";
 
@@ -55,21 +58,54 @@ function useCanceled(ride: RideLeg | undefined): boolean {
   return canceled;
 }
 
+// A bus first seen nearer than this starts with some of the bar already filled.
+const BAR_M = 2500;
+
+/**
+ * How full the bar is. It follows the bus's own position; with no position it follows the
+ * clock, from when the rider started waiting until the bus is due.
+ */
+function useProgress() {
+  const first = useRef<{ trip: string; at: number; away?: number; done: number } | null>(null);
+  return (trip: string, where: Arrival, leaves: number, now: number) => {
+    if (first.current?.trip !== trip) first.current = { trip, at: now, done: 0 };
+    const start = first.current;
+    let done: number;
+    let lost = false;
+    if (where.kind === "coming" || where.kind === "arriving") {
+      start.away ??= Math.max(BAR_M, where.away);
+      done = start.done = Math.min(1, Math.max(0, 1 - where.away / start.away));
+    } else {
+      lost = start.away !== undefined;
+      done = leaves > start.at ? (now - start.at) / (leaves - start.at) : 1;
+      // It got at least as far as it was last seen.
+      done = Math.min(1, Math.max(start.done, done));
+    }
+    return { done, lost };
+  };
+}
+
 /** The step to do now, in words, over the map. */
 export function Guide({
+  hidden,
   steps,
   index,
   now,
+  bus,
   arrive,
   stopsLeft,
   onStep,
   onEnd,
   onArrive,
 }: {
+  /** Something is covering the map. The wait goes on, so it stays mounted. */
+  hidden: boolean;
   steps: GuideStep[];
   index: number;
   /** The server's clock, in ms. */
   now: number;
+  /** The bus to get on now, if it's on the map. */
+  bus?: Vehicle;
   /** When the trip ends, in ms. */
   arrive: number;
   /** Live, for a bus the rider said they're on. */
@@ -81,11 +117,47 @@ export function Guide({
 }) {
   const step = steps[index];
   const walks = useWalks(step.kind === "walk" ? [step] : []);
+  const [small, setSmall] = useState(false);
+  const [moved, setMoved] = useState({ x: 0, y: 0 });
+  const spot = useRef<HTMLDivElement>(null);
+  const resized = useRef(false);
+  const resize = (next: boolean) => {
+    resized.current = true;
+    setSmall(next);
+    setMoved({ x: 0, y: 0 });
+  };
+  useEffect(() => {
+    // The button pressed is gone, so keyboards and screen readers go on from its counterpart.
+    if (resized.current)
+      spot.current
+        ?.querySelector<HTMLElement>(".guide-mini, .guide__shrink")
+        ?.focus({ preventScroll: true });
+  }, [small]);
+  const progress = useProgress();
   const last = index === steps.length - 1;
   const coming = nextRide(steps, index);
   const canceled = useCanceled(coming);
   const ghosts = useGhosts();
   const reason = coming && ghosts.byTrip.get(coming.trip_id);
+  const leaves = coming ? Date.parse(coming.board.at) + delay(coming) * 1000 : 0;
+  const boarding = step.kind === "board" ? step.ride : null;
+  const where = boarding && arrival(boarding.board, bus, leaves, now);
+  // Where the bus really is beats when it was due.
+  const gone =
+    where && where.kind !== "unseen" ? where.kind === "passed" : probablyLeft(leaves, now);
+  const stuck = !!coming && (ghosts.notMoving.has(coming.trip_id) || reason === "stopped");
+  const comes = !canceled && reason !== "unconfirmed" && where?.kind !== "passed";
+  const wait: Wait | undefined =
+    boarding && where && where.kind !== "passed" && comes
+      ? {
+          ride: boarding,
+          where,
+          leaves,
+          now,
+          stuck,
+          ...progress(boarding.trip_id, where, leaves, now),
+        }
+      : undefined;
   const warning = !coming
     ? null
     : canceled
@@ -94,9 +166,24 @@ export function Guide({
         ? ghostAdvice(reason)
         : ghosts.notMoving.has(coming.trip_id)
           ? notMovingAdvice()
-          : probablyLeft(Date.parse(coming.board.at) + delay(coming) * 1000, now)
-            ? tr("It has probably left already.", "Probablemente ya pasó.")
+          : gone
+            ? tr("It has probably left already.", "Probablemente ya pasó.") +
+              (boarding
+                ? tr(" If you're on it, tap “I'm on it”.", " Si vas a bordo, toca “Ya subí”.")
+                : "")
             : null;
+  // What a rider has to know even with the guide put away.
+  const trouble = !warning
+    ? undefined
+    : canceled
+      ? tr("Canceled", "Cancelado")
+      : reason === "unconfirmed"
+        ? tr("May not come", "Podría no pasar")
+        : stuck
+          ? tr("Not moving", "Sin moverse")
+          : gone && !reason
+            ? tr("Probably left", "Quizás ya pasó")
+            : undefined;
   let title: string;
   let detail: string;
   if (step.kind === "walk") {
@@ -124,48 +211,89 @@ export function Guide({
         : tr(`Ride ${n} stops, then get off`, `Viaja ${n} paradas y baja`);
     detail = `${stopName(r.alight)} · ${atTime(r.alight.at, r)}`;
   }
-  return (
-    <section
-      className={`guide ${step.kind === "walk" ? "guide--walk" : ""}`}
-      style={{ borderTopColor: step.kind === "walk" ? WALK_COLOR : rideColor(step.ride) }}
-      aria-label={tr("Trip guide", "Guía del viaje")}
-    >
-      <div className="guide__top">
-        <span>
-          {tr("Step", "Paso")} {index + 1} {tr("of", "de")} {steps.length}
+  const color = step.kind === "walk" ? WALK_COLOR : rideColor(step.ride);
+  if (hidden) return <div className="guide-spot" />;
+  if (small) {
+    const about = trouble ? coming : wait?.ride;
+    const text = about ? capital(theRide(about)) : title;
+    return (
+      <div className="guide-spot" ref={spot}>
+        <GuideMini
+          time={trouble ?? (wait && waitWords(wait).time)}
+          text={text}
+          color={color}
+          warning={!!warning}
+          moved={moved}
+          onMove={setMoved}
+          onOpen={() => resize(false)}
+        />
+        <span className="visually-hidden" aria-live="polite">
+          {[trouble, text].filter(Boolean).join(": ")}
         </span>
-        <button type="button" onClick={onEnd}>
-          {tr("End guide", "Terminar guía")}
-        </button>
       </div>
-      <div className="guide__step" aria-live="polite">
-        <strong>{title}</strong>
-        <span>{detail}</span>
-        {coming && warning && (
-          <p className="guide__warning">
-            <b>{capital(theRide(coming))}:</b> {warning}{" "}
-            {tr("End the guide to see other trips.", "Termina la guía para ver otros viajes.")}
-          </p>
-        )}
-      </div>
-      <div className="guide__buttons">
-        <button type="button" disabled={index === 0} onClick={() => onStep(index - 1)}>
-          ‹ {tr("Back", "Atrás")}
-        </button>
-        <button
-          type="button"
-          className="guide__next"
-          onClick={() => (last ? onArrive() : onStep(index + 1))}
-        >
-          {last
-            ? tr("I'm here", "Ya llegué")
-            : step.kind === "board"
-              ? tr("I'm on it ›", "Ya subí ›")
-              : step.kind === "ride"
-                ? tr("I got off ›", "Ya bajé ›")
-                : tr("Next ›", "Siguiente ›")}
-        </button>
-      </div>
-    </section>
+    );
+  }
+  return (
+    <div className="guide-spot" ref={spot}>
+      <section
+        className={`guide ${step.kind === "walk" ? "guide--walk" : ""}`}
+        style={{ borderTopColor: color }}
+        aria-label={tr("Trip guide", "Guía del viaje")}
+      >
+        <div className="guide__top">
+          <span>
+            {tr("Step", "Paso")} {index + 1} {tr("of", "de")} {steps.length}
+          </span>
+          <button
+            type="button"
+            className="guide__shrink"
+            aria-label={tr("Minimize", "Minimizar")}
+            title={tr("Minimize", "Minimizar")}
+            onClick={() => resize(true)}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" />
+            </svg>
+          </button>
+          <button type="button" onClick={onEnd}>
+            {tr("End guide", "Terminar guía")}
+          </button>
+        </div>
+        <div className="guide__step" aria-live="polite">
+          {wait ? (
+            <Arriving {...wait} />
+          ) : (
+            <>
+              <strong>{title}</strong>
+              <span>{detail}</span>
+            </>
+          )}
+          {coming && warning && (
+            <p className="guide__warning">
+              <b>{capital(theRide(coming))}:</b> {warning}{" "}
+              {tr("End the guide to see other trips.", "Termina la guía para ver otros viajes.")}
+            </p>
+          )}
+        </div>
+        <div className="guide__buttons">
+          <button type="button" disabled={index === 0} onClick={() => onStep(index - 1)}>
+            ‹ {tr("Back", "Atrás")}
+          </button>
+          <button
+            type="button"
+            className="guide__next"
+            onClick={() => (last ? onArrive() : onStep(index + 1))}
+          >
+            {last
+              ? tr("I'm here", "Ya llegué")
+              : step.kind === "board"
+                ? tr("I'm on it ›", "Ya subí ›")
+                : step.kind === "ride"
+                  ? tr("I got off ›", "Ya bajé ›")
+                  : tr("Next ›", "Siguiente ›")}
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }

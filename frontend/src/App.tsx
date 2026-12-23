@@ -209,6 +209,13 @@ export default function App() {
   );
   const guideStep = stepIndex === null ? null : (steps[stepIndex] ?? null);
   const here = useHere(!!guideStep);
+  const awaited =
+    guideStep?.kind === "board"
+      ? [...vehicles.values()]
+          .filter((v) => v.trip_id === guideStep.ride.trip_id)
+          // Two can report the same trip when one replaces the other.
+          .sort((a, b) => Date.parse(b.gps_ts) - Date.parse(a.gps_ts))[0]
+      : undefined;
   // Going back means the rider knows better: don't move that step along for them.
   const held = useRef<number | null>(null);
   useEffect(() => setStepIndex(null), [activeJourney]);
@@ -495,6 +502,7 @@ export default function App() {
               fitSignal={fitSignal}
               followPath={followPath}
               step={guideStep}
+              bus={awaited}
               here={here}
             />
           )}
@@ -562,13 +570,13 @@ export default function App() {
           </div>
         )}
         {planOption &&
-          !planner.picking &&
-          (!mobile || !panelOpen) &&
           (guideStep && stepIndex !== null ? (
             <Guide
+              hidden={!!planner.picking || (mobile && panelOpen)}
               steps={steps}
               index={stepIndex}
               now={serverNow}
+              bus={awaited}
               arrive={timing(planOption).arrive}
               stopsLeft={
                 guideStep.kind === "ride" && guideStep.ride.on_board ? countdown?.left : undefined
@@ -578,7 +586,9 @@ export default function App() {
               onArrive={reset}
             />
           ) : (
-            !following && (
+            !following &&
+            !planner.picking &&
+            (!mobile || !panelOpen) && (
               <button type="button" className="guide-start" onClick={startGuide}>
                 {tr("Start trip guide", "Empezar guía")}
               </button>

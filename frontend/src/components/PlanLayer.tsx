@@ -4,11 +4,11 @@ import { atTime } from "./TripChoice";
 import { tr } from "../language";
 import { latLngBounds, type PointTuple } from "leaflet";
 import { divIcon } from "leaflet";
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import { markerName, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
-import type { GuideStep } from "../guide";
+import { metres, type GuideStep } from "../guide";
 import { isPale } from "../rideColors";
 import { useRidePaths } from "../ridePaths";
 import type { Here } from "../useHere";
@@ -29,6 +29,8 @@ interface Props {
   step?: GuideStep | null;
   /** The rider, while the guide is on. */
   here?: Here | null;
+  /** The bus being waited for. */
+  bus?: LatLon;
 }
 
 type Pt = [number, number];
@@ -41,7 +43,7 @@ function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple
   const panel = document.querySelector(".panel")?.getBoundingClientRect();
   if (!panel) return { paddingTopLeft: [30, 30], paddingBottomRight: [30, 30] };
   if (document.querySelector(".dock")) {
-    const guide = document.querySelector(".guide")?.getBoundingClientRect().height ?? 0;
+    const guide = document.querySelector(".guide-spot")?.getBoundingClientRect().height ?? 0;
     return { paddingTopLeft: [28, guide ? 140 : 78], paddingBottomRight: [28, 38 + guide] };
   }
   return { paddingTopLeft: [panel.right + 30, 30], paddingBottomRight: [30, 50] };
@@ -64,7 +66,7 @@ const routeLabelHere = (r: RideLeg) =>
     : markerName(r.route);
 
 /** The chosen trip: dotted walks, each ride in its route's color, and where to get on and off. */
-export function PlanLayer({ from, to, option, fitSignal, followPath, step, here }: Props) {
+export function PlanLayer({ from, to, option, fitSignal, followPath, step, here, bus }: Props) {
   const map = useMap();
   const start: Pt = [from.lat, from.lon];
   const end: Pt = [to.lat, to.lon];
@@ -112,16 +114,35 @@ export function PlanLayer({ from, to, option, fitSignal, followPath, step, here 
         ? [[step.ride.board.lat, step.ride.board.lon]]
         : lineOf(rides[(step.part - 1) / 2] ?? step.ride);
   // The real path can arrive a moment after the step does.
-  const stepKey = step ? `${step.kind}${step.part}:${stepLine.length}` : "";
+  // Waiting: show the bus with the stop, and move closer only once it's nearly there.
+  const away = step?.kind === "board" && bus ? metres(bus, step.ride.board) : Infinity;
+  const zoom = away < 600 ? "close" : away < 4000 ? "coming" : "";
+  if (bus && zoom) stepLine.push([bus.lat, bus.lon]);
+  const stepKey = step ? `${step.kind}${step.part}:${stepLine.length}${zoom}` : "";
 
   const key = journeyKey(option);
+  const line = useRef(stepLine);
+  line.current = stepLine;
   useEffect(() => {
-    if (stepLine.length)
-      map.fitBounds(latLngBounds(stepLine), {
+    if (!line.current.length) return;
+    const guide = document.querySelector(".guide-spot");
+    let room = 0;
+    const fit = () => {
+      room = guide?.clientHeight ?? 0;
+      map.fitBounds(latLngBounds(line.current), {
         ...padding(),
         maxZoom: 17,
         animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
       });
+    };
+    fit();
+    if (!guide) return;
+    // A warning makes the guide taller, and it would cover the stop.
+    const observer = new ResizeObserver(() => {
+      if (guide.clientHeight > room + 30) fit();
+    });
+    observer.observe(guide);
+    return () => observer.disconnect();
   }, [stepKey, map]);
   useEffect(() => {
     if (step) return;
@@ -293,6 +314,7 @@ export function PlanLayer({ from, to, option, fitSignal, followPath, step, here 
         tags={tags}
         avoid={[
           start,
+          ...(bus ? [[bus.lat, bus.lon] as Pt] : []),
           ...rides.map((r) => {
             const line = lineOf(r);
             return line[Math.floor((line.length - 1) / 2)] ?? start;

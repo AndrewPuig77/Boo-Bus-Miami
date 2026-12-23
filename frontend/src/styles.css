@@ -2271,18 +2271,54 @@ details[open] > .section__title::after {
 @media (prefers-reduced-motion: reduce) { .vehicle--mine::after { animation:none; } }
 
 /* The trip guide: one step at a time over the map */
+.guide-spot {
+  /* Over the status bar, which would cover its buttons on a small or sideways phone. */
+  position:absolute; z-index:1001; right:12px; bottom:36px; width:min(400px, calc(100% - 24px)); display:grid; pointer-events:none;
+}
+.guide-spot > * { pointer-events:auto; }
 .guide {
-  position:absolute; z-index:1000; right:12px; bottom:36px; width:min(400px, calc(100% - 24px)); box-sizing:border-box;
-  display:grid; gap:8px; padding:10px 14px 12px; border-top:7px solid; border-radius:16px; background:var(--bg); color:var(--text);
+  /* On a small or sideways phone the words scroll, so the buttons are always there. */
+  max-height:var(--room); grid-template-rows:auto minmax(0, 1fr) auto; --room:calc(100dvh - 120px);
+  box-sizing:border-box; display:grid; gap:8px; padding:10px 14px 12px; border-top:7px solid; border-radius:16px; background:var(--bg); color:var(--text);
   box-shadow:var(--shadow);
 }
 .guide--walk { border-top-style:dotted; }
 .guide__top { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:15px; }
+.guide__top .guide__shrink { margin-left:auto; margin-right:12px; width:44px; padding:0; display:grid; place-items:center; }
 .guide__top button { min-height:44px; margin:-8px -8px -8px 0; padding:0 8px; border:0; background:none; color:var(--accent); font:650 15px system-ui; cursor:pointer; }
-.guide__step { display:grid; gap:2px; line-height:1.3; }
+.guide__step { zoom:var(--text-zoom); overflow-y:auto; display:grid; gap:2px; line-height:1.3; }
 .guide__step strong { font-size:20px; }
 .guide__step span { color:var(--muted); font-size:16px; }
 .guide__step .guide__warning { margin:4px 0 0; padding:8px 10px; border-left:4px solid var(--bad); border-radius:6px; background:color-mix(in srgb, var(--bad) 8%, var(--bg)); font-size:16px; }
+/* With little room the words scroll: what went wrong comes first. */
+@media (max-height:600px) { .guide__step .guide__warning { order:-1; margin:0 0 4px; } }
+/* Waiting for the bus: how long, how far, and a bar that fills as the bus comes */
+.arriving { --tone:var(--accent); display:grid; gap:2px; }
+.arriving--stuck { --tone:var(--warn-text); }
+.arriving__words { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; }
+.guide__step .arriving__words strong { font-size:30px; line-height:1.15; color:var(--tone); }
+.guide__step .arriving--plan .arriving__words strong { color:var(--text); }
+.guide__step .arriving__words span { color:var(--text); font-size:17px; font-weight:600; }
+.wait-bar { margin:8px 0 4px; }
+.wait-bar__track { position:relative; height:10px; margin-right:9px; border-radius:5px; background:var(--border); }
+.wait-bar__track i { display:block; height:100%; min-width:10px; border-radius:5px; background:var(--tone); transition:width 3s ease-in-out; }
+.wait-bar__track b { position:absolute; right:-9px; top:-4px; width:18px; height:18px; box-sizing:border-box; border:4px solid var(--tone); border-radius:50%; background:var(--bg); }
+.wait-bar__ends { display:flex; justify-content:space-between; margin-top:7px; }
+.guide__step .wait-bar__ends span { font-size:15px; }
+@media (prefers-reduced-motion: reduce) { .wait-bar__track i { transition:none; } }
+/* Put away: a small box to drag anywhere on the map */
+.guide-mini {
+  justify-self:end; max-width:min(calc(260px * var(--text-zoom)), 100%); min-height:56px; box-sizing:border-box; display:flex; align-items:center; gap:10px;
+  padding:8px 12px; border:0; border-left:7px solid; border-radius:16px; background:var(--bg); color:var(--text); box-shadow:var(--shadow);
+  font:600 calc(16px * var(--text-zoom)) system-ui; text-align:left; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
+}
+.guide-mini:active { cursor:grabbing; }
+.guide-mini--warning { outline:3px solid var(--bad); }
+.guide-mini > span { display:grid; min-width:0; line-height:1.25; }
+.guide-mini > span > * { overflow-wrap:anywhere; }
+.guide-mini strong { font-size:1.3em; color:var(--accent); }
+.guide-mini--warning strong { color:var(--text); }
+.guide-mini svg { flex:none; }
 .guide__buttons { display:flex; gap:10px; }
 .guide__buttons button { flex:1; min-height:48px; border:2px solid var(--accent); border-radius:12px; background:var(--bg); color:var(--accent); font:650 17px system-ui; cursor:pointer; }
 .guide__buttons button:disabled { border-color:var(--border); color:var(--muted); cursor:default; }
@@ -2292,9 +2328,10 @@ details[open] > .section__title::after {
   background:var(--accent); color:var(--bg); font:700 17px system-ui; box-shadow:var(--shadow); cursor:pointer;
 }
 /* The bar at the top already says when the server can't be reached, as on an underpass. */
-.app:has(.guide) :is(.near-me, .fallback) { display:none; }
+.app:has(.guide, .guide-mini) :is(.near-me, .fallback) { display:none; }
 @media (max-width:600px), (max-height:500px) {
-  .guide { left:10px; right:10px; width:auto; bottom:calc(var(--dock) + var(--peek) + 26px); }
+  .guide { --room:calc(100dvh - var(--dock) - var(--peek) - 34px); }
+  .guide-spot { left:10px; right:10px; width:auto; bottom:calc(var(--dock) + var(--peek) + 26px); }
   .guide-start { left:12px; right:auto; bottom:calc(var(--dock) + var(--peek) + 24px); }
 }
 .vehicle--faded { opacity:.6; }
