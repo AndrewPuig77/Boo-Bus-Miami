@@ -51,7 +51,8 @@ export function StatusBar({
   const parsed = lastOk ? Date.parse(lastOk) : NaN;
   const updated = Number.isNaN(parsed) ? null : parsed;
   const online = useOnline();
-  const healthy = online && !unreachable && connection === "live" && mode === "live";
+  const updating = connection === "updating" || service.old;
+  const healthy = online && !unreachable && !updating && connection === "live" && mode === "live";
 
   let message: string;
   let aged = false;
@@ -63,6 +64,7 @@ export function StatusBar({
   else if (connection === "connecting") message = tr("Connecting…", "Conectando…");
   else if (connection === "reconnecting")
     message = tr("Connection lost, reconnecting…", "Reconectando…");
+  else if (updating) message = tr("Updating…", "Actualizando…");
   else if (updated === null)
     message = tr("Waiting for the first live update", "Esperando datos en vivo");
   else {
