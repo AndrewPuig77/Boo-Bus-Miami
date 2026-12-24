@@ -14,7 +14,7 @@ from app.config import Settings
 from app.detection.job import Detector
 from app.service_days import service_day_origin
 from app.worker.live_cache import LATEST_KEY
-from tests.test_detection_job import DAY, loaded  # noqa: F401  (fixture)
+from tests.test_detection_job import DAY, STOP_LONS, loaded  # noqa: F401  (fixture)
 
 
 @pytest.fixture(scope="module")
@@ -181,7 +181,8 @@ def test_vehicle_delays(client, redis_url, monkeypatch):
         "d3": {"trip_id": "T5", "stop_id": None, "gps_ts": "2026-11-30T08:30:00-05:00"},
     }
     for vid, b in buses.items():
-        r.hset(LATEST_KEY, vid, json.dumps({"vehicle_id": vid, "lat": 0, "lon": 0, **b}))
+        place = {"lat": 25.77, "lon": lons.get(vid, STOP_LONS[0])}
+        r.hset(LATEST_KEY, vid, json.dumps({"vehicle_id": vid, **place, **b}))
     r.close()
 
     delays = client.get("/api/vehicles/delays").json()["delays"]
@@ -197,3 +198,7 @@ def test_nearby_stops(client):
     assert sorted(body[0]["route_ids"]) == ["R1", "R2"]
     assert 50 < body[0]["distance_m"] < 150
     assert client.get("/api/stops/nearby", params={"lat": 200, "lon": 0}).status_code == 422
+        # Halfway from stop 2 (08:05) to stop 3 (08:10) at 08:07:30: on time, not early.
+        "d4": {"trip_id": "T1", "stop_id": "S3", "gps_ts": "2026-11-30T08:07:30-05:00"},
+    lons = {"d1": STOP_LONS[2], "d4": (STOP_LONS[1] + STOP_LONS[2]) / 2}
+    assert delays["d4"] == pytest.approx(0, abs=2)
