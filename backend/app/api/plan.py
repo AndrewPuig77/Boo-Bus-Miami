@@ -30,7 +30,15 @@ from app.api.disruptions import metres_between
 from app.api.live import current_mode, current_vehicles, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
-from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin, services_cte
+from app.service_days import (
+    SERVICE_DOW,
+    TZ,
+    UNUSUAL_DAYS,
+    VERSION_FOR_DAY,
+    service_day_origin,
+    services_cte,
+    unusual_params,
+)
 
 router = APIRouter()
 
@@ -715,16 +723,16 @@ async def plan_day(
                 "transfers": len(ride) - 1,
                 "leave_at": now if bus else at(first[3] - walk_to),
                 "arrive_at": at(last[6] + walk_from),
-                "walk_s": walk_to + walk_from + sum(map(walk_seconds, changes)),
+                "walk_s": walk_to + walk_from + sum(walk_seconds(m, speed) for m in changes),
                 "legs": legs,
             }
         )
     return {"options": options, "note": None}
 
 
-# Comparable stop observations, batched across all candidates. Match the local weekday
+# Comparable stop observations, batched across all candidates. Match the weekday's schedule
 # and time within an hour, using Miami local time.
-STOP_HISTORY = """
+STOP_HISTORY = f"""
 WITH points AS (
     SELECT * FROM unnest(%(routes)s::text[], %(dirs)s::int[], %(stops)s::text[],
                          %(times)s::timestamptz[]) WITH ORDINALITY
@@ -739,7 +747,7 @@ WITH points AS (
 )
 SELECT i, (array_agg(delay_s ORDER BY scheduled_at DESC))[1:100] AS delays
 FROM observations
-WHERE extract(isodow FROM local_at) = extract(isodow FROM local_target)
+WHERE {SERVICE_DOW.format(col="local_at::date")} = {SERVICE_DOW.format(col="local_target::date")}
   AND abs(extract(epoch FROM (local_at::time - local_target::time))) <= 3600
 GROUP BY i
 """
@@ -762,6 +770,7 @@ async def add_stop_history(pool, legs, now):
             "stops": list(stops),
             "times": list(times),
             "since": current_service_day(now) - timedelta(days=90),
+            **unusual_params(await fetch_all(pool, UNUSUAL_DAYS)),
             "now": now,
         },
     )

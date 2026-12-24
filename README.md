@@ -7,7 +7,7 @@
 
 A live map of Miami-Dade's buses and trains, made for phones, that also keeps a record of what
 actually happened. Every GPS ping is stored, and that history is used to measure reliability:
-**no-shows** (scheduled trips with no reported cancellation and no GPS trace), lateness, bunching, and
+**no-shows** (scheduled trips that were never canceled and never seen running), lateness, bunching, and
 arrival estimates with honest ranges instead of a single minute.
 
 **Live:** https://andrew-puig-ideapad-flex-5-16iau7.tail036940.ts.net

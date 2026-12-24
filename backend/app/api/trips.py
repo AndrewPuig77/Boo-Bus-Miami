@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
+from app.api.aboard import lateness
 from app.api.disruptions import bus_issues
 from app.api.live import current_vehicles, utcnow
 from app.api.reliability import JUDGED, ROUTE_TOTALS, card, current_service_day, route_names
@@ -66,18 +67,35 @@ WHERE trip_id = %s AND service_date > %s
 
 
 # Live lateness for every bus, for coloring the map. Each bus reports the stop it is at or
-# heading to; its delay is roughly its GPS time minus that stop's scheduled time. Cheap
-# enough for every bus at once, unlike the full linear referencing used per trip above.
+# heading to; how far it is between the stop before and that one says when it was due there.
+# Cheap enough for every bus at once, unlike the full linear referencing used per trip above.
 STOP_SCHEDULE = """
-SELECT v.vehicle_id, st.stop_sequence, st.arrival_secs, st.departure_secs,
-       st.stop_sequence = (
-           SELECT min(s2.stop_sequence) FROM stop_times s2
-           WHERE s2.feed_version_id = st.feed_version_id AND s2.trip_id = st.trip_id
-       ) AS is_first
+SELECT v.vehicle_id, st.stop_sequence AS sequence,
+       coalesce(st.arrival_secs, st.departure_secs) AS arr,
+       coalesce(st.departure_secs, st.arrival_secs) AS dep,
+       ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lon,
+       p.stop_sequence AS prev_sequence, p.dep AS prev_dep, p.lat AS prev_lat, p.lon AS prev_lon,
+       NOT EXISTS (
+           SELECT 1 FROM stop_times x
+           WHERE x.feed_version_id = st.feed_version_id AND x.trip_id = st.trip_id
+             AND x.stop_sequence < p.stop_sequence
+             AND coalesce(x.departure_secs, x.arrival_secs) IS NOT NULL
+       ) AS starting
 FROM unnest(%(vehicles)s::text[], %(trips)s::text[], %(stops)s::text[])
     AS v(vehicle_id, trip_id, stop_id)
 JOIN stop_times st ON st.feed_version_id = %(v)s
     AND st.trip_id = v.trip_id AND st.stop_id = v.stop_id
+    AND coalesce(st.arrival_secs, st.departure_secs) IS NOT NULL
+JOIN stops s ON s.feed_version_id = st.feed_version_id AND s.stop_id = st.stop_id
+LEFT JOIN LATERAL (
+    SELECT b.stop_sequence, coalesce(b.departure_secs, b.arrival_secs) AS dep,
+           ST_Y(g.geom::geometry) AS lat, ST_X(g.geom::geometry) AS lon
+    FROM stop_times b JOIN stops g USING (feed_version_id, stop_id)
+    WHERE b.feed_version_id = st.feed_version_id AND b.trip_id = st.trip_id
+      AND b.stop_sequence < st.stop_sequence
+      AND coalesce(b.departure_secs, b.arrival_secs) IS NOT NULL
+    ORDER BY b.stop_sequence DESC LIMIT 1
+) p ON true
 """
 
 # Beyond this, the match is almost certainly the wrong service day or a bad report.
@@ -87,23 +105,23 @@ DELAYS_CACHE_S = 15  # the positions feed is polled every 15 seconds
 _delays_cache: dict = {"at": None, "body": None}
 
 
-def estimate_delay(gps_ts: datetime, rows: list[dict], origins: list[datetime]) -> int | None:
-    """Seconds late (negative: early) against the bus's current stop, or None if unknown.
+def estimate_delay(bus: dict, rows: list[dict], origins: list[datetime]) -> int | None:
+    """Seconds late (negative: early) where the bus is now, or None if unknown.
 
-    A stop can appear twice on a loop and a trip can belong to yesterday's service day,
-    so the most plausible pairing (the smallest delay) wins.
+    A stop can appear twice on a loop: the bus's own stop number says which visit it is. A
+    trip can also belong to yesterday's service day, so the most plausible pairing (the
+    smallest delay) wins.
     """
+    gps_ts = datetime.fromisoformat(bus["gps_ts"])
+    numbered = [r for r in rows if r["sequence"] == bus.get("current_stop_sequence")]
     best: int | None = None
-    for r in rows:
-        secs = r["departure_secs"] if r["is_first"] else r["arrival_secs"]
-        secs = secs if secs is not None else r["arrival_secs"] or r["departure_secs"]
-        if secs is None:
-            continue
+    for r in numbered or rows:
+        before = None
+        if r["prev_sequence"] is not None:
+            before = {"dep": r["prev_dep"], "lat": r["prev_lat"], "lon": r["prev_lon"]}
         for origin in origins:
-            delay = round((gps_ts - origin).total_seconds() - secs)
-            # Waiting at the first stop before departure is not "early".
-            if r["is_first"] and delay < 0:
-                delay = 0
+            secs = (gps_ts - origin).total_seconds()
+            delay = lateness(bus, before, r, secs, r["starting"])
             if abs(delay) <= MAX_PLAUSIBLE_DELAY_S and (best is None or abs(delay) < abs(best)):
                 best = delay
     return best
@@ -146,9 +164,7 @@ async def vehicle_delays(request: Request) -> dict:
     origins = [service_day_origin(today), service_day_origin(today - timedelta(days=1))]
     delays = {}
     for v in vehicles:
-        delay = estimate_delay(
-            datetime.fromisoformat(v["gps_ts"]), rows.get(v["vehicle_id"], []), origins
-        )
+        delay = estimate_delay(v, rows.get(v["vehicle_id"], []), origins)
         if delay is not None:
             delays[v["vehicle_id"]] = delay
 

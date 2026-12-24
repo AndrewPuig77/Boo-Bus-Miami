@@ -46,6 +46,36 @@ def services_cte(day: date) -> sql.Composed:
     return sql.SQL(_SERVICES).format(weekday=sql.Identifier(day.strftime("%A").lower()))
 
 
+# Dates that run a weekend schedule on a weekday, or the other way round, such as Christmas:
+# that day's usual service is removed and another kind of day's is added.
+UNUSUAL_DAYS = """
+SELECT cd.date,
+       CASE WHEN bool_or(c.sunday) THEN 7 WHEN bool_or(c.saturday) THEN 6 ELSE 1 END AS isodow
+FROM calendar_dates cd JOIN calendar c USING (feed_version_id, service_id)
+WHERE cd.exception_type = 1 AND EXISTS (
+    SELECT 1 FROM calendar_dates gone
+    WHERE gone.feed_version_id = cd.feed_version_id AND gone.date = cd.date
+      AND gone.exception_type = 2
+)
+GROUP BY cd.date
+"""
+
+# The day of the week whose schedule {col} runs, 1 (Monday) to 7 (Sunday). Takes the
+# parameters from unusual_params().
+SERVICE_DOW = (
+    "coalesce((%(unusual_dows)s::int[])[array_position(%(unusual_days)s::date[], {col})], "
+    "extract(isodow FROM {col}))"
+)
+
+
+def unusual_params(rows: list[dict]) -> dict:
+    """SERVICE_DOW's parameters, from UNUSUAL_DAYS' rows."""
+    return {
+        "unusual_days": [r["date"] for r in rows],
+        "unusual_dows": [r["isodow"] for r in rows],
+    }
+
+
 # Scheduled buses at a stop between %(lo)s and %(hi)s seconds into the service day.
 _DEPARTURES = """
 WITH {services}

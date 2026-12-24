@@ -13,12 +13,22 @@ from redis.exceptions import RedisError
 
 from app.api.live import current_mode, current_vehicles, utcnow
 from app.api.schedule import ACTIVE_VERSION, fetch_all
-from app.service_days import TZ, VERSION_FOR_DAY, departures_query, service_day_origin
+from app.service_days import (
+    SERVICE_DOW,
+    TZ,
+    UNUSUAL_DAYS,
+    VERSION_FOR_DAY,
+    departures_query,
+    service_day_origin,
+    unusual_params,
+)
 
 router = APIRouter()
 
 # Trips we could not judge (our own collection had a gap) are left out of every rate.
 JUDGED = "status <> 'no_data'"
+# Two buses can bunch, separate and bunch again: that's still one pair.
+BUNCHED_PAIRS = "count(DISTINCT (service_date, lead_trip_id, trip_id))"
 MIN_TRIPS_FOR_RANKING = 5
 MIN_TRIPS_FOR_GRADE = 20
 GRADES = [(90, "A"), (80, "B"), (70, "C"), (60, "D")]
@@ -35,13 +45,13 @@ LATE_BEHIND = timedelta(minutes=60)
 MAX_LATE = 3
 MAX_DEPARTURES = 8
 
-DAY_TYPE = (
-    "CASE extract(isodow FROM {col}) WHEN 6 THEN 'saturday' WHEN 7 THEN 'sunday' ELSE 'weekday' END"
-)
+DAY_TYPE = f"CASE {SERVICE_DOW} WHEN 6 THEN 'saturday' WHEN 7 THEN 'sunday' ELSE 'weekday' END"
 
 
-def day_type(day: date) -> str:
-    return {5: "saturday", 6: "sunday"}.get(day.weekday(), "weekday")
+def day_type(day: date, unusual: list[dict]) -> str:
+    """Which kind of schedule runs that day: a holiday can run Sunday's."""
+    dow = {r["date"]: r["isodow"] for r in unusual}.get(day, day.isoweekday())
+    return {6: "saturday", 7: "sunday"}.get(dow, "weekday")
 
 
 def current_service_day(now: datetime) -> date:
@@ -82,8 +92,8 @@ async def today(request: Request) -> dict:
                    count(*) FILTER (WHERE status = 'canceled')  AS canceled,
                    count(*) FILTER (WHERE status = 'ghost')     AS ghost,
                    count(*) FILTER (WHERE status = 'no_data')   AS no_data,
-                   sum(stops_on_time)  AS stops_on_time,
-                   sum(stops_observed) AS stops_observed,
+                   sum(stops_on_time) FILTER (WHERE status <> 'no_data')  AS stops_on_time,
+                   sum(stops_observed) FILTER (WHERE status <> 'no_data') AS stops_observed,
                    max(computed_at)    AS updated_at
             FROM trip_outcomes WHERE service_date = %s
             """,
@@ -91,7 +101,7 @@ async def today(request: Request) -> dict:
         )
     )[0]
     bunching = await fetch_all(
-        pool, "SELECT count(*) AS n FROM bunching_events WHERE service_date = %s", (day,)
+        pool, f"SELECT {BUNCHED_PAIRS} AS n FROM bunching_events WHERE service_date = %s", (day,)
     )
     worst = await fetch_all(
         pool,
@@ -137,8 +147,8 @@ SELECT o.route_id,
        count(*) FILTER (WHERE status = 'canceled')   AS canceled,
        count(*) FILTER (WHERE status = 'ghost')      AS ghost,
        count(*) FILTER (WHERE status = 'no_data')    AS no_data,
-       coalesce(sum(stops_on_time), 0)               AS stops_on_time,
-       coalesce(sum(stops_observed), 0)              AS stops_observed,
+       coalesce(sum(stops_on_time) FILTER (WHERE {JUDGED}), 0)  AS stops_on_time,
+       coalesce(sum(stops_observed) FILTER (WHERE {JUDGED}), 0) AS stops_observed,
        percentile_cont(0.5) WITHIN GROUP (ORDER BY median_delay_s)
            FILTER (WHERE status IN ('completed', 'partial')) AS typical_delay_s,
        count(DISTINCT service_date) FILTER (WHERE {JUDGED}) AS days
@@ -190,7 +200,7 @@ async def report_cards(request: Request, days: int = Query(30, ge=1, le=365)) ->
         r["route_id"]: r["n"]
         for r in await fetch_all(
             pool,
-            "SELECT route_id, count(*) AS n FROM bunching_events "
+            f"SELECT route_id, {BUNCHED_PAIRS} AS n FROM bunching_events "
             "WHERE service_date > %s GROUP BY route_id",
             (since,),
         )
@@ -225,7 +235,7 @@ async def route_report(
     )
     bunching = await fetch_all(
         pool,
-        "SELECT count(*) AS n FROM bunching_events "
+        f"SELECT {BUNCHED_PAIRS} AS n FROM bunching_events "
         "WHERE route_id = %(route)s AND service_date > %(since)s",
         params,
     )
@@ -233,7 +243,8 @@ async def route_report(
         SELECT {{key}} AS key,
                count(*) FILTER (WHERE {JUDGED}) AS judged,
                count(*) FILTER (WHERE status IN ('ghost', 'canceled')) AS missed,
-               sum(stops_on_time) AS on_time, sum(stops_observed) AS observed
+               sum(stops_on_time) FILTER (WHERE {JUDGED}) AS on_time,
+               sum(stops_observed) FILTER (WHERE {JUDGED}) AS observed
         FROM trip_outcomes
         WHERE route_id = %(route)s AND service_date > %(since)s
         GROUP BY 1 HAVING count(*) FILTER (WHERE {JUDGED}) > 0 ORDER BY 1
@@ -372,7 +383,8 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
     if not upcoming:
         return {"stop": stop[0], "server_time": now.isoformat(), "departures": []}
 
-    today_type = day_type(upcoming[0]["service_date"])
+    unusual = await fetch_all(pool, UNUSUAL_DAYS)
+    today_type = day_type(upcoming[0]["service_date"], unusual)
     history = {
         h["i"]: h
         for h in await fetch_all(
@@ -386,6 +398,7 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
                 "stop": stop_id,
                 "since": current_service_day(now) - timedelta(days=HISTORY_DAYS),
                 "day_type": today_type,
+                **unusual_params(unusual),
                 "window": TIME_WINDOW_S,
             },
         )

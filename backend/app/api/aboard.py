@@ -53,11 +53,28 @@ JOIN routes r USING (feed_version_id, route_id)
 """
 
 
+def lateness(bus: dict, a: dict | None, b: dict, secs: float, starting: bool) -> int:
+    """Seconds late (negative: early) for a bus between stops `a` and `b`, `secs` into the day.
+
+    The schedule is read partway between them, by how far along the bus is: comparing with
+    the stop ahead alone would call every bus still on its way there early. `a` is None at
+    the first stop.
+    """
+    due = b["dep"]
+    if a:
+        behind = metres_between(bus["lat"], bus["lon"], a["lat"], a["lon"])
+        left = metres_between(bus["lat"], bus["lon"], b["lat"], b["lon"])
+        share = behind / (behind + left) if behind + left else 0
+        due = a["dep"] + share * (b["arr"] - a["dep"])
+    late = round(secs - due)
+    # Waiting to start is not early.
+    return max(0, late) if starting else late
+
+
 def progress(bus: dict, stops: list[dict], secs: float) -> tuple[int, int] | None:
     """The last stop the bus reached (as an index) and how many seconds late it is.
 
-    `secs` is the time of the bus's position, in seconds into the service day. Between two
-    stops, the schedule is read partway, by how far along the bus is.
+    `secs` is the time of the bus's position, in seconds into the service day.
     """
 
     def away(stop: dict) -> float:
@@ -78,12 +95,7 @@ def progress(bus: dict, stops: list[dict], secs: float) -> tuple[int, int] | Non
     found = []
     for i in ahead:
         last = max(0, i - 1)
-        a, b = stops[last], stops[i]
-        behind, left = away(a), away(b)
-        share = behind / (behind + left) if i and behind + left else 0
-        late = round(secs - (a["dep"] + share * (b["arr"] - a["dep"])))
-        # Waiting to start is not early.
-        found.append((last, max(0, late) if last == 0 else late))
+        found.append((last, lateness(bus, stops[last] if i else None, stops[i], secs, last == 0)))
     return min(found, key=lambda f: abs(f[1]), default=None)
 
 
