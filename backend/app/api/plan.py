@@ -715,7 +715,7 @@ async def plan_day(
                 "transfers": len(ride) - 1,
                 "leave_at": now if bus else at(first[3] - walk_to),
                 "arrive_at": at(last[6] + walk_from),
-                "walk_s": walk_to + walk_from + sum(map(walk_seconds, changes)),
+                "walk_s": walk_to + walk_from + sum(walk_seconds(m, speed) for m in changes),
                 "legs": legs,
             }
         )

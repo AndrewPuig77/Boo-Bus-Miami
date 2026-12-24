@@ -1,5 +1,12 @@
 // node --experimental-strip-types --test tests/ranking.test.mjs
-import { journeyKey, recommendation, settle, share, tripReasons } from "../src/ranking.ts";
+import {
+  journeyKey,
+  minutesAway,
+  recommendation,
+  settle,
+  share,
+  tripReasons,
+} from "../src/ranking.ts";
 import { ghostsNow } from "../src/ghosts.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -426,4 +433,25 @@ test("choices about vehicles don't rule out the one already boarded", () => {
   assert.equal(sorted([option([aboard])], { transit: "bus" }).length, 1);
   assert.equal(sorted([option([{ ...aboard, alight }])], { accessible: true }).length, 1);
   assert.equal(sorted([option([aboard])], { accessible: true }).length, 0);
+});
+
+test("more time to change buses holds up when the first bus runs late", () => {
+  // Seven minutes to change, as planned; each late minute takes one away.
+  const change = (late) => [option([ride("A", 20, late), ride("A", 40, 0, 27)])];
+  for (const [late, plain, roomy] of [
+    [0, 1, 1],
+    [2, 1, 1],
+    [4, 1, 0],
+    [6, 0, 0],
+  ]) {
+    assert.equal(sorted(change(late)).length, plain);
+    assert.equal(sorted(change(late), { roomy: true }).length, roomy);
+  }
+});
+
+test("walks to nearby stops use the planner's own pace", () => {
+  assert.equal(minutesAway(600, "normal"), 10);
+  assert.equal(minutesAway(600, "slow"), 16);
+  assert.equal(minutesAway(600, "fast"), 8);
+  assert.equal(minutesAway(5, "normal"), 1);
 });

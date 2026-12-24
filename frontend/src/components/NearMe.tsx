@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Circle, CircleMarker, Popup, useMap } from "react-leaflet";
 
 import { fetchNearbyStops, tidyName, type NearbyStop, type Route } from "../api";
+import { minutesAway, type Pace } from "../ranking";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 import { StopDepartures } from "./StopLayer";
@@ -37,11 +38,13 @@ export function NearMe({
   state,
   setState,
   request,
+  pace,
 }: {
   routes: Map<string, Route>;
   state: LocationState;
   setState: (value: LocationState) => void;
   request: number;
+  pace: Pace;
 }) {
   const map = useMap();
   const lastRequest = useRef(0);
@@ -173,7 +176,7 @@ export function NearMe({
               <Popup {...CLEAR_OF_CONTROLS}>
                 <div className="near-stop">
                   <div className="near-stop__meta">
-                    {Math.round(s.distance_m / 80) || 1} {tr("min walk ·", "min a pie ·")}{" "}
+                    {minutesAway(s.distance_m, pace)} {tr("min walk ·", "min a pie ·")}{" "}
                     {s.route_ids.slice(0, MAX_ROUTE_BADGES).map((id) => {
                       const r = routes.get(id);
                       return r ? <RouteBadge key={id} route={r} /> : null;

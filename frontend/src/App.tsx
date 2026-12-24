@@ -515,7 +515,13 @@ export default function App() {
           )}
           <BusFocus at={busAt} />
           <Follow vehicle={tracked} />
-          <NearMe routes={routesById} state={location} setState={setLocation} request={request} />
+          <NearMe
+            routes={routesById}
+            state={location}
+            setState={setLocation}
+            request={request}
+            pace={planner.preferences.pace}
+          />
           {/* First tap closes an open bus or stop; the next one leaves the route. */}
           <MapTap
             onClosePopup={() => setClearSignal((n) => n + 1)}
@@ -622,6 +628,7 @@ export default function App() {
           }}
           stops={
             <Stops
+              pace={planner.preferences.pace}
               routeId={selectedRouteId}
               nearby={location.kind === "found" ? location.stops : []}
               message={

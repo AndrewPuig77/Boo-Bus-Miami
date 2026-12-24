@@ -1,6 +1,7 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
 import { fetchStops, tidyName, type Stop, type NearbyStop } from "../api";
+import { minutesAway, type Pace } from "../ranking";
 import { load, save } from "../storage";
 import { endpointName, type Endpoint, type Planner } from "../usePlanner";
 import { PlaceField } from "./PlaceField";
@@ -8,7 +9,15 @@ import { StopDepartures } from "./StopLayer";
 
 import { useStops, type Station } from "./SaveStop";
 
-function StationList({ stops, nearest = false }: { stops: Station[]; nearest?: boolean }) {
+function StationList({
+  stops,
+  nearest = false,
+  pace = "normal",
+}: {
+  stops: Station[];
+  nearest?: boolean;
+  pace?: Pace;
+}) {
   const [choice, choose] = useState<string | null>(null);
   const current = choice ?? (nearest ? stops[0]?.stop_id : undefined);
   return (
@@ -23,9 +32,7 @@ function StationList({ stops, nearest = false }: { stops: Station[]; nearest?: b
               onClick={() => choose(open ? "" : s.stop_id)}
             >
               <strong>{s.name ? tidyName(s.name) : s.stop_id}</strong>
-              {"distance_m" in s && (
-                <small>{Math.max(1, Math.round(Number(s.distance_m) / 80))} min</small>
-              )}
+              {"distance_m" in s && <small>{minutesAway(Number(s.distance_m), pace)} min</small>}
               <span aria-hidden>{open ? "−" : "+"}</span>
             </button>
             {open && <StopDepartures stop={s} />}
@@ -60,11 +67,13 @@ export function Stops({
   locate,
   message,
   routeId,
+  pace,
 }: {
   nearby: NearbyStop[];
   locate: () => void;
   message: string;
   routeId: string;
+  pace: Pace;
 }) {
   const [stops, setStops] = useState<Stop[]>([]);
   const [failed, setFailed] = useState(false);
@@ -87,7 +96,7 @@ export function Stops({
         {tr("Find nearby stops", "Buscar paradas cercanas")}
       </button>
       <p role="status">{message}</p>
-      <StationList stops={nearby} nearest />
+      <StationList stops={nearby} nearest pace={pace} />
       {routeId ? (
         <>
           <h3>{tr("Route stops", "Paradas de la ruta")}</h3>

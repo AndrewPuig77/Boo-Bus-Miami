@@ -210,6 +210,11 @@ def test_walking_speed(client):
         if a["type"] == "walk":
             assert a["duration_s"] == pytest.approx(b["duration_s"] * 1.5, abs=2)
     assert slow["leave_at"] < normal["leave_at"]  # so there's time to reach the stop
+    for option in client.get("/api/plan", params={**START, **END, "walk_speed": "slow"}).json()[
+        "options"
+    ]:
+        on_foot = [leg["duration_s"] for leg in option["legs"] if leg["type"] == "walk"]
+        assert option["walk_s"] == sum(on_foot)
     params = {**START, **END, "walk_speed": "running"}
     assert client.get("/api/plan", params=params).status_code == 422
 

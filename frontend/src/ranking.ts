@@ -5,6 +5,11 @@ export type Priority = "reliable" | "earliest" | "walk" | "transfers";
 export type Pace = "slow" | "normal" | "fast";
 /** Metres per second, the same as the server plans with. */
 export const WALK_MS: Record<Pace, number> = { slow: 0.8, normal: 1.2, fast: 1.5 };
+/** Real walks are about this much longer than a straight line, as the server plans too. */
+const WALK_DETOUR = 1.25;
+/** Minutes on foot to somewhere this many metres away in a straight line. */
+export const minutesAway = (metres: number, pace: Pace) =>
+  Math.max(1, Math.round((metres * WALK_DETOUR) / WALK_MS[pace] / 60));
 export type Preferences = {
   transit: "all" | "bus" | "metro";
   accessible: boolean;
@@ -299,14 +304,19 @@ export function timing(option: PlanOption) {
   };
 }
 
-// Walk to the first stop and allow the same two-minute change buffer as the API.
-function reachable(option: PlanOption, now: number) {
+// Two minutes to change, as the API plans. Someone who asked for more time gets connections
+// planned with seven; live delays may use up two of those before the change counts as rushed.
+const CHANGE_S = 120;
+const ROOMY_CHANGE_S = 300;
+
+// Walk to the first stop, and leave time for each change.
+function reachable(option: PlanOption, now: number, change: number) {
   let ready = now;
   for (const leg of option.legs) {
     if (leg.type === "walk") ready += leg.duration_s * 1000;
     else {
       if (!leg.on_board && Date.parse(leg.board.at) + delay(leg) * 1000 < ready) return false;
-      ready = Date.parse(leg.alight.at) + (arrivalDelay(leg) + 120) * 1000;
+      ready = Date.parse(leg.alight.at) + (arrivalDelay(leg) + change) * 1000;
     }
   }
   return true;
@@ -438,7 +448,7 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
       for (const leg of suspects) warnings.set(leg.trip_id, leg);
       return !suspects.length;
     })
-    .filter((o) => reachable(o, now))
+    .filter((o) => reachable(o, now, prefs.roomy ? ROOMY_CHANGE_S : CHANGE_S))
     .map((option) => ({ option, ...timing(option) }));
   const reliable = byReliability(candidates, prefs.night);
   const best = [...candidates].sort(reliable)[0];
