@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
 import type { Vehicle, VehicleMessage } from "./api";
+import { onReturn } from "./onReturn";
 
-export type Connection = "connecting" | "live" | "reconnecting";
+export type Connection = "connecting" | "live" | "updating" | "reconnecting";
 
 export interface LiveVehicles {
   vehicles: Map<string, Vehicle>;
@@ -12,6 +13,10 @@ export interface LiveVehicles {
 }
 
 const MAX_RETRY_MS = 30_000;
+// Updates come about every 15 seconds. A connection this quiet may have died unnoticed.
+const QUIET_MS = 60_000;
+const OLD_AFTER_MS = 120_000; // by now the buses on screen are too old to call live
+const GIVE_UP_MS = 10_000; // how long a new connection gets to deliver
 // Updates only carry buses that moved, so buses that go quiet are dropped here.
 const FORGET_AFTER_MS = 30 * 60_000;
 
@@ -32,18 +37,29 @@ export function useLiveVehicles(): LiveVehicles {
     let ws: WebSocket | null = null;
     let retryMs = 1000;
     let retryTimer: number | undefined;
-    let closed = false;
+    let heard = Date.now();
+    let tried = 0;
 
+    const drop = () => {
+      window.clearTimeout(retryTimer);
+      if (!ws) return;
+      ws.onopen = ws.onmessage = ws.onclose = null;
+      ws.close();
+    };
     const connect = () => {
+      drop();
+      tried = Date.now();
       ws = new WebSocket(socketUrl());
       ws.onopen = () => {
         retryMs = 1000;
       };
       ws.onmessage = (event) => {
+        heard = Date.now();
         const msg = JSON.parse(event.data as string) as VehicleMessage;
         const offset = Date.parse(msg.server_time) - Date.now();
         setState((prev) => {
-          const next = msg.type === "snapshot" ? new Map<string, Vehicle>() : new Map(prev.vehicles);
+          const next =
+            msg.type === "snapshot" ? new Map<string, Vehicle>() : new Map(prev.vehicles);
           for (const v of msg.vehicles) {
             const old = next.get(v.vehicle_id);
             if (!old || Date.parse(v.gps_ts) >= Date.parse(old.gps_ts)) next.set(v.vehicle_id, v);
@@ -54,7 +70,6 @@ export function useLiveVehicles(): LiveVehicles {
         });
       };
       ws.onclose = () => {
-        if (closed) return;
         setState((prev) => ({ ...prev, connection: "reconnecting" }));
         retryTimer = window.setTimeout(connect, retryMs);
         retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
@@ -62,10 +77,17 @@ export function useLiveVehicles(): LiveVehicles {
     };
 
     connect();
+    const stop = onReturn(() => {
+      const now = Date.now();
+      if (now - heard > OLD_AFTER_MS)
+        setState((prev) =>
+          prev.connection === "live" ? { ...prev, connection: "updating" } : prev,
+        );
+      if (now - heard > QUIET_MS && now - tried > Math.max(GIVE_UP_MS, retryMs)) connect();
+    });
     return () => {
-      closed = true;
-      window.clearTimeout(retryTimer);
-      ws?.close();
+      stop();
+      drop();
     };
   }, []);
 
