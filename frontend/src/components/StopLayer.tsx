@@ -220,8 +220,8 @@ function DepartureRow({ departure: d, stopId, serverNow, alertsAvailable }: RowP
                 {" "}
                 · {Math.round(h.missed_pct)}
                 {tr(
-                  "% of trips at this time never came",
-                  "% de los viajes a esta hora no llegaron",
+                  "% of trips at this time were canceled or never came",
+                  "% de los viajes a esta hora se cancelaron o no llegaron",
                 )}
               </span>
             )}

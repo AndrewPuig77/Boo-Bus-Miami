@@ -90,8 +90,8 @@ export function TodayCard({ onSelectRoute }: Props) {
         <div className="stats--bad">
           <dt
             title={tr(
-              "Scheduled, never canceled, never tracked",
-              "Programado, sin cancelación ni seguimiento",
+              "Scheduled, never canceled, never seen running",
+              "Programado, sin cancelación y nunca visto en su ruta",
             )}
           >
             {tr("Never came", "No llegaron")}
@@ -117,8 +117,8 @@ export function TodayCard({ onSelectRoute }: Props) {
       <p className="today__help">
         <strong>{tr("Never came", "«No llegaron»")}</strong>{" "}
         {tr(
-          "means a scheduled trip with no reported cancellation and no GPS trace. A GPS failure can also cause this.",
-          "incluye viajes programados sin aviso de cancelación ni registro de GPS. Puede que haya fallado el GPS.",
+          "means a trip that wasn't canceled, but we never saw its bus running the route. A GPS failure can also cause this.",
+          "incluye viajes que no se cancelaron, pero cuyo autobús nunca vimos recorrer la ruta. Puede que haya fallado el GPS.",
         )}{" "}
         {tr(
           "On the map, a yellow caution sign marks a bus 30 minutes late or more. A red ✕ marks one that hasn't moved in 30 minutes, or had a problem and may not come.",

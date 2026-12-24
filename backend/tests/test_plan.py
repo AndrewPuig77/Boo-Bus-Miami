@@ -283,6 +283,8 @@ def test_comparable_stop_history(schedule):
                 "times": [target],
                 "since": target.date() - timedelta(days=90),
                 "now": target,
+                "unusual_days": [],
+                "unusual_dows": [],
             },
         ).fetchall()
         assert rows == [(1, [30, 40])]

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.api.road_events import nearby, road_events
 from app.api.schedule import fetch_all
-from app.service_days import TZ
+from app.service_days import TZ, UNUSUAL_DAYS
 
 log = logging.getLogger(__name__)
 
@@ -52,18 +52,22 @@ WHERE b.at_stop-a.at_stop BETWEEN interval '5 seconds' AND interval '15 minutes'
 """
 
 
-def key(a, b, when):
+def key(a, b, when, unusual=None):
+    """`unusual` has the days that run another day's schedule, such as holidays."""
     local = when.astimezone(TZ)
-    return (a, b, local.weekday() >= 5, local.hour // 3)
+    day = local.date()
+    weekend = (unusual or {}).get(day, day.isoweekday()) >= 6
+    return (a, b, weekend, local.hour // 3)
 
 
 class Model:
-    def __init__(self):
+    def __init__(self, unusual=None):
         self.stats = {}
+        self.unusual = unusual or {}
 
     def learn(self, rows):
         for row in rows:
-            k = key(row["stop_id"], row["dest"], row["scheduled_at"])
+            k = key(row["stop_id"], row["dest"], row["scheduled_at"], self.unusual)
             n, total = self.stats.get(k, (0, 0))
             # Limit the effect of a single breakdown.
             self.stats[k] = (n + 1, total + min(row["actual"], 3 * row["scheduled"] + 60))
@@ -101,7 +105,8 @@ class Forecast:
 
     async def history(self, pool):
         today = datetime.now(TZ).date()
-        model = Model()
+        unusual = await fetch_all(pool, UNUSUAL_DAYS)
+        model = Model({r["date"]: r["isodow"] for r in unusual})
         for days in range(21, 0, -1):
             rows = await fetch_all(pool, HISTORY, (today - timedelta(days=days),))
             await asyncio.to_thread(model.learn, rows)
@@ -134,7 +139,7 @@ class Forecast:
             seconds = (due - at).total_seconds()
             if not 0 < seconds <= 1200:
                 continue
-            typical, matched = self.model.estimate(key(a, b, at), seconds)
+            typical, matched = self.model.estimate(key(a, b, at, self.model.unusual), seconds)
             known += int(matched)
             extra += typical - seconds
             if at <= now + timedelta(minutes=30):

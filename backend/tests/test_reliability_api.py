@@ -1,18 +1,20 @@
 """Reliability endpoints over the detection test's tiny schedule (see test_detection_job)."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import psycopg
 import pytest
 import redis
 from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.rows import dict_row
 
 from app.api import live, reliability, trips
 from app.api.main import create_app
 from app.config import Settings
 from app.detection.job import Detector
-from app.service_days import service_day_origin
+from app.service_days import SERVICE_DOW, UNUSUAL_DAYS, service_day_origin, unusual_params
 from app.worker.live_cache import LATEST_KEY
 from tests.test_detection_job import DAY, STOP_LONS, loaded  # noqa: F401  (fixture)
 
@@ -42,6 +44,71 @@ def test_today(client):
     assert body["trips"] == {"completed": 2, "partial": 0, "canceled": 1, "ghost": 1, "no_data": 1}
     assert body["on_time_pct"] == 50.0  # T5's 4 stops on time, late T1's 4 not
     assert body["bunching_events"] == 1
+
+
+def test_a_pair_that_bunches_again_counts_once(client, judged):
+    """The same two buses, together again farther along."""
+    columns = (
+        "service_date, route_id, direction_id, lead_trip_id, trip_id, lead_vehicle_id, vehicle_id, "
+        "stops, started_at, ended_at, min_gap_s, scheduled_gap_s"
+    )
+    with psycopg.connect(judged, autocommit=True) as conn:
+        conn.execute(
+            f"INSERT INTO bunching_events ({columns}, first_stop_sequence, last_stop_sequence) "
+            f"SELECT {columns}, 90, 93 FROM bunching_events"
+        )
+        try:
+            assert client.get("/api/today").json()["bunching_events"] == 1
+            assert client.get("/api/routes/R1/report").json()["bunching_per_100_trips"] == 50.0
+        finally:
+            conn.execute("DELETE FROM bunching_events WHERE first_stop_sequence = 90")
+
+
+def test_on_time_leaves_out_unjudged_trips(client, judged):
+    with psycopg.connect(judged, autocommit=True) as conn:
+        change = (
+            "UPDATE trip_outcomes SET stops_observed = %s, stops_on_time = %s "
+            "WHERE status = 'no_data'"
+        )
+        conn.execute(change, (4, 4))
+        try:
+            assert client.get("/api/today").json()["on_time_pct"] == 50.0
+            report = client.get("/api/routes/R1/report").json()
+            assert report["on_time_pct"] == 50.0
+            assert report["daily"][0]["on_time_pct"] == 50.0
+        finally:
+            conn.execute(change, (0, 0))
+
+
+def test_a_holiday_is_compared_with_the_schedule_it_runs(client, judged):
+    """Christmas is a Friday this year, but buses run Sunday's schedule."""
+    christmas = date(2026, 12, 25)
+    unusual = [{"date": christmas, "isodow": 7}]
+    assert reliability.day_type(christmas, unusual) == "sunday"
+    assert reliability.day_type(date(2026, 12, 24), unusual) == "weekday"
+    with psycopg.connect(judged, row_factory=dict_row) as conn:
+        [v] = conn.execute("SELECT id FROM feed_versions WHERE is_active").fetchall()
+        conn.execute(
+            "INSERT INTO calendar (feed_version_id, service_id, monday, tuesday, wednesday, "
+            "thursday, friday, saturday, sunday, start_date, end_date) "
+            "VALUES (%s, 'SUN', false, false, false, false, false, false, true, "
+            "'2026-11-01', '2026-12-31')",
+            (v["id"],),
+        )
+        exception = (
+            "INSERT INTO calendar_dates (feed_version_id, service_id, date, exception_type) "
+            "VALUES (%s, %s, %s, %s)"
+        )
+        conn.execute(exception, (v["id"], "SUN", christmas, 1))
+        # An extra service added to a normal day doesn't make it a Sunday.
+        conn.execute(exception, (v["id"], "SUN", date(2026, 12, 24), 1))
+        conn.execute(exception, (v["id"], "WK", christmas, 2))
+        assert conn.execute(UNUSUAL_DAYS).fetchall() == unusual
+        dow = sql.SQL("SELECT " + SERVICE_DOW.format(col="%(day)s::date") + " AS dow")
+        for day, expected in ((christmas, 7), (date(2026, 12, 24), 4)):
+            row = conn.execute(dow, {"day": day, **unusual_params(unusual)}).fetchone()
+            assert row["dow"] == expected
+        conn.rollback()
 
 
 def test_report_cards(client):
@@ -173,13 +240,16 @@ def test_vehicle_delays(client, redis_url, monkeypatch):
     monkeypatch.setitem(trips._delays_cache, "at", None)
     r = redis.Redis.from_url(redis_url, decode_responses=True)
     buses = {
-        # Heading to stop 3 (scheduled 08:10) at 08:27: 17 minutes late.
+        # At stop 3 (scheduled 08:10) at 08:27: 17 minutes late.
         "d1": {"trip_id": "T1", "stop_id": "S3", "gps_ts": "2026-11-30T08:27:00-05:00"},
+        # Halfway from stop 2 (08:05) to stop 3 (08:10) at 08:07:30: on time, not early.
+        "d4": {"trip_id": "T1", "stop_id": "S3", "gps_ts": "2026-11-30T08:07:30-05:00"},
         # Waiting at the first stop before its 08:40 departure: on time, not early.
         "d2": {"trip_id": "T2", "stop_id": "S1", "gps_ts": "2026-11-30T08:30:00-05:00"},
         # Not reporting a stop: no estimate.
         "d3": {"trip_id": "T5", "stop_id": None, "gps_ts": "2026-11-30T08:30:00-05:00"},
     }
+    lons = {"d1": STOP_LONS[2], "d4": (STOP_LONS[1] + STOP_LONS[2]) / 2}
     for vid, b in buses.items():
         place = {"lat": 25.77, "lon": lons.get(vid, STOP_LONS[0])}
         r.hset(LATEST_KEY, vid, json.dumps({"vehicle_id": vid, **place, **b}))
@@ -188,6 +258,7 @@ def test_vehicle_delays(client, redis_url, monkeypatch):
     delays = client.get("/api/vehicles/delays").json()["delays"]
     assert delays["d1"] == 17 * 60
     assert delays["d2"] == 0
+    assert delays["d4"] == pytest.approx(0, abs=2)
     assert "d3" not in delays
 
 
@@ -198,7 +269,3 @@ def test_nearby_stops(client):
     assert sorted(body[0]["route_ids"]) == ["R1", "R2"]
     assert 50 < body[0]["distance_m"] < 150
     assert client.get("/api/stops/nearby", params={"lat": 200, "lon": 0}).status_code == 422
-        # Halfway from stop 2 (08:05) to stop 3 (08:10) at 08:07:30: on time, not early.
-        "d4": {"trip_id": "T1", "stop_id": "S3", "gps_ts": "2026-11-30T08:07:30-05:00"},
-    lons = {"d1": STOP_LONS[2], "d4": (STOP_LONS[1] + STOP_LONS[2]) / 2}
-    assert delays["d4"] == pytest.approx(0, abs=2)
