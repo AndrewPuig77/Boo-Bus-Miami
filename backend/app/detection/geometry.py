@@ -1,6 +1,6 @@
-"""Linear referencing: where a point sits along a route's path, in metres from its start.
+"""Distances: between two places, and along a route's path (linear referencing).
 
-Coordinates are projected onto a flat local plane (accurate to well under 1% across a
+For paths, coordinates are projected onto a flat local plane (accurate to well under 1% across a
 county), so everything here is plain Python arithmetic.
 """
 
@@ -15,6 +15,14 @@ M_PER_DEG_LON_EQUATOR = 111_320.0
 # earliest along the path wins. Paths that loop back past the same corner otherwise match
 # the wrong pass.
 TIE_M = 20.0
+
+
+def metres_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Straight-line distance between two places anywhere on the globe."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(a))
 
 
 class Path:

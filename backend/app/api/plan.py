@@ -26,10 +26,10 @@ from redis.exceptions import RedisError
 
 from app.api import aboard, trips, walking
 from app.api.connections import NEIGHBORS, longer_paths
-from app.api.disruptions import metres_between
 from app.api.live import current_mode, current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all, version_for_day
+from app.detection.geometry import metres_between
 from app.service_days import (
     SERVICE_DOW,
     TZ,

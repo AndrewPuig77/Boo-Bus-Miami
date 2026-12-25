@@ -14,7 +14,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
-from app.api.disruptions import metres_between
+from app.detection.geometry import metres_between
 
 router = APIRouter()
 

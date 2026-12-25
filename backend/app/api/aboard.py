@@ -11,10 +11,10 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
-from app.api.disruptions import metres_between
 from app.api.live import current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import current_service_day, route_names
 from app.api.schedule import fetch_all, version_for_day
+from app.detection.geometry import metres_between
 from app.service_days import TZ, service_day_origin
 
 router = APIRouter()
