@@ -332,9 +332,8 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
     mode = await current_mode(redis)
     live: dict[str, dict] = {}
     if mode != "down":
-        max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
-            live = newest_by_trip(await current_vehicles(redis, max_age))
+            live = newest_by_trip(await current_vehicles(request.app.state))
         except RedisError:
             mode = "down"
     upcoming: list[dict] = []

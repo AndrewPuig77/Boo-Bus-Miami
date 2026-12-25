@@ -105,9 +105,7 @@ async def find_bus(request: Request, trip_id: str, now: datetime) -> dict | None
     """The vehicle running this trip and the stops still ahead, or None if it can't be seen."""
     state = request.app.state
     try:
-        vehicles = await current_vehicles(
-            state.redis, timedelta(seconds=state.settings.vehicle_max_age_s)
-        )
+        vehicles = await current_vehicles(state)
     except RedisError:
         return None
     bus = newest_by_trip(vehicles).get(trip_id)
@@ -179,9 +177,7 @@ async def buses(request: Request, trips: str = Query(min_length=1, max_length=20
         raise HTTPException(422, f"at most {MAX_TRIPS} trips")
     state = request.app.state
     try:
-        vehicles = await current_vehicles(
-            state.redis, timedelta(seconds=state.settings.vehicle_max_age_s)
-        )
+        vehicles = await current_vehicles(state)
     except RedisError:
         vehicles = []
     running = {

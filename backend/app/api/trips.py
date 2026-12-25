@@ -137,9 +137,7 @@ async def vehicle_delays(request: Request) -> dict:
 
     state = request.app.state
     try:
-        vehicles = await current_vehicles(
-            state.redis, timedelta(seconds=state.settings.vehicle_max_age_s)
-        )
+        vehicles = await current_vehicles(state)
     except RedisError:
         vehicles = []
     fleet = [v for v in vehicles if v.get("trip_id")]

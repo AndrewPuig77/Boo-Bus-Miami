@@ -803,9 +803,8 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     delays: dict[str, int] = {}
     issues, slow = {}, {}
     if mode != "down":
-        max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
-            vehicles = await current_vehicles(redis, max_age)
+            vehicles = await current_vehicles(request.app.state)
             by_trip = newest_by_trip(vehicles)
             snapshot = await trips.vehicle_delays(request)
             delays = snapshot["delays"]
