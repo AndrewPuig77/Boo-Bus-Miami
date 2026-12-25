@@ -6,13 +6,15 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import App from "./App";
+import { SharedRide } from "./components/SharedRide";
 import { applyDisplay } from "./display";
 
 applyDisplay();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {/* A link from "Share my ride" opens one ride, not the whole app. */}
+    {window.location.pathname === "/ride" ? <SharedRide /> : <App />}
   </StrictMode>,
 );
 

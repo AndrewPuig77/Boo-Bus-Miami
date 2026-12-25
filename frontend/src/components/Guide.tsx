@@ -22,10 +22,12 @@ import {
 } from "../guide";
 import { tr } from "../language";
 import { delay, type Pace } from "../ranking";
+import type { Share } from "../useShare";
 import { feetOrMiles, useWalks, walkKey, walkTime } from "../walks";
 import { Arriving, waitWords, type Wait } from "./Arriving";
 import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { GuideMini } from "./GuideMini";
+import { ShareIcon, sharingWords } from "./ShareRide";
 import { atTime } from "./TripChoice";
 import { minutes } from "./TripPlanner";
 
@@ -114,6 +116,15 @@ function useProgress() {
   };
 }
 
+/** Always on screen while a ride is shared, so it's never on without the rider knowing. */
+export const SharingButton = ({ share, onClick }: { share: Share; onClick?: () => void }) => (
+  <button type="button" className="sharing" disabled={share.stopping} onClick={onClick}>
+    <i className={share.locating ? "sharing__dot sharing__dot--place" : "sharing__dot"} />
+    <span>{sharingWords(share)}</span>
+    {!share.stopping && <b>{tr("Change", "Cambiar")}</b>}
+  </button>
+);
+
 /** The step to do now, in words, over the map. */
 export function Guide({
   hidden,
@@ -127,6 +138,8 @@ export function Guide({
   onStep,
   onEnd,
   onArrive,
+  share,
+  onShare,
 }: {
   /** Something is covering the map. The wait goes on, so it stays mounted. */
   hidden: boolean;
@@ -145,6 +158,9 @@ export function Guide({
   onEnd: () => void;
   /** The rider says they're there: the trip is done. */
   onArrive: () => void;
+  share: Share;
+  /** Opens the sheet to share this ride, or to stop. Missing when it can't be shared. */
+  onShare?: () => void;
 }) {
   const step = steps[index];
   const walks = useWalks(step.kind === "walk" ? [step] : []);
@@ -275,6 +291,12 @@ export function Guide({
           <span>
             {tr("Step", "Paso")} {index + 1} {tr("of", "de")} {steps.length}
           </span>
+          {onShare && !share.link && !share.stopping && (
+            <button type="button" className="guide__share" onClick={onShare}>
+              <ShareIcon />
+              <span>{tr("Share", "Compartir")}</span>
+            </button>
+          )}
           <button
             type="button"
             className="guide__shrink"
@@ -290,6 +312,7 @@ export function Guide({
             {tr("End guide", "Terminar guía")}
           </button>
         </div>
+        {(share.link || share.stopping) && <SharingButton share={share} onClick={onShare} />}
         <div className="guide__step" aria-live="polite">
           {wait ? (
             <Arriving {...wait} />

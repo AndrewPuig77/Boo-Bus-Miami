@@ -24,10 +24,13 @@ import {
 import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
-import { Guide } from "./components/Guide";
+import { Guide, SharingButton } from "./components/Guide";
+import { ShareRide } from "./components/ShareRide";
 import { TripFinished } from "./components/TripFinished";
 import { finished, guideSteps, withDelays } from "./guide";
+import { progressOf } from "./share";
 import { useHere } from "./useHere";
+import { useShare } from "./useShare";
 import { ghostsNow } from "./ghosts";
 import { FallbackBanner } from "./components/FallbackBanner";
 import { MapTap } from "./components/MapTap";
@@ -218,6 +221,45 @@ export default function App() {
           // Two can report the same trip when one replaces the other.
           .sort((a, b) => Date.parse(b.gps_ts) - Date.parse(a.gps_ts))[0]
       : undefined;
+  const share = useShare(
+    guideStep && planOption && activeJourney
+      ? {
+          ...progressOf(guideStep),
+          ...(arrived && { phase: "arrived" as const }),
+          arrive_at: new Date(timing(planOption).arrive).toISOString(),
+          trip: activeJourney,
+        }
+      : null,
+  );
+  const [sharing, openShare] = useState(false);
+  const sharedNow = !!share.trip && share.trip === activeJourney;
+  const shareable =
+    plan && chosen && planRides.length > 0 && !plan.savedAt
+      ? {
+          arrive_at: chosen.arrive_at,
+          rides: planRides.flatMap(({ trip_id, board, alight }) =>
+            board.sequence == null || alight.sequence == null
+              ? []
+              : {
+                  trip_id,
+                  board: board.sequence,
+                  alight: alight.sequence,
+                  board_at: board.at,
+                  alight_at: alight.at,
+                },
+          ),
+        }
+      : null;
+  const placeName = planner.to?.kind === "place" ? planner.to.name : undefined;
+  const canShare = !!shareable && shareable.rides.length === planRides.length;
+  // Leaving the guide: nobody should keep following a trip the rider dropped.
+  const leaveGuide = () => {
+    if (sharedNow) {
+      if (arrived) share.forget();
+      else share.stop();
+    }
+    openShare(false);
+  };
   // Going back means the rider knows better: don't move that step along for them.
   const held = useRef<number | null>(null);
   useEffect(() => setStepIndex(null), [activeJourney]);
@@ -257,6 +299,7 @@ export default function App() {
   const map = useRef<LeafletMap>(null);
   const [resets, setResets] = useState(0);
   const reset = () => {
+    leaveGuide();
     follow(false);
     planner.setPicking(null);
     planner.setTo(null);
@@ -582,11 +625,25 @@ export default function App() {
             )}
           </div>
         )}
+        {(share.link || share.stopping) && !guideStep && (
+          <div className="sharing-spot">
+            <SharingButton share={share} onClick={() => openShare(true)} />
+          </div>
+        )}
+        {sharing && (
+          <ShareRide
+            share={share}
+            trip={canShare ? shareable : null}
+            to={plan && planner.to ? { ...plan.to, name: placeName } : null}
+            onClose={() => openShare(false)}
+          />
+        )}
         {planOption &&
           (guideStep && arrived ? (
             <TripFinished
               hidden={!!planner.picking || (mobile && panelOpen)}
-              place={planner.to?.kind === "place" ? planner.to.name : undefined}
+              place={placeName}
+              shared={sharedNow}
               onDone={reset}
               onBack={() => {
                 // The rider knows better than the GPS: wait for them to say it.
@@ -607,8 +664,13 @@ export default function App() {
                 guideStep.kind === "ride" && guideStep.ride.on_board ? countdown?.left : undefined
               }
               onStep={goToStep}
-              onEnd={() => setStepIndex(null)}
+              onEnd={() => {
+                leaveGuide();
+                setStepIndex(null);
+              }}
               onArrive={() => setArrived(true)}
+              share={share}
+              onShare={canShare || share.link ? () => openShare(true) : undefined}
             />
           ) : (
             !following &&
