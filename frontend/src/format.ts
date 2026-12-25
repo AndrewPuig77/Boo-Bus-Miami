@@ -4,6 +4,7 @@ import type { RideLeg, Route } from "./api";
 import { tr } from "./language";
 import { cityName } from "./routeNames";
 import { stationName } from "./stationName";
+import { type RouteDirection } from "./routeDirections";
 
 /** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
 export function clockTime(at: string | number): string {
@@ -129,4 +130,16 @@ export function minutes(seconds: number): string {
   const m = Math.max(1, Math.round(seconds / 60));
   if (m < 60) return `${m} min`;
   return `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
+}
+
+/** "to Aventura" or "Northbound": one way along a route. */
+export function directionName(d: RouteDirection): string {
+  if (d.headsign) return tr("to ", "hacia ") + destination(d.headsign).replace(/ via .*$/i, "");
+  const ways = {
+    north: tr("Northbound", "Hacia el norte"),
+    south: tr("Southbound", "Hacia el sur"),
+    east: tr("Eastbound", "Hacia el este"),
+    west: tr("Westbound", "Hacia el oeste"),
+  };
+  return d.way ? ways[d.way] : tr("Direction ", "Dirección ") + (d.id + 1);
 }

@@ -13,6 +13,7 @@ import { RouteBadge } from "./RouteBadge";
 import { RoutePicker } from "./RoutePicker";
 import { RouteReportCard } from "./RouteReportCard";
 import { TodayCard } from "./TodayCard";
+import { type LegendItem } from "../legend";
 
 export type Page = "Map" | "Plan" | "Stops" | "Saved" | "Reports" | "Settings";
 
@@ -41,15 +42,6 @@ interface Props {
   planner: ReactNode;
   /** Shown in the minimized bar instead of the route, e.g. the chosen trip. */
   summary?: ReactNode;
-}
-
-export interface LegendItem {
-  key: string;
-  label: string;
-  /** Shorter label for the key on the map. */
-  short: string;
-  color: string;
-  count: number;
 }
 
 const COLOR_MODES: { mode: ColorMode; label: string; caption: string }[] = [

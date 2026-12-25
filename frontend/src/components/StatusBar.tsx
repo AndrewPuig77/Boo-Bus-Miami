@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Connection } from "../useLiveVehicles";
 import { Age } from "./Age";
 import { Caution } from "./Caution";
-import type { LegendItem } from "./Panel";
+import type { LegendItem } from "../legend";
 import type { ServiceStatus } from "../useServiceStatus";
 
 const POSITIONS_FEED = "gtfs-rt-vehicle-positions";
