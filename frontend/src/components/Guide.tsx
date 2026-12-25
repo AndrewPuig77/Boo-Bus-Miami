@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fetchDepartures, type RideLeg, type Vehicle } from "../api";
-import { capital, clockTime, rideName, stopName, tidyName, toward } from "../format";
+import { capital, clockTime, minutes, rideName, stopName, tidyName, toward } from "../format";
 import {
   arrival,
   markedFill,
@@ -21,7 +21,6 @@ import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { GuideMini } from "./GuideMini";
 import { ShareIcon, sharingWords } from "./ShareRide";
 import { atTime } from "./TripChoice";
-import { minutes } from "./TripPlanner";
 
 export const WALK_COLOR = "#1d6ff2";
 const rideColor = (r: RideLeg) => `#${r.route.color ?? "334155"}`;

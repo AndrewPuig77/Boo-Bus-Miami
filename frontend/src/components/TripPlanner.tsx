@@ -1,30 +1,19 @@
-import { useWalks, walkKey, walkTime } from "../walks";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RollingBus } from "./BooBus";
 import { tr } from "../language";
-import { Shortcuts } from "./Commuter";
+import { Shortcuts } from "./HomeAndWork";
 import type { PlanNote, PlanOption, RideLeg } from "../api";
-import { capital, clockTime, delayText, rideName, routeName, stopName, toward } from "../format";
+import { clockTime, minutes, toward } from "../format";
 import { endpointName, type Planner } from "../usePlanner";
 import { Caution } from "./Caution";
-import { notMovingAdvice } from "./GhostTag";
 import { LongerWalk } from "./LongerWalk";
 import type { LiveBuses } from "./BusPicker";
 import { OnBoard } from "./OnBoard";
 import { PlaceField } from "./PlaceField";
-import {
-  ScoreDetails,
-  RideIcon,
-  TripSummary,
-  FasterNote,
-  AccessChoices,
-  TripControls,
-  WalkDistance,
-  WalkReview,
-  atTime,
-} from "./TripChoice";
-import { defaults, journeyKey, timing, liveDelay, recommendation, type Pace } from "../ranking";
-import type { LatLon } from "../api";
+import { AccessChoices, FasterNote, ScoreDetails, TripControls, TripSummary } from "./TripChoice";
+import { defaults, journeyKey, recommendation, timing } from "../ranking";
+import { ghostHeadline, isVeryLate, tripAlerts } from "../tripWarnings";
+import { Steps } from "./TripSteps";
 
 interface Props {
   planner: Planner;
@@ -38,67 +27,6 @@ interface Props {
   buses: LiveBuses;
   /** The starting place is being changed. */
   onEditingFrom: (editing: boolean) => void;
-}
-
-// A route that misses at least this share of its trips gets a warning.
-const GHOST_WARNING_PCT = 10;
-const LATE_WARNING_S = 5 * 60;
-
-export function minutes(seconds: number): string {
-  const m = Math.max(1, Math.round(seconds / 60));
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
-}
-
-/** A walk's minutes, corrected when its path turns out longer than the planner guessed. */
-function WalkMinutes({
-  from,
-  to,
-  guess,
-  pace,
-}: {
-  from: LatLon;
-  to: LatLon;
-  guess: number;
-  pace: Pace;
-}) {
-  const walk = useWalks([{ from, to }]).get(walkKey({ from, to }));
-  return <>{minutes(walkTime(guess, walk, pace))}</>;
-}
-
-/** A route's grade in words: does it come, and does it keep to time? */
-function recordText(record: NonNullable<RideLeg["record"]>): string | null {
-  if (!record.grade) return null;
-  if ((record.ghost_pct ?? 0) >= GHOST_WARNING_PCT)
-    return tr("Often doesn't come", "A menudo no pasa");
-  if (record.on_time_pct == null) return null;
-  if (record.on_time_pct >= 80) return tr("Usually on time", "Suele ser puntual");
-  if (record.on_time_pct >= 60) return tr("Sometimes not on time", "A veces no es puntual");
-  return tr("Often not on time", "A menudo no es puntual");
-}
-
-const isVeryLate = (leg: RideLeg) => leg.live.ghost_reason === "late";
-
-function ghostHeadline(leg: RideLeg): string {
-  const ride = rideName(leg.route, leg.route_type);
-  const name = capital(leg.route_type === 3 ? tr("", "el ") + ride : ride);
-  switch (leg.live.ghost_reason) {
-    case "stopped":
-      return name + tr(" isn't moving. Don't wait for it.", " no se mueve. No lo esperes.");
-    case "late":
-      return (
-        name +
-        tr(
-          " is very late. The next bus may come first.",
-          " va muy tarde. El siguiente podría llegar antes.",
-        )
-      );
-    case undefined:
-    case null:
-      return name + tr(" may not come.", " podría no pasar.");
-    default:
-      return name + tr(" had a problem. Don't wait for it.", " tuvo un problema. No lo esperes.");
-  }
 }
 
 const NOTES: Record<PlanNote, string> = {
@@ -121,160 +49,6 @@ const NOTES: Record<PlanNote, string> = {
   ),
   no_schedule: tr("There's no bus schedule for today.", "No hay horario para hoy."),
 };
-
-type Alert = { tone: "good" | "warn"; text: string };
-
-/** What a rider should know before trusting this trip: live state and the route's record. */
-function alerts(option: PlanOption): Alert[] {
-  const out: Alert[] = [];
-  const rides = option.legs.filter((l): l is RideLeg => l.type === "bus");
-  const first = rides[0];
-  if (first?.live.status === "tracking" && first.live.delay_s === null) {
-    out.push({
-      tone: "good",
-      text: tr("Live tracking available", "Seguimiento en vivo disponible"),
-    });
-  } else if (first?.live.status === "not_tracking") {
-    out.push({
-      tone: "warn",
-      text: tr(
-        `No ${modeWord(first)} is on the road for this trip yet`,
-        "Aún no se detecta este viaje",
-      ),
-    });
-  }
-  for (const r of rides) {
-    const label = routeName(r.route);
-    if (r.live.not_moving)
-      out.push({
-        tone: "warn",
-        text: label + ": " + notMovingAdvice(),
-      });
-    const ghost = r.on_board ? null : r.record?.ghost_pct;
-    if (ghost != null && ghost >= GHOST_WARNING_PCT) {
-      out.push({
-        tone: "warn",
-        text: tr(
-          `${label} often doesn't show up (${Math.round(ghost)}% of trips)`,
-          `${label} no llegó en el ${Math.round(ghost)}% de los viajes`,
-        ),
-      });
-    }
-    const running = r.live.route_running_late_s;
-    if (r.live.delay_s == null && running != null && running > LATE_WARNING_S) {
-      out.push({
-        tone: "warn",
-        text: label + tr(" is running about ", " · ") + delayText(running),
-      });
-    }
-  }
-  return out.slice(0, 3);
-}
-
-function modeWord(leg: RideLeg): string {
-  return leg.route_type === 3 ? tr("bus", "autobús") : tr("train", "tren");
-}
-
-function Steps({
-  option,
-  from,
-  to,
-  night,
-  pace,
-}: {
-  option: PlanOption;
-  from: LatLon;
-  to: LatLon;
-  night: boolean;
-  pace: Pace;
-}) {
-  const legs = option.legs;
-  return (
-    <ol className="steps">
-      {legs.map((leg, i) => {
-        if (leg.type === "walk") {
-          const previous = legs[i - 1];
-          if (!leg.duration_s && !leg.to) return null;
-          if (!leg.duration_s && leg.to) {
-            return (
-              <li key={i} className="steps__item steps__item--walk">
-                {tr("Stay at", "Quédate en")} {stopName(leg.to)}
-              </li>
-            );
-          }
-          return (
-            <li key={i} className="steps__item steps__item--walk">
-              {tr("Walk", "Camina")}{" "}
-              <WalkMinutes
-                from={previous?.type === "bus" ? previous.alight : from}
-                to={leg.to ?? to}
-                guess={leg.duration_s}
-                pace={pace}
-              />{" "}
-              {tr("to", "hasta")}{" "}
-              {leg.to ? <strong>{stopName(leg.to)}</strong> : tr("your destination", "tu destino")}
-              <WalkDistance
-                from={previous?.type === "bus" ? previous.alight : from}
-                to={leg.to ?? to}
-              />
-              <WalkReview
-                from={previous?.type === "bus" ? previous.alight : from}
-                to={leg.to ?? to}
-                night={night}
-              />
-              {!leg.to && (
-                <span className="steps__time">
-                  {" "}
-                  {tr("· arrive", "· llegada")} {clockTime(timing(option).arrive)}
-                </span>
-              )}
-            </li>
-          );
-        }
-        const record = leg.record;
-        return (
-          <li key={i} className="steps__item steps__item--ride">
-            <div className="steps__ride">
-              <RideIcon leg={leg} />
-              <span>
-                {tr("toward", "hacia")} <strong>{toward(leg)}</strong>
-              </span>
-            </div>
-            {!leg.on_board && record && recordText(record) && (
-              <div className="steps__record">{recordText(record)}</div>
-            )}
-            <div>
-              {leg.on_board ? (
-                <strong>{tr("You're on it now", "Ya vas a bordo")}</strong>
-              ) : (
-                <>
-                  {tr("Get on at", "Sube a las")} {atTime(leg.board.at, leg)}
-                </>
-              )}
-              {liveDelay(leg) != null && leg.live.delay_s !== null && (
-                <span className="steps__live" data-warning={Math.abs(leg.live.delay_s) >= 30}>
-                  {" "}
-                  {tr("· now", "· ahora")} {delayText(leg.live.delay_s)}
-                </span>
-              )}
-            </div>
-            {leg.live.status === "untracked" && (
-              <div className="steps__detail">
-                {tr("This route isn't tracked live", "Esta ruta no tiene seguimiento en vivo")}
-              </div>
-            )}
-            <div className="steps__detail">
-              {tr("Ride", "Viaja")} {leg.stops}{" "}
-              {leg.stops === 1 ? tr("stop", "parada") : tr("stops", "paradas")}
-              {tr(", get off at", ", baja en")} <strong>{stopName(leg.alight)}</strong> (
-              {atTime(leg.alight.at, leg)})
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 /** A section that stays closed until it's wanted. */
 function Fold({ title, note, children }: { title: string; note: string; children: ReactNode }) {
@@ -662,7 +436,7 @@ export function TripPlanner({
                   {tr("Trip time", "Duración")} ·{" "}
                   {minutes((timing(opened).arrive - timing(opened).leave) / 1000)}
                 </strong>
-                {(shownLost ? [] : alerts(opened)).map((n) => (
+                {(shownLost ? [] : tripAlerts(opened)).map((n) => (
                   <p
                     key={n.text}
                     className={n.tone === "warn" ? "trip__alert--warn" : "trip__alert--good"}

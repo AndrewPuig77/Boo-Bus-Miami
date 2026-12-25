@@ -123,3 +123,10 @@ export function toward(ride: Pick<RideLeg, "route_type" | "last_stop" | "headsig
       ? tidyName(ride.last_stop)
       : "";
 }
+
+/** "8 min", "1 h 5 min"; never less than a minute. */
+export function minutes(seconds: number): string {
+  const m = Math.max(1, Math.round(seconds / 60));
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
+}

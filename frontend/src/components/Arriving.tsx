@@ -1,9 +1,8 @@
 import type { RideLeg } from "../api";
-import { capital, clockTime, rideName, stopName, toward } from "../format";
+import { capital, clockTime, minutes, rideName, stopName, toward } from "../format";
 import { AT_STOP_M, type Arrival } from "../guide";
 import { tr } from "../language";
 import { liveDelay } from "../ranking";
-import { minutes } from "./TripPlanner";
 
 export interface Wait {
   ride: RideLeg;
