@@ -15,7 +15,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import aboard, live, plan, trips, walking
+from app.api import aboard, live, places, plan, trips, walking
 from app.api.disruptions import not_moving, stationary_bus
 from app.api.main import create_app
 from app.config import Settings
@@ -153,8 +153,8 @@ def test_places(client, monkeypatch):
             ],
         )
 
-    monkeypatch.setattr(plan, "geocoder_transport", httpx.MockTransport(nominatim))
-    monkeypatch.setattr(plan, "LOOKUP_GAP_S", 0)
+    monkeypatch.setattr(places, "transport", httpx.MockTransport(nominatim))
+    monkeypatch.setattr(places, "LOOKUP_GAP_S", 0)
 
     [place] = client.get("/api/places", params={"q": "dolphin mall"}).json()
     assert place == {
@@ -519,7 +519,7 @@ def test_planning_survives_a_broken_walking_server(client, router, monkeypatch):
 
 
 def test_a_busy_walking_server_is_skipped(client, router, monkeypatch):
-    monkeypatch.setitem(walking._turn, "next", plan.clock.monotonic() + 60)
+    monkeypatch.setitem(walking._turn, "next", walking.clock.monotonic() + 60)
     assert client.get("/api/plan", params={**START, **END}).json()["options"]
     assert router == []
 
