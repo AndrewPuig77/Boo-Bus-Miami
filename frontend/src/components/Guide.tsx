@@ -1,15 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import {
-  capital,
-  clockTime,
-  fetchDepartures,
-  rideName,
-  tidyName,
-  toward,
-  type RideLeg,
-  type Vehicle,
-} from "../api";
+import { fetchDepartures, type RideLeg, type Vehicle } from "../api";
+import { capital, clockTime, rideName, tidyName, toward } from "../format";
 import {
   arrival,
   markedFill,

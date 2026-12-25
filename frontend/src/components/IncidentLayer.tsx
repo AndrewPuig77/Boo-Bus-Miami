@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { divIcon } from "leaflet";
 import { Marker, Popup } from "react-leaflet";
-import { clockTime, fetchIncidents, type Incident } from "../api";
+import { fetchIncidents, type Incident } from "../api";
+import { clockTime } from "../format";
 import { tr } from "../language";
 
 const titles = {

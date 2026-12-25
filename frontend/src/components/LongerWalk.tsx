@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { clockTime, fetchPlan, type Plan, type PlanOption } from "../api";
+import { fetchPlan, type Plan, type PlanOption } from "../api";
+import { clockTime } from "../format";
 import { tr } from "../language";
 import { MAX_WALK_MIN, WALK_MS, rank, timing, walkMinutes } from "../ranking";
 import type { Planner, PlanState } from "../usePlanner";

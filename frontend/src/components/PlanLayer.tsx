@@ -7,7 +7,8 @@ import { divIcon } from "leaflet";
 import { Fragment, useEffect, useRef } from "react";
 import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
-import { markerName, tidyName, type LatLon, type PlanOption, type RideLeg } from "../api";
+import type { LatLon, PlanOption, RideLeg } from "../api";
+import { markerName, tidyName } from "../format";
 import { metres, type GuideStep } from "../guide";
 import { isPale } from "../rideColors";
 import { useRidePaths } from "../ridePaths";

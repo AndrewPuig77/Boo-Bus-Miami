@@ -4,15 +4,8 @@ import { tr } from "./language";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  fetchPlan,
-  rideName,
-  type LatLon,
-  type Place,
-  type Plan,
-  type Route,
-  type Start,
-} from "./api";
+import { fetchPlan, type LatLon, type Place, type Plan, type Route, type Start } from "./api";
+import { rideName } from "./format";
 import { load, save } from "./storage";
 
 export type Endpoint =

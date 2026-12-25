@@ -1,7 +1,8 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
 
-import { delayText, fetchRouteReport, type RouteReport } from "../api";
+import { fetchRouteReport, type RouteReport } from "../api";
+import { delayText } from "../format";
 import { GradeBadge } from "./GradeBadge";
 
 function pct(value: number | null | undefined): string {

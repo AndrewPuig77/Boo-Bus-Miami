@@ -1,4 +1,5 @@
-import { capital, clockTime, rideName, tidyName, toward, type RideLeg } from "../api";
+import type { RideLeg } from "../api";
+import { capital, clockTime, rideName, tidyName, toward } from "../format";
 import { AT_STOP_M, type Arrival } from "../guide";
 import { tr } from "../language";
 import { liveDelay } from "../ranking";

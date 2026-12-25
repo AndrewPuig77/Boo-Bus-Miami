@@ -11,22 +11,10 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-import {
-  clockTime,
-  delayText,
-  destination,
-  fetchTrip,
-  isOnTime,
-  markerName,
-  routeName,
-  tidyName,
-  type Route,
-  type TripDetail,
-  type Vehicle,
-  type VehicleDelays,
-} from "../api";
+import { fetchTrip, type Route, type TripDetail, type Vehicle, type VehicleDelays } from "../api";
+import { clockTime, delayText, destination, markerName, routeName, tidyName } from "../format";
 import { FRESHNESS, freshnessOf } from "../freshness";
-import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
+import { type ColorMode, compass, isOnTime, LATENESS, latenessOf, pathBearing } from "../lateness";
 import { Age } from "./Age";
 import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";

@@ -4,16 +4,8 @@ import { SaveStop } from "./SaveStop";
 import { useEffect, useState } from "react";
 import { CircleMarker, Popup } from "react-leaflet";
 
-import {
-  clockTime,
-  fetchDepartures,
-  fetchStops,
-  destination,
-  tidyName,
-  type Departure,
-  type Departures,
-  type Stop,
-} from "../api";
+import { type Departure, type Departures, fetchDepartures, fetchStops, type Stop } from "../api";
+import { clockTime, destination, tidyName } from "../format";
 import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { CLEAR_OF_CONTROLS } from "./popups";

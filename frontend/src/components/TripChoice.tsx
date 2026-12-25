@@ -1,14 +1,5 @@
-import {
-  clockTime,
-  delayText,
-  capital,
-  rideName,
-  routeName,
-  tidyName,
-  type LatLon,
-  type PlanOption,
-  type RideLeg,
-} from "../api";
+import type { LatLon, PlanOption, RideLeg } from "../api";
+import { capital, clockTime, delayText, rideName, routeName, tidyName } from "../format";
 import { tr } from "../language";
 import {
   arrivalDelay,

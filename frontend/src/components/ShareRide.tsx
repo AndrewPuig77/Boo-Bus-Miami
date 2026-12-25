@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import { tidyName, type LatLon } from "../api";
+import type { LatLon } from "../api";
+import { tidyName } from "../format";
 import { tr } from "../language";
 import { load, save } from "../storage";
 import { CannotShare, type NewShare, type Share } from "../useShare";

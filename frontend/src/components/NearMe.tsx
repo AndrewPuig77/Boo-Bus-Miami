@@ -3,7 +3,8 @@ import { DomEvent, type CircleMarker as LeafletCircleMarker } from "leaflet";
 import { useEffect, useRef } from "react";
 import { Circle, CircleMarker, Popup, useMap } from "react-leaflet";
 
-import { fetchNearbyStops, tidyName, type NearbyStop, type Route } from "../api";
+import { fetchNearbyStops, type NearbyStop, type Route } from "../api";
+import { tidyName } from "../format";
 import { minutesAway, type Pace } from "../ranking";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";

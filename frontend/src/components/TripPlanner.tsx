@@ -3,18 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RollingBus } from "./BooBus";
 import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
-import {
-  clockTime,
-  capital,
-  rideName,
-  routeName,
-  delayText,
-  tidyName,
-  toward,
-  type PlanNote,
-  type PlanOption,
-  type RideLeg,
-} from "../api";
+import type { PlanNote, PlanOption, RideLeg } from "../api";
+import { capital, clockTime, delayText, rideName, routeName, tidyName, toward } from "../format";
 import { endpointName, type Planner } from "../usePlanner";
 import { Caution } from "./Caution";
 import { notMovingAdvice } from "./GhostTag";

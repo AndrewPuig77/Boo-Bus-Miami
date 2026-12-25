@@ -1,6 +1,7 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
-import { fetchStops, tidyName, type Stop, type NearbyStop } from "../api";
+import { fetchStops, type NearbyStop, type Stop } from "../api";
+import { tidyName } from "../format";
 import { minutesAway, type Pace } from "../ranking";
 import { load, save } from "../storage";
 import { endpointName, type Endpoint, type Planner } from "../usePlanner";

@@ -1,7 +1,8 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
 
-import { fetchReportCards, tidyName, type ReportCards } from "../api";
+import { fetchReportCards, type ReportCards } from "../api";
+import { tidyName } from "../format";
 import { GradeBadge } from "./GradeBadge";
 import { RouteGhostTag } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";

@@ -2,7 +2,8 @@ import { tr } from "../language";
 import { Settings } from "./Settings";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { routeLabel, type Route } from "../api";
+import type { Route } from "../api";
+import { routeLabel } from "../format";
 import type { ColorMode } from "../lateness";
 import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";

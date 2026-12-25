@@ -1,4 +1,5 @@
-import { markerName, type Route } from "../api";
+import type { Route } from "../api";
+import { markerName } from "../format";
 
 /** The route number, edged in its route's color. */
 export function RouteBadge({ route }: { route: Pick<Route, "route_id" | "short_name" | "color"> }) {

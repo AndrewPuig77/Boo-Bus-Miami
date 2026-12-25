@@ -6,21 +6,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
 import {
-  clockTime,
   fetchBuses,
   fetchDelays,
   fetchRoutes,
   fetchShapes,
-  tidyName,
-  destination,
-  toward,
   type LatLon,
   type RideLeg,
-  type Vehicle,
-  type VehicleDelays,
   type Route,
   type ShapeCollection,
+  type Vehicle,
+  type VehicleDelays,
 } from "./api";
+import { clockTime, destination, tidyName, toward } from "./format";
 import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
@@ -49,7 +46,7 @@ import { routeDirections, type RouteDirection } from "./routeDirections";
 import { arrivalDelay, journeyKey, timing } from "./ranking";
 import { TripPlanner } from "./components/TripPlanner";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
-import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
+import { type ColorMode, LATENESS, LATENESS_ORDER, latenessOf } from "./lateness";
 import { load, save, useFavorites } from "./storage";
 import { useHeadings } from "./useHeadings";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";

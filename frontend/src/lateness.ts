@@ -34,6 +34,11 @@ export function latenessOf(delayS: number | undefined): Lateness {
   return delayS <= 900 ? "late" : "very_late";
 }
 
+/** Whether a delay counts as on time: 1 minute early to 5 minutes late, as in the report cards. */
+export function isOnTime(seconds: number): boolean {
+  return latenessOf(seconds) === "on_time";
+}
+
 /** What the bus dots are colored by. */
 export type ColorMode = "lateness" | "freshness";
 

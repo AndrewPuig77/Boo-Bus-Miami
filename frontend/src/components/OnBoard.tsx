@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import { clockTime, tidyName, type PlanBus, type PlanOption } from "../api";
+import type { PlanBus, PlanOption } from "../api";
+import { clockTime, tidyName } from "../format";
 import { tr } from "../language";
 import type { Endpoint, Planner } from "../usePlanner";
 

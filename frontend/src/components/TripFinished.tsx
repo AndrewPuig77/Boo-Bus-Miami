@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { tidyName } from "../api";
+import { tidyName } from "../format";
 import { tr } from "../language";
 import { ArrivedBus } from "./BooBus";
 

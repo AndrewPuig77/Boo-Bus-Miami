@@ -12,7 +12,8 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-import { capital, clockTime, fetchRidePath, markerName, rideName, tidyName } from "../api";
+import { fetchRidePath } from "../api";
+import { capital, clockTime, markerName, rideName, tidyName } from "../format";
 import { lineFrom } from "../arrows";
 import { formatAge } from "../freshness";
 import { tr } from "../language";

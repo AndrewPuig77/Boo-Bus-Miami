@@ -1,16 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  fetchBuses,
-  routeLabel,
-  routeName,
-  tidyName,
-  toward,
-  type BusInfo,
-  type LatLon,
-  type Route,
-  type Vehicle,
-} from "../api";
+import { type BusInfo, fetchBuses, type LatLon, type Route, type Vehicle } from "../api";
+import { routeLabel, routeName, tidyName, toward } from "../format";
 import { tr } from "../language";
 import { miles } from "../placeSearch";
 import { locate } from "../usePlanner";
