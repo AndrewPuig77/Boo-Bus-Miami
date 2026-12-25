@@ -37,6 +37,9 @@ export interface NewShare {
   arrive_at: string;
 }
 
+/** The server won't share this trip, so trying again won't help. */
+export class CannotShare extends Error {}
+
 export interface Share {
   /** The link to send; null when nothing is shared. */
   link: string | null;
@@ -224,6 +227,7 @@ export function useShare(now: Now | null): Share {
       const state = latest.current;
       if (!state) throw new Error("no trip to share");
       const response = await post("/api/shares", { ...ride, state });
+      if (response.status === 404 || response.status === 422) throw new CannotShare();
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const made = (await response.json()) as Pick<Saved, "id" | "key" | "until">;
       const share = { ...made, locating, state };
