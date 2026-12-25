@@ -101,16 +101,30 @@ self.addEventListener("message", (event) => {
   );
 });
 
+// The server writes alerts in English (backend/app/alerts/checker.py and app/api/alerts.py).
 async function notify(data) {
   const cache = await caches.open(CACHE);
   const language = await cache.match("/language");
   if (language && (await language.text()) === "es") {
     data.title = data.title
       ?.replace(/^Route (.+) at (.+) is canceled$/, "Ruta $1 de las $2 cancelada")
-      .replace(/^Route (.+) at (.+) may not come$/, "La ruta $1 de las $2 podría no llegar");
+      .replace(/^Route (.+) at (.+) may not come$/, "La ruta $1 de las $2 podría no llegar")
+      .replace(/^Route (.+) at (.+) has stopped moving$/, "La ruta $1 de las $2 no se mueve")
+      .replace("Boo Bus Miami alerts are on", "Alertas de Boo Bus Miami activadas");
     data.body = data.body
-      ?.replace("No bus is tracking this trip yet. ", "Aún no se detecta este autobús. ")
-      .replace("At ", "Parada: ")
+      ?.replace(
+        "You'll hear from us if your bus is canceled, has no GPS signal or stops moving.",
+        "Te avisaremos si tu autobús se cancela, no tiene señal GPS o deja de moverse.",
+      )
+      .replace(
+        "We can't see a GPS signal for this bus yet. ",
+        "Aún no vemos la señal GPS de este autobús. ",
+      )
+      .replace(
+        "No movement for 15 minutes, so it may be very late. ",
+        "Lleva 15 minutos sin moverse y puede tardar mucho. ",
+      )
+      .replace(/(^|\. )At /, "$1Parada: ")
       .replace(" Next: ", " Próximo: ");
   }
   return self.registration.showNotification(data.title || "Boo Bus Miami", {

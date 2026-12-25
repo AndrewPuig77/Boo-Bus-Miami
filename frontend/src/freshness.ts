@@ -22,5 +22,6 @@ export function formatAge(ageS: number): string {
   if (s < 60) return tr(`${s}s ago`, `hace ${s} s`);
   const m = Math.floor(s / 60);
   if (m < 60) return tr(`${m} min ago`, `hace ${m} min`);
-  return tr(`${Math.floor(m / 60)} h ${m % 60} min ago`, `hace ${m} min`);
+  const h = Math.floor(m / 60);
+  return tr(`${h} h ${m % 60} min ago`, `hace ${h} h ${m % 60} min`);
 }
