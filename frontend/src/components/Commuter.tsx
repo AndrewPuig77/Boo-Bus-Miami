@@ -1,7 +1,7 @@
 import { tr } from "../language";
 import { useEffect, useState } from "react";
 import { fetchStops, type NearbyStop, type Stop } from "../api";
-import { tidyName } from "../format";
+import { stopName } from "../format";
 import { minutesAway, type Pace } from "../ranking";
 import { load, save } from "../storage";
 import { endpointName, type Endpoint, type Planner } from "../usePlanner";
@@ -32,7 +32,7 @@ function StationList({
               aria-expanded={open}
               onClick={() => choose(open ? "" : s.stop_id)}
             >
-              <strong>{s.name ? tidyName(s.name) : s.stop_id}</strong>
+              <strong>{stopName(s)}</strong>
               {"distance_m" in s && <small>{minutesAway(Number(s.distance_m), pace)} min</small>}
               <span aria-hidden>{open ? "−" : "+"}</span>
             </button>

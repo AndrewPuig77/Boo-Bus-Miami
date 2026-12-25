@@ -80,7 +80,7 @@ export function LongerWalk({ planner, state }: { planner: Planner; state: Done }
               {found.walk} {tr("min of walking", "min a pie")}
             </strong>
             {tr(" in total, you'd arrive around ", " en total, llegarías sobre las ")}
-            <strong>{clockTime(new Date(timing(found.option).arrive).toISOString())}</strong>
+            <strong>{clockTime(timing(found.option).arrive)}</strong>
           </p>
           <button
             type="button"

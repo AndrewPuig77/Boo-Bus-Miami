@@ -4,7 +4,7 @@ import { RollingBus } from "./BooBus";
 import { tr } from "../language";
 import { Shortcuts } from "./Commuter";
 import type { PlanNote, PlanOption, RideLeg } from "../api";
-import { capital, clockTime, delayText, rideName, routeName, tidyName, toward } from "../format";
+import { capital, clockTime, delayText, rideName, routeName, stopName, toward } from "../format";
 import { endpointName, type Planner } from "../usePlanner";
 import { Caution } from "./Caution";
 import { notMovingAdvice } from "./GhostTag";
@@ -64,10 +64,6 @@ function WalkMinutes({
 }) {
   const walk = useWalks([{ from, to }]).get(walkKey({ from, to }));
   return <>{minutes(walkTime(guess, walk, pace))}</>;
-}
-
-function stopName(s: { name: string | null; stop_id: string }): string {
-  return s.name ? tidyName(s.name) : tr("Stop ", "Parada ") + s.stop_id;
 }
 
 /** A route's grade in words: does it come, and does it keep to time? */
@@ -229,8 +225,7 @@ function Steps({
               {!leg.to && (
                 <span className="steps__time">
                   {" "}
-                  {tr("· arrive", "· llegada")}{" "}
-                  {clockTime(new Date(timing(option).arrive).toISOString())}
+                  {tr("· arrive", "· llegada")} {clockTime(timing(option).arrive)}
                 </span>
               )}
             </li>
@@ -531,7 +526,7 @@ export function TripPlanner({
       {state.status === "done" && state.savedAt !== undefined && (
         <p className="planner__status planner__status--error" role="status">
           {tr("No connection. This is the trip saved at", "Sin conexión. Viaje guardado a las")}{" "}
-          {clockTime(new Date(state.savedAt).toISOString())}
+          {clockTime(state.savedAt)}
           {tr(", without live bus info.", ", sin datos en vivo.")}{" "}
           <button type="button" className="link-button" onClick={refresh}>
             {tr("Try again", "Reintentar")}

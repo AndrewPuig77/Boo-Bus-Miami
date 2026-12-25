@@ -115,9 +115,7 @@ function TripStats({
             // A rough estimate: assumes the bus stays as late as it is now.
             <>
               {tr(", about", ", aprox.")}{" "}
-              {clockTime(
-                new Date(Date.parse(next.scheduled_at) + latest.delay_s * 1000).toISOString(),
-              )}
+              {clockTime(Date.parse(next.scheduled_at) + latest.delay_s * 1000)}
             </>
           )}
         </div>

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { CircleMarker, Popup } from "react-leaflet";
 
 import { type Departure, type Departures, fetchDepartures, fetchStops, type Stop } from "../api";
-import { clockTime, destination, tidyName } from "../format";
+import { clockTime, destination, stopName } from "../format";
 import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { CLEAR_OF_CONTROLS } from "./popups";
@@ -108,7 +108,7 @@ export function StopDepartures({
 
   return (
     <div className="stop-popup">
-      <div className="bus-popup__title">{stop.name ? tidyName(stop.name) : stop.stop_id}</div>
+      <div className="bus-popup__title">{stopName(stop)}</div>
       <SaveStop stop={stop} />
       {offline && data && (
         <p role="status">

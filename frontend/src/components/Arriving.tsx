@@ -1,5 +1,5 @@
 import type { RideLeg } from "../api";
-import { capital, clockTime, rideName, tidyName, toward } from "../format";
+import { capital, clockTime, rideName, stopName, toward } from "../format";
 import { AT_STOP_M, type Arrival } from "../guide";
 import { tr } from "../language";
 import { liveDelay } from "../ranking";
@@ -23,7 +23,7 @@ export interface Wait {
 
 /** The wait in a few words: the big one, and what goes beside it. */
 export function waitWords({ ride, where, leaves, now, stuck, lost }: Wait) {
-  const clock = clockTime(new Date(leaves).toISOString());
+  const clock = clockTime(leaves);
   const scheduled = tr("scheduled", "programado");
   if (where.kind === "unseen") {
     const due = liveDelay(ride) === null ? scheduled : tr("expected", "estimado");
@@ -62,7 +62,7 @@ export function Arriving(wait: Wait) {
   const { time, note } = waitWords(wait);
   const seen = where.kind !== "unseen";
   const bound = toward(ride);
-  const stop = ride.board.name ? tidyName(ride.board.name) : ride.board.stop_id;
+  const stop = stopName(ride.board);
   const name = capital(rideName(ride.route, ride.route_type));
   const tone = !seen ? "arriving--plan" : stuck ? "arriving--stuck" : "";
   return (

@@ -17,7 +17,7 @@ import {
   type Vehicle,
   type VehicleDelays,
 } from "./api";
-import { clockTime, destination, tidyName, toward } from "./format";
+import { clockTime, destination, stopName, toward } from "./format";
 import { BusLayer } from "./components/BusLayer";
 import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
@@ -185,7 +185,7 @@ export default function App() {
     riding && left !== null
       ? {
           left,
-          name: riding.alight.name ? tidyName(riding.alight.name) : riding.alight.stop_id,
+          name: stopName(riding.alight),
           at: atTime(riding.alight.at, riding),
         }
       : null;
@@ -806,8 +806,7 @@ export default function App() {
                     <RideIcon key={r.trip_id} leg={r} />
                   ))}
                   <span>
-                    {tr("arrive", "llegada")}{" "}
-                    {clockTime(new Date(timing(planOption).arrive).toISOString())}
+                    {tr("arrive", "llegada")} {clockTime(timing(planOption).arrive)}
                   </span>
                 </span>
               )

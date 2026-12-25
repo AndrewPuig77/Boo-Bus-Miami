@@ -6,8 +6,8 @@ import { cityName } from "./routeNames";
 import { stationName } from "./stationName";
 
 /** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
-export function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(tr("en-US", "es-US"), {
+export function clockTime(at: string | number): string {
+  return new Date(at).toLocaleTimeString(tr("en-US", "es-US"), {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "America/New_York",
@@ -95,6 +95,10 @@ export function tidyName(name: string): string {
 export function destination(headsign: string): string {
   return tidyName(headsign.replace(/^[A-Za-z]*\d+[A-Za-z]*\s*-\s*/, ""));
 }
+
+/** A stop's name, or its number when it has none. */
+export const stopName = (s: { name: string | null; stop_id: string }) =>
+  s.name ? tidyName(s.name) : tr("Stop ", "Parada ") + s.stop_id;
 
 /** "17 min late", "2 min early", "on time"; whole minutes. */
 export function delayText(seconds: number): string {

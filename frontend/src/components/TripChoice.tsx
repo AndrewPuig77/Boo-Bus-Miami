@@ -1,5 +1,5 @@
 import type { LatLon, PlanOption, RideLeg } from "../api";
-import { capital, clockTime, delayText, rideName, routeName, tidyName } from "../format";
+import { capital, clockTime, delayText, rideName, routeName, stopName } from "../format";
 import { tr } from "../language";
 import {
   arrivalDelay,
@@ -169,9 +169,7 @@ export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }
 
 export function atTime(iso: string, leg: RideLeg) {
   return clockTime(
-    new Date(
-      Date.parse(iso) + (iso === leg.alight.at ? arrivalDelay(leg) : delay(leg)) * 1000,
-    ).toISOString(),
+    Date.parse(iso) + (iso === leg.alight.at ? arrivalDelay(leg) : delay(leg)) * 1000,
   );
 }
 
@@ -366,7 +364,7 @@ export function TripSummary({
             </>
           ) : (
             <>
-              {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
+              {tr("Leave", "Salida")} <b>{clockTime(leave)}</b>
             </>
           )}
         </span>
@@ -374,13 +372,12 @@ export function TripSummary({
           {rides.at(-1)?.forecast?.adjustment_s
             ? tr("Arrive about", "Llegada aprox.")
             : tr("Arrive", "Llegada")}{" "}
-          <b>{clockTime(new Date(arrive).toISOString())}</b>
+          <b>{clockTime(arrive)}</b>
         </span>
       </span>
       {rides[0]?.on_board && (
         <span className="get-off">
-          {tr("Get off at", "Baja en")}{" "}
-          <b>{rides[0].alight.name ? tidyName(rides[0].alight.name) : rides[0].alight.stop_id}</b>
+          {tr("Get off at", "Baja en")} <b>{stopName(rides[0].alight)}</b>
         </span>
       )}
       {rides.map((leg, i) => (
@@ -419,7 +416,7 @@ export function FasterNote({ option }: { option: PlanOption }) {
       </p>
     );
   const [some, all] = share(weak.missed);
-  const backup = clockTime(new Date(arrive + weak.gap * 1000).toISOString());
+  const backup = clockTime(arrive + weak.gap * 1000);
   return (
     <p className="faster-note">
       <strong>

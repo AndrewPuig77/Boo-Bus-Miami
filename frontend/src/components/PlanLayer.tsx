@@ -8,7 +8,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import type { LatLon, PlanOption, RideLeg } from "../api";
-import { markerName, tidyName } from "../format";
+import { markerName, stopName } from "../format";
 import { metres, type GuideStep } from "../guide";
 import { isPale } from "../rideColors";
 import { useRidePaths } from "../ridePaths";
@@ -272,7 +272,7 @@ export function PlanLayer({ from, to, option, fitSignal, followPath, step, here,
                   {end === "board" ? tr("Get on", "Sube") : tr("Get off", "Baja")} {tr("at", "en")}{" "}
                   {atTime(r[end].at, r)}
                   <br />
-                  {r[end].name ? tidyName(r[end].name) : r[end].stop_id}
+                  {stopName(r[end])}
                 </Tooltip>
               </CircleMarker>
             ))}
