@@ -1645,7 +1645,7 @@ details[open] > .section__title::after {
   .panel .section__hint,
   .app .departure__history,
   .app .departure__headsign,
-  .app   .app .departure__time {
+  .app .departure__time {
     font-size: 17px;
   }
   .app .departure__line {
