@@ -24,6 +24,8 @@ RULES = [
     ("plan", re.compile(r"^/api/plan$"), 40, 8),
     ("places", re.compile(r"^/api/places$"), 30, 6),
     ("walk", re.compile(r"^/api/walk$"), 90, 20),
+    ("shares-new", re.compile(r"^/api/shares$"), 10, 5),
+    ("shares", re.compile(r"^/api/shares/"), 200, 20),
     ("api", re.compile(r"^/api/"), 400, 60),
 ]
 MAX_SOCKETS_PER_ADDRESS = 30
