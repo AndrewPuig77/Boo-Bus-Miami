@@ -198,6 +198,11 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   }
 }
 
+/** Logs a failed request. One stopped on purpose, because its screen closed, isn't news. */
+export function warnUnlessStopped(err: unknown) {
+  if (!(err instanceof DOMException)) console.warn(err);
+}
+
 export const fetchRoutes = (signal?: AbortSignal) => getJson<Route[]>("/api/routes", signal);
 export const fetchStatus = (signal?: AbortSignal) => getJson<StatusResponse>("/api/status", signal);
 export const fetchShapes = (routeId: string, signal?: AbortSignal) =>

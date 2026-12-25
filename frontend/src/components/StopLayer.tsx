@@ -4,7 +4,14 @@ import { SaveStop } from "./SaveStop";
 import { useEffect, useState } from "react";
 import { CircleMarker, Popup } from "react-leaflet";
 
-import { type Departure, type Departures, fetchDepartures, fetchStops, type Stop } from "../api";
+import {
+  type Departure,
+  type Departures,
+  fetchDepartures,
+  fetchStops,
+  type Stop,
+  warnUnlessStopped,
+} from "../api";
 import { clockTime, destination, stopName } from "../format";
 import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
@@ -27,7 +34,7 @@ export function StopLayer({ routeId, color, direction }: Props) {
   useEffect(() => {
     setStops([]);
     const controller = new AbortController();
-    fetchStops(routeId, controller.signal).then(setStops).catch(console.warn);
+    fetchStops(routeId, controller.signal).then(setStops).catch(warnUnlessStopped);
     return () => controller.abort();
   }, [routeId]);
 

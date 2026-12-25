@@ -16,6 +16,7 @@ import {
   type ShapeCollection,
   type Vehicle,
   type VehicleDelays,
+  warnUnlessStopped,
 } from "./api";
 import { clockTime, destination, stopName, toward } from "./format";
 import { BusLayer } from "./components/BusLayer";
@@ -70,12 +71,7 @@ function useDelays() {
   const [snapshot, setSnapshot] = useState<VehicleDelays | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const load = () =>
-      fetchDelays(controller.signal)
-        .then(setSnapshot)
-        .catch((err: unknown) => {
-          if (!(err instanceof DOMException)) console.warn(err);
-        });
+    const load = () => fetchDelays(controller.signal).then(setSnapshot).catch(warnUnlessStopped);
     load();
     const timer = window.setInterval(load, DELAYS_REFRESH_MS);
     return () => {
@@ -413,7 +409,7 @@ export default function App() {
     setShapes(null);
     if (!selectedRouteId) return;
     const controller = new AbortController();
-    fetchShapes(selectedRouteId, controller.signal).then(setShapes).catch(console.warn);
+    fetchShapes(selectedRouteId, controller.signal).then(setShapes).catch(warnUnlessStopped);
     return () => controller.abort();
   }, [selectedRouteId]);
 
