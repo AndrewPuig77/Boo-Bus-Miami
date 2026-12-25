@@ -15,7 +15,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import aboard, live, places, plan, trips, walking
+from app.api import aboard, live, places, plan, trip_record, trip_search, trips, walking
 from app.api.disruptions import not_moving, stationary_bus
 from app.api.main import create_app
 from app.config import Settings
@@ -197,7 +197,7 @@ def test_plan_live_states(client, redis_url, monkeypatch):
     assert live["gps_age_s"] is not None and live["gps_age_s"] >= 0
     assert states(body) == {"10": "tracking", "20": "scheduled", "30": "untracked"}
 
-    monkeypatch.setattr(plan, "NOT_TRACKING_WITHIN", timedelta(hours=1))
+    monkeypatch.setattr(trip_record, "NOT_TRACKING_WITHIN", timedelta(hours=1))
     body = client.get("/api/plan", params={**START, **END}).json()
     assert states(body)["20"] == "not_tracking"
 
@@ -279,7 +279,7 @@ def test_comparable_stop_history(schedule):
                 (at.date(), direction, at, at + timedelta(seconds=delay), delay),
             )
         rows = conn.execute(
-            plan.STOP_HISTORY,
+            trip_record.STOP_HISTORY,
             {
                 "routes": ["R"],
                 "dirs": [0],
@@ -357,7 +357,7 @@ def test_possible_ghost_needs_live_route_and_missing_trip(client, redis_url, mon
         return [bus]
 
     bus = {"vehicle_id": "1", "gps_ts": now.isoformat(), "trip_id": "other", "route_id": "RA"}
-    monkeypatch.setattr(plan, "current_vehicles", vehicles)
+    monkeypatch.setattr(trip_record, "current_vehicles", vehicles)
     assert not warning()
     with redis.Redis.from_url(redis_url) as cache:
         cache.hset(
@@ -490,8 +490,8 @@ def router(client, monkeypatch):
 
 def test_walks_to_and_from_stops_follow_real_paths(client, router):
     first = client.get("/api/plan", params={**START, **END}).json()["options"][0]
-    assert first["legs"][0]["duration_s"] == round(620 / plan.WALK_SPEED_MS)
-    assert first["legs"][-1]["duration_s"] == round(620 / plan.WALK_SPEED_MS)
+    assert first["legs"][0]["duration_s"] == round(620 / walking.WALK_SPEED_MS)
+    assert first["legs"][-1]["duration_s"] == round(620 / walking.WALK_SPEED_MS)
     assert first["walk_s"] > 1000
     # A real walk over the rider's limit rules the trip out.
     params = {**START, **END, "max_walk_s": 600}
@@ -527,7 +527,7 @@ def test_a_busy_walking_server_is_skipped(client, router, monkeypatch):
 def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, router, monkeypatch):
     near = {**START, "to_lat": 25.8010, "to_lon": -80.2990}
     body = client.get("/api/plan", params=near).json()
-    assert body["note"] == "walk" and body["walk_only_s"] == round(620 / plan.WALK_SPEED_MS)
+    assert body["note"] == "walk" and body["walk_only_s"] == round(620 / walking.WALK_SPEED_MS)
 
     async def far(*_):
         return [[3000]]
@@ -537,7 +537,7 @@ def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, route
     async def unmeasured(request, start, end, origin, dest, far, speed):
         return origin, dest
 
-    monkeypatch.setattr(plan, "measure_walks", unmeasured)
+    monkeypatch.setattr(trip_search, "measure_walks", unmeasured)
     assert client.get("/api/plan", params=near).json()["note"] != "walk"
 
 
@@ -589,7 +589,7 @@ def riding(client, monkeypatch):
             return [bus]
 
         monkeypatch.setattr(aboard, "current_vehicles", vehicles)
-        monkeypatch.setattr(plan, "current_vehicles", vehicles)
+        monkeypatch.setattr(trip_record, "current_vehicles", vehicles)
         monkeypatch.setattr(plan, "utcnow", lambda: now)
         monkeypatch.setattr(aboard, "utcnow", lambda: now)
         end = {"to_lat": STOPS[to][0], "to_lon": STOPS[to][1]}
@@ -761,7 +761,7 @@ def test_on_a_bus_then_two_more_rides(riding):
 
 def test_on_a_bus_a_longer_walk_to_the_next_one(riding, request, monkeypatch):
     # Too far apart for an ordinary change, so it takes looking farther around each stop.
-    monkeypatch.setattr(plan, "TRANSFER_RADIUS_M", 50)
+    monkeypatch.setattr(trip_search, "TRANSFER_RADIUS_M", 50)
     [option] = riding("TA1", "A1", "A2", "08:13", "B2")["options"]
     assert rides(option) == [("TA1", "XA"), ("TB2", "B2")]
     # The real walk turns out to take over eight minutes: the 08:30 would be gone.

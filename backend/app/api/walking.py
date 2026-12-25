@@ -26,7 +26,22 @@ _turn = {"next": 0.0}
 # Tests swap in a fake; None means the real network.
 transport: httpx.AsyncBaseTransport | None = None
 
+# Walking, at an easy pace. Distances to and from stops follow real paths when the walking
+# server answers; otherwise they are straight lines stretched for street corners.
+WALK_SPEED_MS = 1.2
+WALK_SPEEDS_MS = {"slow": 0.8, "normal": WALK_SPEED_MS, "fast": 1.5}
+WALK_DETOUR = 1.25
+
 Point = tuple[float, float]  # lat, lon
+
+
+def walk_seconds(metres: float, speed: float = WALK_SPEED_MS) -> int:
+    return round(metres * WALK_DETOUR / speed)
+
+
+def path_seconds(metres: float, speed: float = WALK_SPEED_MS) -> int:
+    """Time to walk a distance measured along the path itself."""
+    return round(metres / speed)
 
 
 async def _ask(settings, service: str, points: list[Point], params: dict) -> dict | None:
