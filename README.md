@@ -47,6 +47,9 @@ Recorded on December 22, 2026, with real Miami-Dade buses
 - **Trip guide.** The whole trip, one step at a time: walk, get on, ride, get off. The map zooms to
   each step, and walks and each ride have their own color. With location on, it moves to the next step by
   itself
+- **Share my ride.** Send a private link so someone can follow your bus and see when you'll arrive, with
+  nothing to install. It keeps working with your phone locked. You can add your live location too, and the
+  link ends by itself after the trip
 - **Already on a bus.** Start a trip from the bus or train you're riding: find it by location, pick it
   from its route, or tap it on the map. The map zooms to it so you can check it's yours, and the planner
   says where to get off and counts down the stops
@@ -160,7 +163,12 @@ Each finished trip gets one outcome:
   public HTTPS address without opening router ports or exposing the home IP; Postgres, Redis
   and the API listen only on localhost, and every service restarts on its own after a reboot.
 - **Location stays on the phone:** the trip guide and "find my bus" compare positions in the
-  browser. Planning a trip or listing nearby stops does send the starting point to the server.
+  browser. Planning a trip or listing nearby stops does send the starting point to the server, and
+  so does sharing your live location, which is off unless you turn it on for that trip.
+- **Shared rides forget themselves:** a link holds a 128-bit random id, and changing or stopping it
+  takes a second secret that stays on the rider's phone. Both travel in request bodies or after the
+  `#`, so they stay out of server logs. The ride lives only in Redis with an expiry, and only the
+  latest location is kept. The page never says where the rider got on, and says so when it isn't sure.
 - **Protected:** each address has a request limit, with lower ones on costly endpoints, so one
   visitor or script can't slow the site down for everyone.
 - **CI:** GitHub Actions runs lint, tests against a real PostGIS database, a frontend

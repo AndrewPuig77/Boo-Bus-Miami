@@ -4,7 +4,8 @@ import type { LatLon } from "./api";
 
 export type Here = LatLon & { accuracy: number };
 
-/** Where the rider is, kept up to date only while it's needed. It never leaves the phone. */
+/** Where the rider is, kept up to date only while it's needed. It stays on the phone:
+ * sharing a live location is separate, and the rider's choice (see useShare). */
 export function useHere(active: boolean): Here | null {
   const [here, setHere] = useState<Here | null>(null);
   useEffect(() => {

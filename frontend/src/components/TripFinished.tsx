@@ -8,11 +8,14 @@ import { ArrivedBus } from "./BooBus";
 export function TripFinished({
   hidden,
   place,
+  shared,
   onDone,
   onBack,
 }: {
   hidden: boolean;
   place?: string;
+  /** The ride was being shared. */
+  shared: boolean;
   onDone: () => void;
   onBack: () => void;
 }) {
@@ -30,6 +33,14 @@ export function TripFinished({
           </h2>
           {place && <span>{tidyName(place)}</span>}
           <ArrivedBus />
+          {shared && (
+            <span>
+              {tr(
+                "People with your link can see you arrived. Sharing is ending.",
+                "Quien tiene tu enlace ve que llegaste. Se deja de compartir.",
+              )}
+            </span>
+          )}
         </div>
         <div className="guide__buttons">
           <button type="button" onClick={onBack}>

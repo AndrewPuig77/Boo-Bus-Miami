@@ -154,7 +154,7 @@ export function TripControls({ planner }: { planner: Planner }) {
 }
 
 /** The ride's number, edged in its route's color like its label and line on the map. */
-export function RideIcon({ leg }: { leg: RideLeg }) {
+export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }) {
   const train = isTrain(leg.route_type);
   const mode =
     leg.route_type === 0
