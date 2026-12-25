@@ -2,9 +2,6 @@ import { canvas, type Map as LeafletMap } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
-import { IncidentLayer } from "./components/IncidentLayer";
-import { tr } from "./language";
-import { Follow, useFollowPath } from "./components/Follow";
 import {
   fetchBuses,
   fetchShapes,
@@ -14,42 +11,45 @@ import {
   type ShapeCollection,
   type Vehicle,
 } from "./api";
-import { clockTime, directionName, stopName, toward } from "./format";
-import { BusLayer } from "./components/BusLayer";
-import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
-import { Guide, SharingButton } from "./components/Guide";
-import { ShareRide } from "./components/ShareRide";
-import { TripFinished } from "./components/TripFinished";
-import { finished, guideSteps, vehicleOn, withDelays } from "./guide";
-import { progressOf } from "./share";
-import { useHere } from "./useHere";
-import { useShare } from "./useShare";
-import { ghostsNow } from "./ghosts";
+import { BusLayer } from "./components/BusLayer";
 import { FallbackBanner } from "./components/FallbackBanner";
+import { Follow, useFollowPath } from "./components/Follow";
+import { GhostContext } from "./components/GhostTag";
+import { Guide, SharingButton } from "./components/Guide";
+import { IncidentLayer } from "./components/IncidentLayer";
 import { MapTap } from "./components/MapTap";
-import { Stops } from "./components/Stops";
+import { isTrain } from "./components/ModeIcon";
 import { NearMe, type LocationState } from "./components/NearMe";
 import { Panel, type Page } from "./components/Panel";
 import { PlanLayer } from "./components/PlanLayer";
 import { RouteShapes } from "./components/RouteShapes";
+import { SavedPage } from "./components/SavedPage";
+import { ShareRide } from "./components/ShareRide";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
+import { Stops } from "./components/Stops";
 import { atTime, RideIcon } from "./components/TripChoice";
-import { isTrain } from "./components/ModeIcon";
-import { stopsLeft } from "./journey";
-import { routeDirections } from "./routeDirections";
-import { arrivalDelay, journeyKey, timing } from "./ranking";
+import { TripFinished } from "./components/TripFinished";
 import { TripPlanner } from "./components/TripPlanner";
+import { clockTime, directionName, stopName, toward } from "./format";
+import { ghostsNow } from "./ghosts";
+import { finished, guideSteps, vehicleOn, withDelays } from "./guide";
+import { stopsLeft } from "./journey";
+import { tr } from "./language";
 import type { ColorMode } from "./lateness";
+import { legendFor } from "./legend";
+import { arrivalDelay, journeyKey, timing } from "./ranking";
+import { routeDirections } from "./routeDirections";
+import { progressOf } from "./share";
 import { load, save } from "./storage";
 import { useHeadings } from "./useHeadings";
+import { useHere } from "./useHere";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
+import { useDelays, useRoutes } from "./useNetwork";
 import { usePlanner } from "./usePlanner";
 import { useServiceStatus } from "./useServiceStatus";
-import { SavedPage } from "./components/SavedPage";
-import { legendFor } from "./legend";
-import { useDelays, useRoutes } from "./useNetwork";
+import { useShare } from "./useShare";
 
 const MIAMI: [number, number] = [25.77, -80.25];
 const START_ZOOM = 11;

@@ -1,4 +1,3 @@
-import { tr } from "../language";
 import { divIcon, type DivIcon, type Popup as MapPopup, type PopupEvent } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,10 +13,11 @@ import {
 import { fetchTrip, type Route, type TripDetail, type Vehicle, type VehicleDelays } from "../api";
 import { clockTime, delayText, destination, markerName, routeName, tidyName } from "../format";
 import { FRESHNESS, freshnessOf } from "../freshness";
-import { type ColorMode, compass, isOnTime, LATENESS, latenessOf, pathBearing } from "../lateness";
+import { tr } from "../language";
+import { compass, isOnTime, LATENESS, latenessOf, pathBearing, type ColorMode } from "../lateness";
 import { Age } from "./Age";
-import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
+import { GradeBadge } from "./GradeBadge";
 import { isMetrorail, isTrain, markerHtml } from "./ModeIcon";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";

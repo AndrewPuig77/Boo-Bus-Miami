@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { tr } from "../language";
-import { Shortcuts } from "./HomeAndWork";
+
 import type { PlanOption, RideLeg } from "../api";
 import { clockTime, toward } from "../format";
-import { endpointName, type Planner } from "../usePlanner";
-import { Caution } from "./Caution";
-import { LongerWalk } from "./LongerWalk";
-import type { LiveBuses } from "./BusPicker";
-import { OnBoard } from "./OnBoard";
-import { PlaceField } from "./PlaceField";
-import { AccessChoices, FasterNote, TripControls, TripSummary } from "./TripChoice";
+import { tr } from "../language";
 import { defaults, journeyKey, recommendation, timing } from "../ranking";
 import { ghostHeadline, isVeryLate } from "../tripWarnings";
-import { SearchStatus } from "./SearchStatus";
+import { endpointName, type Planner } from "../usePlanner";
+import type { LiveBuses } from "./BusPicker";
+import { Caution } from "./Caution";
+import { Shortcuts } from "./HomeAndWork";
+import { LongerWalk } from "./LongerWalk";
+import { OnBoard } from "./OnBoard";
 import { OpenTrip } from "./OpenTrip";
+import { PlaceField } from "./PlaceField";
+import { SearchStatus } from "./SearchStatus";
+import { AccessChoices, FasterNote, TripControls, TripSummary } from "./TripChoice";
 
 interface Props {
   planner: Planner;

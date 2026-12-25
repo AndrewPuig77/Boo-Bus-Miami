@@ -1,9 +1,10 @@
 // Walking paths along real sidewalks and crossings, shared by the map and the directions.
-import { metres } from "./guide";
-import { WALK_MS, type Pace } from "./ranking";
+
 import { useEffect, useState } from "react";
 
 import { fetchWalk, type LatLon, type PlanOption, type Walk } from "./api";
+import { metres } from "./guide";
+import { WALK_MS, type Pace } from "./ranking";
 
 export interface WalkLeg {
   from: LatLon;

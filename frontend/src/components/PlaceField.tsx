@@ -1,12 +1,12 @@
-import { tr } from "../language";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { fetchPlaces, type LatLon, type Place } from "../api";
+import { tr } from "../language";
+import { catalog, combine, matches, miles } from "../placeSearch";
+import { endpointName, locate, recentPlaces, rememberPlace, type Endpoint } from "../usePlanner";
 import { BusPicker, type LiveBuses } from "./BusPicker";
 import { ModeIcon } from "./ModeIcon";
 import { PlaceMap } from "./PlaceMap";
-import { catalog, matches, combine, miles } from "../placeSearch";
-import { locate, endpointName, recentPlaces, rememberPlace, type Endpoint } from "../usePlanner";
 
 interface Props {
   label: string;

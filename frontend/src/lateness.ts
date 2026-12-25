@@ -1,6 +1,7 @@
-import { tr } from "./language";
 // How late a bus is right now, in a few rider-friendly bands. The on-time band matches
 // the report cards: from 1 minute early to 5 minutes late.
+
+import { tr } from "./language";
 
 type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
 

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchPlan, type Plan, type PlanOption } from "../api";
 import { clockTime } from "../format";
 import { tr } from "../language";
-import { MAX_WALK_MIN, WALK_MS, rank, timing, walkMinutes } from "../ranking";
+import { MAX_WALK_MIN, rank, timing, WALK_MS, walkMinutes } from "../ranking";
 import type { Planner, PlanState } from "../usePlanner";
 import { useWalks, walkKey } from "../walks";
 

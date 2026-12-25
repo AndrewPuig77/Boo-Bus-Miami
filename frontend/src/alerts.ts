@@ -1,4 +1,3 @@
-import { tr } from "./language";
 // Commute alerts: browser push subscription and the alerts API.
 //
 // A browser's push endpoint is its identity (there are no accounts), so it is only ever
@@ -7,6 +6,7 @@ import { tr } from "./language";
 import { useEffect, useState } from "react";
 
 import type { Departure } from "./api";
+import { tr } from "./language";
 
 interface SavedAlert {
   id: number;

@@ -1,6 +1,7 @@
-import { tr } from "./language";
 // How much to trust a bus's position, from how old its GPS fix is.
 // Ages are measured against the server's clock so a wrong laptop clock can't skew them.
+
+import { tr } from "./language";
 
 type Freshness = "live" | "recent" | "stale" | "lost";
 

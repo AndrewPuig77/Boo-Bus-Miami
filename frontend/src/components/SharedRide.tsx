@@ -13,8 +13,8 @@ import {
 } from "react-leaflet";
 
 import { fetchRidePath, type Pt } from "../api";
-import { capital, clockTime, markerName, rideName, tidyName } from "../format";
 import { lineFrom } from "../arrows";
+import { capital, clockTime, markerName, rideName, tidyName } from "../format";
 import { formatAge } from "../freshness";
 import { tr } from "../language";
 import { onReturn } from "../onReturn";

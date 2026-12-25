@@ -1,5 +1,6 @@
-import { tr } from "../language";
 import { useEffect, useState } from "react";
+
+import { tr } from "../language";
 
 interface InstallEvent extends Event {
   prompt(): Promise<void>;

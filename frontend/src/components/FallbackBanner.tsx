@@ -1,5 +1,5 @@
-import { tr } from "../language";
 import type { LiveMode } from "../api";
+import { tr } from "../language";
 
 interface Props {
   mode: LiveMode | null;

@@ -1,24 +1,23 @@
-import type { FollowPath } from "./Follow";
-import { journeyKey } from "../ranking";
-import { atTime } from "./TripChoice";
-import { tr } from "../language";
-import { latLngBounds, type PointTuple } from "leaflet";
-import { divIcon } from "leaflet";
+import { divIcon, latLngBounds, type PointTuple } from "leaflet";
 import { Fragment, useEffect, useRef } from "react";
 import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
 import type { LatLon, PlanOption, Pt, RideLeg } from "../api";
+import { reducedMotion } from "../display";
 import { markerName, stopName } from "../format";
 import { metres, type GuideStep } from "../guide";
+import { tr } from "../language";
+import { journeyKey } from "../ranking";
 import { isPale } from "../rideColors";
 import { useRidePaths } from "../ridePaths";
 import type { Here } from "../useHere";
 import { useWalks, walkKey, walkLegs } from "../walks";
+import type { FollowPath } from "./Follow";
 import { WALK_COLOR as WALK } from "./Guide";
 import { MapArrows } from "./MapArrows";
 import { MapTags, type PlaceTag } from "./MapTags";
 import { isMetrorail, isTrain, markerHtml } from "./ModeIcon";
-import { reducedMotion } from "../display";
+import { atTime } from "./TripChoice";
 
 interface Props {
   from: LatLon;

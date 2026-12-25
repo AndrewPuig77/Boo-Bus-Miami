@@ -1,4 +1,5 @@
 // Share my ride: what the rider's phone sends, and how a shared ride reads to whoever has the link.
+
 import type { LatLon, LiveMode, RideLeg } from "./api";
 import type { GuideStep } from "./guide";
 

@@ -1,15 +1,15 @@
-import { tr } from "../language";
 import { DomEvent, type CircleMarker as LeafletCircleMarker } from "leaflet";
 import { useEffect, useRef } from "react";
 import { Circle, CircleMarker, Popup, useMap } from "react-leaflet";
 
 import { fetchNearbyStops, type NearbyStop, type Route } from "../api";
+import { reducedMotion } from "../display";
 import { tidyName } from "../format";
+import { tr } from "../language";
 import { minutesAway, type Pace } from "../ranking";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 import { StopDepartures } from "./StopLayer";
-import { reducedMotion } from "../display";
 
 export type LocationState =
   | { kind: "idle" }

@@ -1,7 +1,8 @@
-import { tr } from "../language";
 import { useEffect, useState } from "react";
-import { load, save } from "../storage";
+
 import type { Stop } from "../api";
+import { tr } from "../language";
+import { load, save } from "../storage";
 
 export type Station = Pick<Stop, "stop_id" | "name">;
 const readStops = () => load<Station[]>("savedStops", []);

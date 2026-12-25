@@ -1,22 +1,22 @@
-import { tr } from "../language";
-import { load, save } from "../storage";
-import { SaveStop } from "./SaveStop";
 import { useEffect, useState } from "react";
 import { CircleMarker, Popup } from "react-leaflet";
 
+import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import {
-  type Departure,
-  type Departures,
   fetchDepartures,
   fetchStops,
-  type Stop,
   warnUnlessStopped,
+  type Departure,
+  type Departures,
+  type Stop,
 } from "../api";
 import { clockTime, destination, stopName } from "../format";
-import { alertForDeparture, useAlertsAvailable } from "../alerts";
-import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
+import { tr } from "../language";
+import { load, save } from "../storage";
+import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
+import { SaveStop } from "./SaveStop";
 
 const MIN_TRIPS_FOR_MISS_RATE = 5;
 

@@ -5,17 +5,17 @@ import {
   arrivalDelay,
   delay,
   liveDelay,
-  transfers,
-  walkMinutes,
-  type Lost,
-  type Priority,
+  reliability,
   share,
   streetStop,
   timing,
-  reliability,
+  transfers,
   tripReasons,
+  walkMinutes,
   weights,
+  type Lost,
   type Pace,
+  type Priority,
 } from "../ranking";
 import type { Planner } from "../usePlanner";
 import { feetOrMiles, noPath, useWalks, walkKey } from "../walks";

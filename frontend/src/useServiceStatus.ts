@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { fetchStatus, type LiveMode, type StatusResponse, warnUnlessStopped } from "./api";
+import { fetchStatus, warnUnlessStopped, type LiveMode, type StatusResponse } from "./api";
 import { onReturn } from "./onReturn";
 
 const POLL_MS = 30_000;

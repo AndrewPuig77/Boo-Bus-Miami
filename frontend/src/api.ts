@@ -1,6 +1,7 @@
-import { distinctColors } from "./rideColors";
-import type { Preferences } from "./ranking";
 // Shapes of the backend's responses (backend/app/api) and small fetch helpers.
+
+import type { Preferences } from "./ranking";
+import { distinctColors } from "./rideColors";
 
 export interface Vehicle {
   vehicle_id: string;

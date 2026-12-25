@@ -2,9 +2,9 @@
 
 import type { RideLeg, Route } from "./api";
 import { tr } from "./language";
+import type { RouteDirection } from "./routeDirections";
 import { cityName } from "./routeNames";
 import { stationName } from "./stationName";
-import { type RouteDirection } from "./routeDirections";
 
 /** Clock time in Miami, whatever the viewer's time zone: "7:45 PM". */
 export function clockTime(at: string | number): string {

@@ -1,4 +1,5 @@
 // A trip as one step at a time: walk, get on, ride, walk, until the door.
+
 import type { LatLon, PlanOption, RideLeg, Vehicle } from "./api";
 
 /** `part` orders the pieces on the map: even numbers are walks, odd ones are rides. */

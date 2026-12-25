@@ -1,19 +1,19 @@
-import { tr } from "../language";
-import { Settings } from "./Settings";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Route } from "../api";
 import { routeLabel } from "../format";
+import { tr } from "../language";
 import type { ColorMode } from "../lateness";
-import { MyAlerts } from "./MyAlerts";
-import { ReportCardList } from "./ReportCardList";
+import type { LegendItem } from "../legend";
 import { Caution } from "./Caution";
 import { RouteGhostWarning } from "./GhostTag";
+import { MyAlerts } from "./MyAlerts";
+import { ReportCardList } from "./ReportCardList";
 import { RouteBadge } from "./RouteBadge";
 import { RoutePicker } from "./RoutePicker";
 import { RouteReportCard } from "./RouteReportCard";
+import { Settings } from "./Settings";
 import { TodayCard } from "./TodayCard";
-import { type LegendItem } from "../legend";
 
 export type Page = "Map" | "Plan" | "Stops" | "Saved" | "Reports" | "Settings";
 

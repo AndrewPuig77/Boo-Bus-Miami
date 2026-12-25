@@ -1,11 +1,11 @@
-import { defaults, journeyKey, rank, settle, type Lost, type Preferences } from "./ranking";
-import { tr } from "./language";
 // Trip planner state: where from, where to, and the trips found between them.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchPlan, type LatLon, type Place, type Plan, type Route, type Start } from "./api";
 import { rideName } from "./format";
+import { tr } from "./language";
+import { defaults, journeyKey, rank, settle, type Lost, type Preferences } from "./ranking";
 import { load, save } from "./storage";
 
 export type Endpoint =

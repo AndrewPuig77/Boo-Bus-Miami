@@ -1,5 +1,5 @@
-import { tr } from "../language";
 import type { Grade } from "../api";
+import { tr } from "../language";
 
 const COLORS: Record<Grade, string> = {
   A: "#15803d",

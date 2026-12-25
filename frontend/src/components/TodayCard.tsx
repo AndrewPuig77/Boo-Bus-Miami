@@ -1,8 +1,8 @@
-import { tr } from "../language";
 import { useEffect, useState } from "react";
 
 import { fetchToday, type TodaySummary } from "../api";
 import { routeLabel, tidyName } from "../format";
+import { tr } from "../language";
 import { RouteBadge } from "./RouteBadge";
 
 const REFRESH_MS = 5 * 60 * 1000; // the detection job runs every 5 minutes

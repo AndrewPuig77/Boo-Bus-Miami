@@ -1,10 +1,10 @@
 import { divIcon } from "leaflet";
 import { Marker } from "react-leaflet";
 
+import type { Pt } from "../api";
+import { escapeHtml } from "../format";
 import { around, placeTags } from "../journey";
 import { useMapMoves } from "./MapArrows";
-import { type Pt } from "../api";
-import { escapeHtml } from "../format";
 
 export interface PlaceTag {
   at: Pt;

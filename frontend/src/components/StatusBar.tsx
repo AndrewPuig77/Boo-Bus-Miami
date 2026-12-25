@@ -1,11 +1,11 @@
-import { tr } from "../language";
 import { useEffect, useState } from "react";
 
+import { tr } from "../language";
+import type { LegendItem } from "../legend";
 import type { Connection } from "../useLiveVehicles";
+import type { ServiceStatus } from "../useServiceStatus";
 import { Age } from "./Age";
 import { Caution } from "./Caution";
-import type { LegendItem } from "../legend";
-import type { ServiceStatus } from "../useServiceStatus";
 
 const POSITIONS_FEED = "gtfs-rt-vehicle-positions";
 

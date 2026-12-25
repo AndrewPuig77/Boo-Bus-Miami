@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
 import { divIcon } from "leaflet";
+import { useEffect, useState } from "react";
 import { Marker, Popup } from "react-leaflet";
+
 import { fetchIncidents, type Incident } from "../api";
 import { clockTime } from "../format";
 import { tr } from "../language";

@@ -1,5 +1,5 @@
-import { cautionHtml } from "./Caution";
 import { escapeHtml } from "../format";
+import { cautionHtml } from "./Caution";
 
 // The front of a bus and of a train: different at a glance, wherever a route is named.
 const BUS =

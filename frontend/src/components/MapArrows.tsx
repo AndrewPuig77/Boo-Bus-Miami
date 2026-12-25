@@ -2,8 +2,8 @@ import { divIcon } from "leaflet";
 import { useState } from "react";
 import { Marker, useMap, useMapEvents } from "react-leaflet";
 
+import type { Pt } from "../api";
 import { arrowsAlong, changeArrow, type Px } from "../arrows";
-import { type Pt } from "../api";
 
 const EVERY_PX = 75;
 // The ride's label sits on the line; an arrow under it would only peek out.

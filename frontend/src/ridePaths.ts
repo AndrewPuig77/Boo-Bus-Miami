@@ -1,4 +1,5 @@
 // The streets or tracks each ride follows, fetched once per ride when it's drawn.
+
 import { useEffect, useState } from "react";
 
 import { fetchRidePath, type RideLeg } from "./api";
