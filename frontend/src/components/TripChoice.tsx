@@ -19,7 +19,7 @@ import {
 } from "../ranking";
 import type { Planner } from "../usePlanner";
 import { feetOrMiles, noPath, useWalks, walkKey } from "../walks";
-import { ModeIcon, isTrain } from "./ModeIcon";
+import { isMetrorail, isTrain, ModeIcon } from "./ModeIcon";
 
 export function AccessChoices({ planner }: { planner: Planner }) {
   const p = planner.preferences;
@@ -150,7 +150,7 @@ export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }
   const mode =
     leg.route_type === 0
       ? "Metromover"
-      : leg.route_type === 1 || leg.route_type === 2
+      : isMetrorail(leg.route_type)
         ? "Metrorail"
         : tr("Bus", "Autobús");
   const label = routeName(leg.route);

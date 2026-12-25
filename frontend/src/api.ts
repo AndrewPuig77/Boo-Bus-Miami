@@ -355,6 +355,9 @@ export interface Plan {
   faster?: string;
 }
 
+/** A point on the map: [lat, lon]. */
+export type Pt = [number, number];
+
 export interface LatLon {
   lat: number;
   lon: number;

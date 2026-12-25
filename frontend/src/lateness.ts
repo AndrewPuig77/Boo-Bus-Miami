@@ -42,10 +42,16 @@ export function isOnTime(seconds: number): boolean {
 /** What the bus dots are colored by. */
 export type ColorMode = "lateness" | "freshness";
 
-const COMPASS =
-  document.documentElement.lang === "es"
-    ? ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"]
-    : ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const COMPASS = [
+  tr("north", "norte"),
+  tr("northeast", "noreste"),
+  tr("east", "este"),
+  tr("southeast", "sureste"),
+  tr("south", "sur"),
+  tr("southwest", "suroeste"),
+  tr("west", "oeste"),
+  tr("northwest", "noroeste"),
+];
 
 /** 0–360 degrees clockwise from north → "northeast". */
 export function compass(bearing: number): string {

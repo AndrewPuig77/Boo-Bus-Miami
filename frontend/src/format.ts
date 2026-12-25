@@ -76,6 +76,9 @@ const KEEP_UPPER = new Set([
 ]);
 const KEEP_LOWER = new Set(["via", "to", "and", "of"]);
 
+/** For text put into a map marker's HTML. */
+export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
 /** The agency's ALL-CAPS names in title case: "AVENTURA-DOWNTOWN VIA NE 2 AVE" → "Aventura-Downtown via NE 2 Ave". */
 export function tidyName(name: string): string {
   name = stationName(name);

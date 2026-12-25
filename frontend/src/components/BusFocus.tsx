@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 
 import type { LatLon } from "../api";
+import { reducedMotion } from "../display";
 
 /** Zooms to the bus the rider just chose, in the part of the map the panel leaves free. */
 export function BusFocus({ at }: { at: LatLon | null }) {
@@ -22,7 +23,7 @@ export function BusFocus({ at }: { at: LatLon | null }) {
           maxZoom: 16,
           paddingTopLeft: [!phone && panel ? panel.right - box.left : 0, 60],
           paddingBottomRight: [0, phone && panel ? Math.max(0, box.bottom - panel.top) : 0],
-          animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+          animate: !reducedMotion(),
         },
       );
     }, 350);

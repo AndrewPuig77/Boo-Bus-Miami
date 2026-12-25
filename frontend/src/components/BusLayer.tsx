@@ -18,7 +18,7 @@ import { type ColorMode, compass, isOnTime, LATENESS, latenessOf, pathBearing } 
 import { Age } from "./Age";
 import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
-import { isTrain, markerHtml } from "./ModeIcon";
+import { isMetrorail, isTrain, markerHtml } from "./ModeIcon";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 
@@ -350,7 +350,7 @@ export function BusLayer(props: Props) {
         const veryLate = ghost === "late";
         const cross = ghost && !veryLate;
         // Metrorail stands out from the buses even on the whole-county map.
-        const metrorail = route?.route_type === 1 || route?.route_type === 2;
+        const metrorail = isMetrorail(route?.route_type);
         if (
           !cross &&
           (!other || veryLate) &&

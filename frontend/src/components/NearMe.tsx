@@ -9,6 +9,7 @@ import { minutesAway, type Pace } from "../ranking";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 import { StopDepartures } from "./StopLayer";
+import { reducedMotion } from "../display";
 
 export type LocationState =
   | { kind: "idle" }
@@ -76,7 +77,7 @@ export function NearMe({
         const { latitude: lat, longitude: lon, accuracy } = coords;
         map.flyTo([lat, lon], 16, {
           duration: 0.8,
-          animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+          animate: !reducedMotion(),
         });
         try {
           const stops = await fetchNearbyStops(lat, lon);

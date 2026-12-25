@@ -7,7 +7,7 @@ import { divIcon } from "leaflet";
 import { Fragment, useEffect, useRef } from "react";
 import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap } from "react-leaflet";
 
-import type { LatLon, PlanOption, RideLeg } from "../api";
+import type { LatLon, PlanOption, Pt, RideLeg } from "../api";
 import { markerName, stopName } from "../format";
 import { metres, type GuideStep } from "../guide";
 import { isPale } from "../rideColors";
@@ -17,7 +17,8 @@ import { useWalks, walkKey, walkLegs } from "../walks";
 import { WALK_COLOR as WALK } from "./Guide";
 import { MapArrows } from "./MapArrows";
 import { MapTags, type PlaceTag } from "./MapTags";
-import { isTrain, markerHtml } from "./ModeIcon";
+import { isMetrorail, isTrain, markerHtml } from "./ModeIcon";
+import { reducedMotion } from "../display";
 
 interface Props {
   from: LatLon;
@@ -33,8 +34,6 @@ interface Props {
   /** The bus being waited for. */
   bus?: LatLon;
 }
-
-type Pt = [number, number];
 
 const START = "#2563eb";
 const END = "#0f172a";
@@ -53,7 +52,7 @@ function padding(): { paddingTopLeft: PointTuple; paddingBottomRight: PointTuple
 /** The ride's icon and number, halfway along its line. */
 function rideLabel(r: RideLeg, color: string) {
   // Its long name would cover a short ride, and the icon is enough.
-  const metrorail = r.route_type === 1 || r.route_type === 2;
+  const metrorail = isMetrorail(r.route_type);
   return divIcon({
     className: "vehicle-marker",
     html: markerHtml(isTrain(r.route_type), metrorail ? "" : markerName(r.route), color),
@@ -133,7 +132,7 @@ export function PlanLayer({ from, to, option, fitSignal, followPath, step, here,
       map.fitBounds(latLngBounds(line.current), {
         ...padding(),
         maxZoom: 17,
-        animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+        animate: !reducedMotion(),
       });
     };
     fit();

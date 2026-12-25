@@ -1,4 +1,5 @@
 import { cautionHtml } from "./Caution";
+import { escapeHtml } from "../format";
 
 // The front of a bus and of a train: different at a glance, wherever a route is named.
 const BUS =
@@ -7,6 +8,9 @@ const TRAIN =
   "M5 14V6Q5 2 12 2T19 6V14Q19 17 16 17H8Q5 17 5 14ZM5 10H19M12 4V10M8 13H10M14 13H16M9 17L4 23M15 17L20 23M7 20H17";
 
 export const isTrain = (type?: number | null) => type === 0 || type === 1 || type === 2;
+
+/** Subway or elevated: labelled by its line's name rather than a number. */
+export const isMetrorail = (type?: number | null) => type === 1 || type === 2;
 
 export function ModeIcon({ train, size = 21 }: { train: boolean; size?: number }) {
   return (
@@ -25,8 +29,6 @@ export function ModeIcon({ train, size = 21 }: { train: boolean; size?: number }
   );
 }
 
-const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-
 /** The same icon with the route's number, as HTML for a map marker. */
 export function markerHtml(
   train: boolean,
@@ -37,8 +39,8 @@ export function markerHtml(
 ) {
   const path = train ? TRAIN : BUS;
   return (
-    `<span class="vehicle ${train ? "vehicle--train" : ""} ${extra}" style="--vehicle:${escape(color)}">` +
+    `<span class="vehicle ${train ? "vehicle--train" : ""} ${extra}" style="--vehicle:${escapeHtml(color)}">` +
     `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>` +
-    `${label && `<b>${escape(label)}</b>`}${veryLate ? cautionHtml : ""}</span>`
+    `${label && `<b>${escapeHtml(label)}</b>`}${veryLate ? cautionHtml : ""}</span>`
   );
 }
