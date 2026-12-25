@@ -38,7 +38,7 @@ export type PlanState =
   | { status: "done"; plan: Plan; from: Start; to: LatLon; savedAt?: number }
   | { status: "error"; message: string };
 
-export type PickTarget = "from" | "to";
+type PickTarget = "from" | "to";
 
 const RECENT = "recentPlaces";
 // The last trip found, so it can still be shown with no signal.

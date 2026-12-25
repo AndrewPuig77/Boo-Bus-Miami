@@ -15,7 +15,7 @@ interface Offer {
 }
 
 /** The trip with the least walking, among those a longer walk makes possible. */
-export function leastWalk(plan: Plan): PlanOption | undefined {
+function leastWalk(plan: Plan): PlanOption | undefined {
   return [...plan.options].sort(
     (a, b) => walkMinutes(a) - walkMinutes(b) || timing(a).arrive - timing(b).arrive,
   )[0];

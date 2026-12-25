@@ -1,6 +1,6 @@
 import type { GhostReason, Vehicle, VehicleDelays } from "./api";
 
-export interface RouteGhosts {
+interface RouteGhosts {
   ghosts: number;
   /** How many of them are only very late, so still coming. */
   late: number;

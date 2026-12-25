@@ -9,7 +9,7 @@ const EVERY_PX = 75;
 // The ride's label sits on the line; an arrow under it would only peek out.
 const LABEL_PX = 34;
 // Dark, so it shows on any route's color.
-export const ARROW = "#0f172a";
+const ARROW = "#0f172a";
 
 function arrowIcon(angle: number, color: string, big: boolean) {
   const size = big ? 30 : 22;

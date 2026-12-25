@@ -6,9 +6,9 @@ import { tr } from "./language";
 
 import { useEffect, useState } from "react";
 
-import type { Departure, Route } from "./api";
+import type { Departure } from "./api";
 
-export interface SavedAlert {
+interface SavedAlert {
   id: number;
   route_id: string;
   stop_id: string;
@@ -22,8 +22,6 @@ export interface SavedAlert {
   text_color: string | null;
   stop_name: string | null;
 }
-
-export type BadgeRoute = Pick<Route, "route_id" | "short_name" | "color" | "text_color">;
 
 const CHANGED = "ghostbus:alerts-changed";
 const WINDOW_MIN = 15;
@@ -158,7 +156,7 @@ export async function alertForDeparture(
   window.dispatchEvent(new Event(CHANGED));
 }
 
-export async function listAlerts(): Promise<SavedAlert[]> {
+async function listAlerts(): Promise<SavedAlert[]> {
   const subscription = await existingSubscription();
   if (!subscription) return [];
   return (await post("/api/alerts/list", { endpoint: subscription.endpoint })).json();

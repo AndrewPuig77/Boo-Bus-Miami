@@ -35,7 +35,7 @@ export interface Route {
   text_color: string | null;
 }
 
-export interface FeedStatus {
+interface FeedStatus {
   last_attempt: string | null;
   last_ok: string | null;
   last_error: string | null;
@@ -64,9 +64,9 @@ export interface ShapeCollection {
   }[];
 }
 
-export type TripStatus = "completed" | "partial" | "canceled" | "ghost" | "no_data";
+type TripStatus = "completed" | "partial" | "canceled" | "ghost" | "no_data";
 
-export interface RouteRanking {
+interface RouteRanking {
   route_id: string;
   short_name: string | null;
   long_name: string | null;
@@ -91,7 +91,7 @@ type RouteInfo = Pick<Route, "route_id" | "short_name" | "long_name" | "color" |
 
 export type Grade = "A" | "B" | "C" | "D" | "F";
 
-export interface ReportCard extends RouteInfo {
+interface ReportCard extends RouteInfo {
   days: number;
   judged: number;
   trips: Record<TripStatus, number>;
@@ -111,7 +111,7 @@ export interface ReportCards {
   routes: ReportCard[];
 }
 
-export interface Breakdown {
+interface Breakdown {
   judged: number;
   missed_pct: number | null;
   on_time_pct: number | null;
@@ -248,7 +248,7 @@ export interface Place {
   lon: number;
 }
 
-export interface PlanStop {
+interface PlanStop {
   wheelchair?: boolean | null;
   stop_id: string;
   name: string | null;
@@ -310,7 +310,7 @@ export interface RideLeg {
   };
 }
 
-export type PlanLeg = WalkLeg | RideLeg;
+type PlanLeg = WalkLeg | RideLeg;
 
 export interface PlanOption {
   transfers: number;

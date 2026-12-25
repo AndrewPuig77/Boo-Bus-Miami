@@ -2,7 +2,7 @@ import { tr } from "./language";
 // How late a bus is right now, in a few rider-friendly bands. The on-time band matches
 // the report cards: from 1 minute early to 5 minutes late.
 
-export type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
+type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
 
 // short: for the small key on the map.
 export const LATENESS: Record<Lateness, { label: string; short: string; color: string }> = {

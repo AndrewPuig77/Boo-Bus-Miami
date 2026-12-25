@@ -2,7 +2,7 @@
 import type { LatLon, LiveMode, RideLeg } from "./api";
 import type { GuideStep } from "./guide";
 
-export type Phase = "to_stop" | "waiting" | "riding" | "last_walk" | "arrived";
+type Phase = "to_stop" | "waiting" | "riding" | "last_walk" | "arrived";
 export interface Progress {
   /** Which ride of the trip, from 0. */
   ride: number;
@@ -18,7 +18,7 @@ export function progressOf(step: GuideStep): Progress {
     : { ride: Math.max(0, step.part / 2 - 1), phase: "last_walk" };
 }
 
-export interface SharedStop extends LatLon {
+interface SharedStop extends LatLon {
   name: string | null;
 }
 export interface SharedLeg extends Pick<RideLeg, "trip_id" | "route" | "route_type"> {
@@ -41,7 +41,7 @@ export interface SharedView {
   location: (LatLon & { accuracy: number; age_s: number }) | null;
 }
 
-export type Situation = Phase | "maybe_on" | "passed" | "overdue";
+type Situation = Phase | "maybe_on" | "passed" | "overdue";
 const OVERDUE_MS = 5 * 60_000;
 
 /**
@@ -59,7 +59,7 @@ export function situation(view: SharedView, now: number): Situation {
 
 /** `none`: this part of the trip has no bus to follow. */
 export type BusSignal = "live" | "lost" | "unseen" | "no_data" | "none";
-export const LOST_AFTER_S = 180;
+const LOST_AFTER_S = 180;
 
 /** `since`: seconds since the view was fetched. */
 export function busSignal(view: SharedView, since: number): BusSignal {

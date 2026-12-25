@@ -5,7 +5,7 @@ import { onReturn } from "./onReturn";
 
 export type Connection = "connecting" | "live" | "updating" | "reconnecting";
 
-export interface LiveVehicles {
+interface LiveVehicles {
   vehicles: Map<string, Vehicle>;
   connection: Connection;
   /** Server clock minus browser clock, in ms. Add to Date.now() for server time. */
