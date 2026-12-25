@@ -4,7 +4,7 @@ Direct rides and one transfer come from SQL here; longer trips from app.api.conn
 How the buses are really doing is added afterwards (app.api.trip_record).
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 
 from fastapi import HTTPException
@@ -65,6 +65,23 @@ closest AS (
     FROM served ORDER BY route_id, direction_id, distance_m, stop_id
 )
 SELECT DISTINCT stop_id, distance_m, lat, lon FROM closest ORDER BY distance_m LIMIT %(limit)s
+"""
+
+# Trips a rider can use. Filtered before taking the first departure per route in every
+# search round.
+_ELIGIBLE = """
+, eligible AS NOT MATERIALIZED (
+    SELECT t.* FROM trips t
+    JOIN routes r USING (feed_version_id, route_id)
+    WHERE t.feed_version_id = %(v)s AND (NOT %(accessible)s OR t.wheelchair IS TRUE)
+      AND NOT EXISTS (
+          SELECT 1 FROM trip_status ts
+          WHERE ts.service_date = %(day)s AND ts.trip_id = t.trip_id
+            AND ts.status = 'canceled'
+      )
+      AND (%(mode)s = 'all' OR (%(mode)s = 'bus' AND r.route_type = 3)
+           OR (%(mode)s = 'metro' AND r.route_type IN (1, 2)))
+)
 """
 
 # Shared start: the stops near each end (with walking time) and every bus you could
@@ -518,21 +535,7 @@ async def plan_day(
         # A late bus reaches the next connection late. An early one may wait, so don't count on it.
         "late": max(0, bus["late"]) if bus else 0,
     }
-    # Filter before taking the first departure per route in every search round.
-    services = services_cte(day) + sql.SQL("""
-    , eligible AS NOT MATERIALIZED (
-        SELECT t.* FROM trips t
-        JOIN routes r USING (feed_version_id, route_id)
-        WHERE t.feed_version_id = %(v)s AND (NOT %(accessible)s OR t.wheelchair IS TRUE)
-          AND NOT EXISTS (
-              SELECT 1 FROM trip_status ts
-              WHERE ts.service_date = %(day)s AND ts.trip_id = t.trip_id
-                AND ts.status = 'canceled'
-          )
-          AND (%(mode)s = 'all' OR (%(mode)s = 'bus' AND r.route_type = 3)
-               OR (%(mode)s = 'metro' AND r.route_type IN (1, 2)))
-    )
-    """)
+    services = services_cte(day) + sql.SQL(_ELIGIBLE)
     prefix = sql.SQL(_ENDS + (_ABOARD if bus else _BOARD)).format(services=services)
 
     # Trips differ too much in their stops and connections to share one query plan.
@@ -584,6 +587,23 @@ async def plan_day(
     if not rides:
         return {"options": [], "note": "no_buses"}
 
+    options = await describe(pool, params, services, day, now, rides, walks, bus)
+    return {"options": options, "note": None}
+
+
+async def describe(
+    pool,
+    params: dict,
+    services: sql.Composed,
+    day: date,
+    now: datetime,
+    rides: list,
+    walks: list[tuple],
+    bus: dict | None,
+) -> list[dict]:
+    """Each option as the rider sees it: its steps in order, with places, times and paths."""
+    v, speed = params["v"], params["speed"]
+    origin = service_day_origin(day)
     stop_ids = list({x for ride in rides for leg in ride for x in (leg[1], leg[4])})
     stops = {s["stop_id"]: s for s in await fetch_all(pool, STOPS_BY_ID, (v, stop_ids))}
     trip_ids = list({leg[0] for ride in rides for leg in ride})
@@ -682,4 +702,4 @@ async def plan_day(
                 "legs": legs,
             }
         )
-    return {"options": options, "note": None}
+    return options

@@ -176,25 +176,32 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
             suspects.append((leg, service_day, start))
 
     if suspects:
-        # A bus seen earlier may simply have lost its GPS connection.
-        rows = await fetch_all(
-            pool,
-            """
-            SELECT p.i FROM unnest(%s::text[], %s::date[], %s::timestamptz[])
-                WITH ORDINALITY AS p(trip_id, day, started, i)
-            WHERE NOT EXISTS (
-                SELECT 1 FROM vehicle_positions v
-                WHERE v.trip_id = p.trip_id AND (v.service_date = p.day OR v.service_date IS NULL)
-                  AND v.gps_ts BETWEEN p.started - interval '15 minutes' AND %s
-            )
-            """,
-            (
-                [leg["trip_id"] for leg, _, _ in suspects],
-                [d for _, d, _ in suspects],
-                [s for _, _, s in suspects],
-                now,
-            ),
-        )
-        for row in rows:
-            suspects[row["i"] - 1][0]["live"]["possible_no_show"] = True
+        await flag_no_shows(pool, suspects, now)
     return mode
+
+
+async def flag_no_shows(pool, suspects: list[tuple], now: datetime) -> None:
+    """Mark the suspected rides whose bus hasn't been seen since around its start.
+
+    A bus seen earlier may simply have lost its GPS connection.
+    """
+    rows = await fetch_all(
+        pool,
+        """
+        SELECT p.i FROM unnest(%s::text[], %s::date[], %s::timestamptz[])
+            WITH ORDINALITY AS p(trip_id, day, started, i)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM vehicle_positions v
+            WHERE v.trip_id = p.trip_id AND (v.service_date = p.day OR v.service_date IS NULL)
+              AND v.gps_ts BETWEEN p.started - interval '15 minutes' AND %s
+        )
+        """,
+        (
+            [leg["trip_id"] for leg, _, _ in suspects],
+            [d for _, d, _ in suspects],
+            [s for _, _, s in suspects],
+            now,
+        ),
+    )
+    for row in rows:
+        suspects[row["i"] - 1][0]["live"]["possible_no_show"] = True
