@@ -1,0 +1,90 @@
+/* Personal settings */
+.settings {
+  padding-top: 6px;
+}
+.setting {
+  border: 0;
+  margin: 0 0 22px;
+  padding: 0;
+  min-width: 0;
+}
+.setting legend {
+  font-size: 19px;
+  font-weight: 700;
+  padding: 0 0 8px;
+}
+.setting__options {
+  display: grid;
+  gap: 8px;
+}
+.setting button {
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--accent);
+  font: 650 18px/1.25 system-ui;
+  text-align: left;
+  cursor: pointer;
+}
+.setting button.setting--large {
+  font-size: 22px;
+}
+.setting button.setting--largest {
+  font-size: 27px;
+}
+.setting__note {
+  color: var(--muted);
+  font-size: 16px;
+}
+@media (max-width: 760px) {
+  .settings-link {
+    position: absolute;
+    right: 138px;
+    top: 14px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-weight: 650;
+    font-size: 15px;
+  }
+}
+
+/* Text size enlarges everything in the panel; maps keep their own scale. */
+:root {
+  --text-zoom: 1;
+}
+:root[data-text="large"] {
+  --text-zoom: 1.25;
+}
+:root[data-text="largest"] {
+  --text-zoom: 1.5;
+}
+.panel__content > * {
+  zoom: var(--text-zoom);
+}
+.panel__content .place-map {
+  zoom: calc(1 / var(--text-zoom));
+}
+:root[data-text="large"] .dock button {
+  font-size: 14px;
+}
+:root[data-text="largest"] .dock button {
+  font-size: 15px;
+}
+:root[data-text="largest"] .trip-clock {
+  flex-direction: column;
+  align-items: flex-start;
+}
+:root[data-text="largest"] .card__pair,
+:root[data-text="largest"] .show-first {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ride-icon svg {
+  flex: none;
+}
+.ride-icon--train {
+  border-radius: 999px;
+  padding-inline: 10px;
+}

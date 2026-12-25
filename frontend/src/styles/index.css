@@ -1,0 +1,14 @@
+/* The order matters: a later file wins over an earlier one. */
+@import "./base.css"; /* Colors, page basics and focus rings */
+@import "./panel.css"; /* The panel and its bar */
+@import "./pickers.css"; /* Choosing a route */
+@import "./reports.css"; /* Report cards, today's numbers and the settings beside them */
+@import "./map.css"; /* Popups, banners and controls over the map */
+@import "./planner.css"; /* Finding a trip: places, trip cards and steps */
+@import "./phones.css"; /* Dark mode, then the phone layout */
+@import "./trips.css"; /* Trip choices, buttons and the planner's cards */
+@import "./settings.css"; /* Personal settings and text size */
+@import "./vehicles.css"; /* Buses and trains on the map */
+@import "./guide.css"; /* The trip guide */
+@import "./live.css"; /* Live warnings, riding a bus, and arrows on the map */
+@import "./share.css"; /* Share my ride */

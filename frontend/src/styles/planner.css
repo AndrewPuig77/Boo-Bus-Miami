@@ -1,0 +1,338 @@
+/* Trip planner: From and To, then trip options as cards with their steps. */
+.planner {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-2);
+}
+
+.place__label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.place__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.place__name {
+  font-weight: 600;
+}
+
+.place__name--me {
+  color: #2563eb;
+}
+
+.place__address {
+  flex-basis: 100%;
+  order: 3;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.place__change {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.place__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.place__form .place__label {
+  flex-basis: 100%;
+}
+
+.place__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  /* 16px stops phones from zooming in when the box is tapped. */
+  font: inherit;
+  font-size: 16px;
+}
+
+.place__input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(15 118 110 / 0.2);
+}
+
+.place__search,
+.place__cancel,
+.trip__map {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--bg); /* stays readable on the lighter dark-mode teal */
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.place__search:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.place__cancel {
+  min-width: 44px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 18px;
+}
+
+.place__list {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .place__option:hover,
+  .trip__head:hover {
+    background: var(--surface);
+  }
+}
+
+.place__text {
+  display: flex;
+  flex-direction: column;
+}
+
+.place__option .place__address {
+  font-size: 12px;
+}
+
+.place__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.place__icon--me {
+  border: 2px solid #2563eb;
+  background: radial-gradient(#2563eb 0 3px, transparent 3.5px);
+}
+
+/* A map pin: a circle turned into a teardrop */
+.place__icon--pin {
+  border-radius: 50% 50% 50% 0;
+  background: var(--text);
+  transform: rotate(-45deg) scale(0.8);
+}
+
+.place__group {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.place__note,
+.planner__status {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.planner__status--error {
+  color: var(--bad);
+}
+
+.trips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trip {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.trip--open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.trip__head {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trip__alert--good {
+  color: var(--good);
+}
+
+.trip__alert--warn {
+  color: var(--warn-text);
+}
+
+.trip__body {
+  padding: 0 var(--space-3) var(--space-3);
+  background: var(--bg);
+}
+
+.trip__map {
+  width: 100%;
+}
+
+/* The steps in order, joined by a line down the left like a route. */
+.steps {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.steps__item {
+  position: relative;
+  padding: var(--space-2) 0 var(--space-2) 22px;
+}
+
+.steps__item::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.steps__item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  border-left: 2px dotted var(--border-strong);
+}
+
+.steps__item--ride::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.steps__item--ride:not(:last-child)::after {
+  border-left-style: solid;
+  border-left-color: var(--accent);
+}
+
+.steps__ride {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 2px;
+}
+
+.steps__live {
+  font-weight: 600;
+}
+
+/* The minimized bar's trip summary */
+.panel__trip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* "Tap the map to set..." while choosing a point */
+.pick-banner {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(420px, calc(100% - 24px));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+.pick-banner button {
+  flex: none;
+  min-height: 40px;
+  margin-left: auto;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.app--picking .leaflet-container {
+  cursor: crosshair;
+}

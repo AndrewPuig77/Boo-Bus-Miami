@@ -1,0 +1,67 @@
+:root {
+  /* Color: mostly neutral surfaces (60%), dark text (30%), one teal accent (10%). */
+  --bg: #ffffff;
+  --surface: #f1f5f9;
+  --text: #0f172a;
+  --muted: #475569; /* 7:1 on white, 6:1 on --surface */
+  --border: #e2e8f0;
+  --accent: #0f766e;
+  --good: #15803d;
+  --bad: #b91c1c;
+  --warn-bg: #fff7ed;
+  --warn-border: #fed7aa;
+  --warn-text: #9a3412;
+  --shadow: 0 4px 16px rgb(15 23 42 / 0.14);
+  --border-strong: #cbd5e1;
+  --map-bg: #e5e7eb;
+  color-scheme: light dark;
+
+  /* Spacing and shape */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* A visible focus ring for keyboard users on every control. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--map-bg);
+}
+
+.app {
+  position: relative;
+  height: 100%;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Mute the colorful base map so the freshness colors of the buses stand out. */
+.map .leaflet-tile-pane {
+  filter: grayscale(0.85) brightness(1.04) contrast(0.9);
+}

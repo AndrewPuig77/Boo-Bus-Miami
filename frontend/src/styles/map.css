@@ -1,0 +1,428 @@
+/* Stop popup: upcoming buses */
+.stop-popup {
+  min-width: 240px;
+  max-width: 300px;
+  font-size: 13px;
+}
+
+.departures {
+  max-height: min(320px, 45vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.departure {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.departure--canceled .departure__time {
+  text-decoration: line-through;
+}
+
+.departure__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.departure__time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.departure__headsign,
+.departure__history {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.departure__history strong {
+  color: var(--text);
+}
+
+.live {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.live--tracking {
+  color: var(--good);
+}
+
+.live--not_tracking {
+  color: var(--muted);
+}
+
+.live--canceled {
+  color: var(--bad);
+}
+
+.live--unknown {
+  color: var(--warn-text);
+}
+
+/* Commute alerts */
+.link-button {
+  min-height: 24px;
+  margin-top: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.alert-note {
+  margin-top: var(--space-1);
+  color: var(--good);
+  font-size: 13px;
+}
+
+.alert-note--error {
+  color: var(--bad);
+}
+
+.saved-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 13px;
+}
+
+.saved-alert .ranking__name small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.saved-alert .link-button {
+  margin: 0 0 0 auto;
+}
+
+/* Fallback mode banner, top centre (right of the panel on wide screens) */
+.fallback {
+  position: absolute;
+  top: 12px;
+  left: calc(50% + 170px);
+  z-index: 1000;
+  width: min(440px, calc(100% - 380px));
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+/* Status bar, bottom centre */
+.status-bar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  background: var(--bg);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.status-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* What the bus colors mean, so the map makes sense without opening the panel. */
+.status-bar__key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status-bar__key li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.status-bar__key .dot {
+  width: 8px;
+  height: 8px;
+}
+
+.status-bar--warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16a34a;
+  animation: pulse 2s infinite;
+}
+
+.pulse--off {
+  background: #ea580c;
+  animation: none;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(22 163 74 / 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgb(22 163 74 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(22 163 74 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+
+/* Bus popup */
+.bus-popup {
+  min-width: 220px;
+  font-size: 13px;
+}
+
+.bus-popup__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.bus-popup__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+
+.bus-popup__trip {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.bus-popup__trip .link-button {
+  margin-top: 4px;
+  padding: 0;
+}
+
+.bus-popup__muted {
+  color: var(--muted);
+}
+
+.delay--ok {
+  color: var(--good);
+}
+
+.delay--bad {
+  color: var(--bad);
+}
+
+.bus-popup__meta {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.route-badge {
+  flex: none;
+  border: 3px solid;
+  border-radius: 8px;
+  /* Some routes are pale yellow, which needs an outline to show on white. */
+  box-shadow: 0 0 0 1px #64748b;
+  margin: 1px;
+  background: #fff;
+  padding: 0 6px;
+  color: #0f172a;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+/* Phones: the panel is a compact header (title + route) that expands on demand,
+   so the map stays visible. The status bar spans the bottom. */
+@media (max-width: 600px) {
+  .panel {
+    right: 12px;
+    width: auto;
+    max-height: 70vh;
+  }
+
+  .panel__bar {
+    min-height: 48px;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .panel__title {
+    font-size: 18px;
+  }
+
+  .panel__content {
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  .legend ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-3);
+  }
+
+  .legend__count {
+    margin-left: var(--space-1);
+  }
+
+  .status-bar {
+    bottom: 16px;
+    font-size: 13px;
+  }
+
+  .fallback {
+    top: auto;
+    bottom: 84px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    transform: none;
+  }
+}
+
+/* Very narrow phones: stat tiles in a 2 x 2 grid so labels don't wrap. */
+@media (max-width: 360px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* "Near me": bottom right, above the attribution */
+.near-me {
+  position: absolute;
+  right: 12px;
+  bottom: 36px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: min(280px, calc(100% - 24px));
+}
+
+.near-me__button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.near-me__button:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.near-me__icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* A location target: ring with a dot */
+.near-me__icon--target {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #2563eb;
+  border-radius: 50%;
+  background: radial-gradient(#2563eb 0 3px, transparent 3.5px);
+}
+
+.near-me__note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.near-stop__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.heading-arrow {
+  display: inline-block;
+  width: 14px;
+  color: var(--accent);
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Phones: the status bar sits bottom centre, so Near me moves above it. */
+@media (max-width: 600px) {
+  .near-me {
+    bottom: 88px;
+  }
+
+  .near-me__button {
+    padding: 0 var(--space-3);
+  }
+}

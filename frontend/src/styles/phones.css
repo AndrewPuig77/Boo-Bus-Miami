@@ -1,0 +1,428 @@
+/* Dark mode follows the device setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8; /* 6.9:1 on --bg */
+    --border: #1e293b;
+    --border-strong: #334155;
+    --accent: #2dd4bf;
+    --good: #4ade80;
+    --bad: #f87171;
+    --warn-bg: #431407;
+    --warn-border: #7c2d12;
+    --warn-text: #fdba74;
+    --shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+    --map-bg: #1f2937;
+  }
+
+  /* Invert the light map into a dark one; hue-rotate keeps water blue-ish. */
+  .map .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) grayscale(0.8) brightness(0.85) contrast(0.9);
+  }
+
+  .leaflet-popup-content-wrapper,
+  .leaflet-popup-tip {
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .leaflet-container a.leaflet-popup-close-button {
+    color: var(--muted);
+  }
+
+  .leaflet-control-attribution {
+    background: rgb(15 23 42 / 0.8) !important;
+    color: var(--muted);
+  }
+
+  .leaflet-control-attribution a {
+    color: var(--accent);
+  }
+}
+
+.saved-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  background: var(--surface);
+  color: inherit;
+  border: 0;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  text-align: left;
+  font: inherit;
+}
+
+@media (max-width: 600px), (max-height: 500px) {
+  .app {
+    --dock: calc(62px + env(safe-area-inset-bottom));
+    --top: calc(10px + env(safe-area-inset-top));
+    --peek: 64px;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .map {
+    bottom: calc(var(--dock) + var(--peek));
+  }
+  .dock {
+    display: flex;
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--dock);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    z-index: 1002;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+  .dock button {
+    flex: 1;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    font: 600 12px system-ui;
+    color: var(--muted);
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  .dock [aria-current] {
+    color: var(--accent);
+    font-weight: 800;
+  }
+  .dock [aria-current] svg {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-radius: 20px;
+    width: 48px;
+    height: 27px;
+    padding: 2px;
+  }
+  .panel {
+    inset: auto 0 var(--dock);
+    width: 100%;
+    max-width: none;
+    height: calc(100% - var(--dock) - var(--top));
+    max-height: none;
+    border-radius: 22px 22px 0 0;
+    z-index: 1001;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    box-shadow: 0 -4px 24px #0f172a26;
+  }
+  .panel[data-level="1"] {
+    height: 48%;
+  }
+  .panel--minimized {
+    height: var(--peek);
+  }
+  .panel__bar {
+    touch-action: none;
+    min-height: var(--peek);
+    padding: 14px 18px 6px;
+    user-select: none;
+  }
+  .panel__bar:before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 5px;
+    background: var(--border-strong);
+    border-radius: 8px;
+  }
+  .panel__title {
+    font-size: clamp(16px, 4.6vw, 20px);
+  }
+  .panel__cta {
+    font-size: 15px;
+    padding: 9px 14px;
+  }
+  .panel__arrow {
+    transform: rotate(-135deg);
+  }
+  .panel__arrow--up {
+    transform: rotate(45deg);
+  }
+  .panel__content {
+    padding: 4px 18px 24px;
+    overscroll-behavior: contain;
+  }
+  .resize {
+    position: absolute;
+    right: 48px;
+    top: 14px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-weight: 650;
+  }
+  .status-bar {
+    top: var(--top);
+    bottom: auto;
+    font-size: 13px;
+    white-space: normal;
+    pointer-events: none;
+  }
+  .status-bar__key {
+    justify-content: center;
+  }
+  .near-me {
+    bottom: 24px;
+    right: calc(12px + env(safe-area-inset-right));
+  }
+  .fallback {
+    top: auto;
+    bottom: calc(var(--dock) + 142px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    transform: none;
+  }
+  .app--picking .status-bar,
+  .app--picking .dock,
+  .app--picking .panel {
+    display: none;
+  }
+  .app--picking .map {
+    bottom: 0;
+  }
+  .app button,
+  .app summary,
+  .picker__option,
+  .picker__box {
+    min-height: 44px;
+  }
+  .app button {
+    min-width: 44px;
+  }
+  .app input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+  .app .picker__box {
+    border-radius: 14px;
+    min-height: 52px;
+    background: var(--surface);
+  }
+  .panel .field__label,
+  .panel .section__hint,
+  .app .departure__history,
+  .app .departure__headsign,
+  .app .departure__time {
+    font-size: 17px;
+  }
+  .app .departure__line {
+    flex-wrap: wrap;
+  }
+  .app .leaflet-popup-content {
+    max-height: 42dvh;
+    overflow: auto;
+    max-width: calc(100vw - 76px);
+  }
+  .app .leaflet-popup-close-button {
+    width: 36px;
+    height: 36px;
+    line-height: 34px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel[data-level] {
+    transition: height 0.2s ease;
+  }
+}
+
+.saved-row > :first-child {
+  margin-right: auto;
+}
+.saved-row small {
+  white-space: nowrap;
+}
+.shortcuts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.shortcuts > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.shortcuts .saved-row {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.panel .stop-popup {
+  margin: 0 4px 16px;
+  width: auto;
+}
+.panel .place__input[type="search"] {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.panel .place__chosen,
+.panel .place__input {
+  border-radius: 14px;
+  min-height: 50px;
+}
+.panel .place__label {
+  font-size: 14px;
+}
+
+.map-actions {
+  position: absolute;
+  z-index: 1000;
+  left: 50%;
+  top: calc(82px + env(safe-area-inset-top));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 95%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.map-exit,
+.follow {
+  pointer-events: auto;
+  min-height: 48px;
+  border: none;
+  border-radius: 24px;
+  padding: 10px 18px;
+  background: var(--accent);
+  color: var(--bg);
+  font: 650 17px system-ui;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.map-exit {
+  background: var(--bg);
+  color: var(--text);
+}
+
+@media (max-width: 600px), (max-height: 500px) {
+  .app .panel__bar {
+    min-height: var(--peek);
+  }
+  .app .panel__bar:has(.panel__trip) .panel__title {
+    display: none;
+  }
+  .panel__trip {
+    overflow-x: auto;
+    flex: 1;
+  }
+  .panel__content .check {
+    min-height: 44px;
+  }
+  .app .place__search {
+    min-width: 70px;
+    min-height: 50px;
+  }
+  .app .place__form {
+    gap: 6px;
+  }
+  .panel__content summary {
+    line-height: 1.4;
+    padding-block: 12px;
+  }
+  .app .place__form input {
+    width: 0;
+  }
+  .panel .section__title {
+    font-size: 16px;
+  }
+}
+
+.alert-options {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 14px;
+}
+.alert-options summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.alert-options select {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+}
+.departure__miss {
+  font-weight: 650;
+  color: var(--bad);
+}
+
+.panel .stop-popup > .bus-popup__title {
+  display: none;
+}
+.panel .stop-popup .departures {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+}
+.panel .stop-popup .departure__line {
+  gap: 8px;
+}
+.panel .stop-popup .departure__history {
+  line-height: 1.5;
+}
+.panel .stop-popup .live {
+  font-size: 14px;
+}
+.panel .place__form {
+  align-items: center;
+}
+.panel .place__input {
+  margin: 0;
+}
+.panel .place__search:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  opacity: 1;
+}
+.panel .today__help,
+.panel .today__meta,
+.panel .today__empty,
+.panel .ranking {
+  font-size: 14px;
+}
+.panel .place__option,
+.panel .picker__option {
+  min-height: 48px;
+}
+@media (max-width: 420px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panel .stats dt {
+    font-size: 14px;
+  }
+  .panel .stats dd {
+    font-size: 20px;
+  }
+}
+@media (max-height: 500px) {
+  .app {
+    --peek: 52px;
+    --dock: calc(50px + env(safe-area-inset-bottom));
+  }
+  .panel__bar:before {
+    top: 5px;
+  }
+  .app .status-bar__key {
+    display: none;
+  }
+  .app .pick-banner {
+    top: var(--top);
+  }
+  .dock button {
+    font-size: 11px;
+  }
+}
