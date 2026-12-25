@@ -303,7 +303,7 @@ GROUP BY p.i, p.dep
 
 # The stops each ride passes, in order, to draw the ride on the map.
 RIDE_PATHS = """
-SELECT r.i, st.stop_sequence, st.stop_id, coalesce(st.arrival_secs,st.departure_secs) AS secs,
+SELECT r.i, st.stop_id, coalesce(st.arrival_secs,st.departure_secs) AS secs,
        round(ST_Y(s.geom::geometry)::numeric, 6)::float8 AS lat,
        round(ST_X(s.geom::geometry)::numeric, 6)::float8 AS lon
 FROM unnest(%(trips)s::text[], %(lo)s::int[], %(hi)s::int[])
@@ -377,7 +377,7 @@ async def measure_walks(
     return [s for s in origin if s["measured"]], [s for s in dest if s["measured"]]
 
 
-async def after_getting_off(request, pool, services, params, bus, riding) -> list[tuple]:
+async def after_getting_off(request, pool, services, params, riding) -> list[tuple]:
     """One or two more rides after the rider's bus, from any stop it has left.
 
     The ordinary search, started from everywhere the bus lets them off, each at the time it
@@ -616,7 +616,7 @@ async def plan_day(
         (r["walk_to"], r["walk_from"], (r["xfer_m"],)) for r in transfer
     ]
     if bus and len(rides) < 3:
-        more = await after_getting_off(request, pool, services, params, bus, riding)
+        more = await after_getting_off(request, pool, services, params, riding)
         soonest = min((r[-1][6] + w[1] for r, w in zip(rides, walks, strict=True)), default=None)
         for ride, walk in more:
             # Extra rides or walking are only worth it to arrive sooner.
