@@ -124,7 +124,8 @@ class Store:
                         sql.Literal(f"{day + timedelta(days=1)} 00:00:00+00"),
                     )
                 )
-                self._partitions.add(day)
+        # Only once they're committed: a day wrongly remembered would refuse every ping.
+        self._partitions.update(missing)
 
     async def insert_pings(
         self, pings: list[VehiclePing], fetched_at: datetime, feed_version_id: int | None

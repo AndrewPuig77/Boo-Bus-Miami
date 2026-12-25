@@ -1,7 +1,9 @@
 """Integration tests for the worker's Postgres writes (needs the scratch database)."""
 
 import gzip
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -47,6 +49,24 @@ async def test_pings_dedupe_and_daily_partitions(store, dsn):
     # NOW is 23:59:50 UTC, so the two later pings land in the next day's partition.
     assert one(dsn, "SELECT count(*) FROM vehicle_positions_20261113")[0] == 1
     assert one(dsn, "SELECT count(*) FROM vehicle_positions_20261114")[0] == 2
+
+
+async def test_a_new_day_is_tried_again_after_a_lost_connection(store, dsn):
+    day = date(2026, 11, 20)
+    pool = store.pool
+
+    @asynccontextmanager
+    async def lost():
+        async with pool.connection() as conn:
+            yield conn
+            raise ConnectionError  # rolls back, as when the connection drops while saving
+
+    store.pool = SimpleNamespace(connection=lost)
+    with pytest.raises(ConnectionError):
+        await store.ensure_partitions([day])
+    store.pool = pool
+    await store.ensure_partitions([day])
+    assert one(dsn, "SELECT to_regclass('vehicle_positions_20261120') IS NOT NULL") == (True,)
 
 
 async def test_trip_status_remembers_cancellation(store, dsn):
