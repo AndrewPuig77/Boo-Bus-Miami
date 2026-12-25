@@ -43,7 +43,7 @@ Swiftly feeds ─► laptop (Ubuntu, Docker Compose)
 
 3. **Code and settings:**
    ```sh
-   git clone https://github.com/AndrewPuig77/ghost-bus-miami.git && cd ghost-bus-miami
+   git clone https://github.com/AndrewPuig77/Boo-Bus-Miami.git ghost-bus-miami && cd ghost-bus-miami
    cp .env.example .env
    sed -i "s/change-me/$(openssl rand -hex 16)/g" .env   # database password, both places
    echo 'PG_SHARED_BUFFERS=4GB' >> .env                   # about 25% of RAM

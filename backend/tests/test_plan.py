@@ -163,7 +163,7 @@ def test_places(client, monkeypatch):
         "lat": 25.7889,
         "lon": -80.3816,
     }
-    assert calls[0].headers["user-agent"].startswith("ghost-bus-miami")
+    assert calls[0].headers["user-agent"].startswith("boo-bus-miami")
     assert calls[0].url.params["bounded"] == "1"
     # Same search again (any case or spacing) comes from the cache.
     client.get("/api/places", params={"q": "  Dolphin   MALL"})
@@ -497,7 +497,7 @@ def test_walks_to_and_from_stops_follow_real_paths(client, router):
     params = {**START, **END, "max_walk_s": 600}
     assert client.get("/api/plan", params=params).json()["options"] == []
     assert len(router) == 1  # the same places are only measured once
-    assert router[0].headers["user-agent"].startswith("ghost-bus-miami")
+    assert router[0].headers["user-agent"].startswith("boo-bus-miami")
 
 
 def test_walking_path(client, router):

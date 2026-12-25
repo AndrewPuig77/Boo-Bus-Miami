@@ -27,13 +27,13 @@ class Settings(BaseSettings):
     # At about 0.5 GB of pings a day, 11 months is roughly 165-180 GB. 0 keeps everything.
     retention_months: int = 11
 
-    # API: vehicles not heard from in this long are left off the map.
+    # Highway Patrol crash and road reports.
     traffic_reports: bool = False
+    # Vehicles not heard from in this long are left off the map.
     vehicle_max_age_s: int = 1800
 
     # Commute alerts (browser push). Generate a key pair with `python -m app.alerts.keys`;
-    # alerts are switched off while these are empty. The subject tells push services who
-    # runs this sender: a mailto: address or a URL.
+    # alerts are switched off while these are empty.
     vapid_public_key: str = ""
     vapid_private_key: str = ""
     # Who push services can contact: a mailto: address, or an https: site without a path.
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Trip planner place search (OpenStreetMap Nominatim). Its usage policy asks every app
     # to name itself in the User-Agent. Empty URL turns place search off.
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
-    geocoder_user_agent: str = "ghost-bus-miami (+https://github.com/AndrewPuig77/ghost-bus-miami)"
+    geocoder_user_agent: str = "boo-bus-miami (+https://github.com/AndrewPuig77/Boo-Bus-Miami)"
 
     # Walking distances and paths (OSRM, foot profile). The public server allows light use, at
     # most one request a second. Empty goes back to straight-line estimates.
