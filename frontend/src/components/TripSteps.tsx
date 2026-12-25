@@ -4,7 +4,8 @@ import { tr } from "../language";
 import { liveDelay, timing, type Pace } from "../ranking";
 import { GHOST_WARNING_PCT } from "../tripWarnings";
 import { useWalks, walkKey, walkTime } from "../walks";
-import { atTime, RideIcon, WalkDistance, WalkReview } from "./TripChoice";
+import { atTime, RideIcon } from "./TripChoice";
+import { WalkDistance, WalkReview } from "./WalkDetails";
 
 /** A walk's minutes, corrected when its path turns out longer than the planner guessed. */
 function WalkMinutes({

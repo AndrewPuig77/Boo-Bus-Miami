@@ -14,7 +14,8 @@ import { OnBoard } from "./OnBoard";
 import { OpenTrip } from "./OpenTrip";
 import { PlaceField } from "./PlaceField";
 import { SearchStatus } from "./SearchStatus";
-import { AccessChoices, FasterNote, TripControls, TripSummary } from "./TripChoice";
+import { FasterNote, TripSummary } from "./TripChoice";
+import { AccessChoices, TripControls } from "./TripFilters";
 
 interface Props {
   planner: Planner;
