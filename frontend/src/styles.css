@@ -184,11 +184,6 @@ body,
   white-space: nowrap;
 }
 
-.field {
-  display: block;
-  margin-bottom: var(--space-1);
-}
-
 .field__label {
   display: block;
   margin-bottom: var(--space-1);
@@ -362,18 +357,6 @@ body,
 .picker__empty {
   padding: var(--space-2);
   color: var(--muted);
-  font-size: 14px;
-}
-
-.field select {
-  width: 100%;
-  min-height: 40px;
-  padding: var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
   font-size: 14px;
 }
 
@@ -858,13 +841,6 @@ details[open] > .section__title::after {
 .status-bar--warn {
   background: var(--warn-bg);
   color: var(--warn-text);
-}
-
-.status-bar__count {
-  padding-left: 10px;
-  border-left: 1px solid var(--border);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .pulse {
