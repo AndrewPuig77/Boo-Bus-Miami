@@ -19,10 +19,9 @@ from psycopg import sql
 from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip, classify
 from app.detection.geometry import Path
 from app.service_days import VERSION_FOR_DAY, service_day_origin, services_cte
+from app.worker.live_cache import POSITIONS_FEED
 
 log = logging.getLogger(__name__)
-
-VEHICLE_FEED = "gtfs-rt-vehicle-positions"
 
 # A trip is judged this long after its scheduled end, so late buses can still finish.
 FINALIZE_AFTER = timedelta(minutes=60)
@@ -217,7 +216,7 @@ def collection_runs(conn: psycopg.Connection, day: date) -> list[float]:
     rows = conn.execute(
         "SELECT extract(epoch FROM started_at)::float8 FROM ingest_runs "
         "WHERE feed = %s AND ok AND started_at BETWEEN %s AND %s ORDER BY started_at",
-        (VEHICLE_FEED, origin - timedelta(hours=2), origin + timedelta(hours=32)),
+        (POSITIONS_FEED, origin - timedelta(hours=2), origin + timedelta(hours=32)),
     ).fetchall()
     return [r[0] for r in rows]
 

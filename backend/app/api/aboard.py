@@ -20,7 +20,7 @@ from app.service_days import TZ, service_day_origin
 router = APIRouter()
 
 MAX_TRIPS = 60
-# Beyond this, the trip was almost certainly matched to the wrong service day.
+# Beyond this, it's almost certainly a match to the wrong service day, or a bad report.
 MAX_PLAUSIBLE_DELAY_S = 3 * 3600
 # A night trip read as the next day's looks about 24 hours early, not parked at its first stop.
 LONGEST_WAIT_S = 12 * 3600

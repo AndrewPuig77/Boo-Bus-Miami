@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
-from app.api.aboard import lateness
+from app.api.aboard import MAX_PLAUSIBLE_DELAY_S, lateness
 from app.api.disruptions import bus_issues
 from app.api.live import current_vehicles, utcnow
 from app.api.reliability import JUDGED, ROUTE_TOTALS, card, current_service_day, route_names
@@ -98,8 +98,6 @@ LEFT JOIN LATERAL (
 ) p ON true
 """
 
-# Beyond this, the match is almost certainly the wrong service day or a bad report.
-MAX_PLAUSIBLE_DELAY_S = 3 * 3600
 DELAYS_CACHE_S = 15  # the positions feed is polled every 15 seconds
 
 _delays_cache: dict = {"at": None, "body": None}

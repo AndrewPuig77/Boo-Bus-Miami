@@ -31,9 +31,9 @@ from app.api.disruptions import (
     not_moving,
     scheduled_holds,
 )
-from app.api.live import POSITIONS_FEED, live_mode, newest_by_trip
+from app.api.live import live_mode, newest_by_trip
 from app.service_days import TZ, VERSION_FOR_DAY, departures_query, service_day_origin
-from app.worker.live_cache import LATEST_KEY, feed_status_key
+from app.worker.live_cache import LATEST_KEY, POSITIONS_FEED, feed_status_key
 
 log = logging.getLogger(__name__)
 

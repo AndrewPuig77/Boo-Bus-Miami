@@ -17,14 +17,13 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from starlette.datastructures import State
 
-from app.worker.live_cache import LATEST_KEY, UPDATES_CHANNEL
+from app.worker.live_cache import LATEST_KEY, POSITIONS_FEED, UPDATES_CHANNEL
 
 log = logging.getLogger("api.live")
 router = APIRouter()
 
 CLIENT_QUEUE_SIZE = 16
 
-POSITIONS_FEED = "gtfs-rt-vehicle-positions"
 # The worker polls every 15s. A few missed polls is "delayed"; 10 minutes is "down".
 DELAYED_AFTER_S = 90
 DOWN_AFTER_S = 600
