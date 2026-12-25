@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { RollingBus } from "./BooBus";
 import { tr } from "../language";
 import { Shortcuts } from "./HomeAndWork";
-import type { PlanNote, PlanOption, RideLeg } from "../api";
-import { clockTime, minutes, toward } from "../format";
+import type { PlanOption, RideLeg } from "../api";
+import { clockTime, toward } from "../format";
 import { endpointName, type Planner } from "../usePlanner";
 import { Caution } from "./Caution";
 import { LongerWalk } from "./LongerWalk";
 import type { LiveBuses } from "./BusPicker";
 import { OnBoard } from "./OnBoard";
 import { PlaceField } from "./PlaceField";
-import { AccessChoices, FasterNote, ScoreDetails, TripControls, TripSummary } from "./TripChoice";
+import { AccessChoices, FasterNote, TripControls, TripSummary } from "./TripChoice";
 import { defaults, journeyKey, recommendation, timing } from "../ranking";
-import { ghostHeadline, isVeryLate, tripAlerts } from "../tripWarnings";
-import { Steps } from "./TripSteps";
+import { ghostHeadline, isVeryLate } from "../tripWarnings";
+import { SearchStatus } from "./SearchStatus";
+import { OpenTrip } from "./OpenTrip";
 
 interface Props {
   planner: Planner;
@@ -28,27 +28,6 @@ interface Props {
   /** The starting place is being changed. */
   onEditingFrom: (editing: boolean) => void;
 }
-
-const NOTES: Record<PlanNote, string> = {
-  walk: "",
-  no_stops_near_start: tr(
-    "There are no bus stops within a 12-minute walk of where you're starting.",
-    "No hay paradas a 12 minutos a pie de tu origen.",
-  ),
-  no_stops_near_end: tr(
-    "There are no bus stops within a 12-minute walk of where you're going.",
-    "No hay paradas a 12 minutos a pie de tu destino.",
-  ),
-  no_buses: tr(
-    "No buses can get you there in the next 90 minutes. Try again later.",
-    "No hay conexión en los próximos 90 minutos. Inténtalo más tarde.",
-  ),
-  bus_gone: tr(
-    "We can't see your bus right now. It may have finished its trip. Tap Change to choose again.",
-    "No vemos tu autobús ahora. Quizá terminó su viaje. Toca Cambiar para elegir de nuevo.",
-  ),
-  no_schedule: tr("There's no bus schedule for today.", "No hay horario para hoy."),
-};
 
 /** A section that stays closed until it's wanted. */
 function Fold({ title, note, children }: { title: string; note: string; children: ReactNode }) {
@@ -280,91 +259,7 @@ export function TripPlanner({
           )}
         </section>
       )}
-      {state.status === "locating" && (
-        <p className="planner__status">{tr("Finding your location…", "Buscando tu ubicación…")}</p>
-      )}
-      {state.status === "loading" && (
-        <div className="planner__status finding">
-          <p>{tr("Finding trips…", "Buscando viajes…")}</p>
-          <RollingBus />
-        </div>
-      )}
-      {state.status === "error" && (
-        <p className="planner__status planner__status--error" role="alert">
-          {state.message}{" "}
-          <button type="button" className="link-button" onClick={refresh}>
-            {tr("Try again", "Reintentar")}
-          </button>
-        </p>
-      )}
-      {state.status === "done" && state.savedAt !== undefined && (
-        <p className="planner__status planner__status--error" role="status">
-          {tr("No connection. This is the trip saved at", "Sin conexión. Viaje guardado a las")}{" "}
-          {clockTime(state.savedAt)}
-          {tr(", without live bus info.", ", sin datos en vivo.")}{" "}
-          <button type="button" className="link-button" onClick={refresh}>
-            {tr("Try again", "Reintentar")}
-          </button>
-        </p>
-      )}
-      {state.status === "done" &&
-        !state.plan.possibleNoShows?.length &&
-        !state.plan.options.length &&
-        filtered && (
-          <div role="status" className="planner__status no-match">
-            <p>
-              {planner.preferences.accessible
-                ? tr(
-                    "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
-                    "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
-                  )
-                : tr(
-                    "No trips match your filters. Clear them to see every trip.",
-                    "No hay viajes con tus filtros. Quítalos para ver todos los viajes.",
-                  )}
-            </p>
-            {clear}
-          </div>
-        )}
-      {state.status === "done" &&
-        !filtered &&
-        !state.plan.possibleNoShows?.length &&
-        !state.plan.options.length &&
-        (!state.plan.note || state.plan.note === "no_buses") && (
-          <p role="status" className="planner__status">
-            {state.plan.bus
-              ? state.plan.bus.get_off != null
-                ? tr(
-                    "No trip works from that stop. Try “Best stop for this trip”.",
-                    "No hay viaje desde esa parada. Prueba “La mejor parada”.",
-                  )
-                : tr(
-                    "No trip found from the stops your bus has left.",
-                    "No hay viaje desde las paradas que le quedan a tu autobús.",
-                  )
-              : tr(
-                  "No trips leave in the next 90 minutes from stops a short walk away.",
-                  "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
-                )}
-          </p>
-        )}
-      {state.status === "done" && state.plan.note === "walk" && (
-        <p className="planner__status">
-          {tr("It's only about", "Son unos")} {minutes(state.plan.walk_only_s)}{" "}
-          {tr(
-            "on foot, so walking is quicker than waiting for a bus.",
-            "a pie. Caminando llegas antes.",
-          )}
-        </p>
-      )}
-      {state.status === "done" &&
-        !filtered &&
-        state.plan.note &&
-        state.plan.note !== "walk" &&
-        state.plan.note !== "no_buses" && (
-          <p className="planner__status">{NOTES[state.plan.note]}</p>
-        )}
-
+      <SearchStatus planner={planner} filtered={filtered} clear={clear} />
       {state.status === "done" &&
         !state.savedAt &&
         !options.length &&
@@ -422,77 +317,16 @@ export function TripPlanner({
             )}
           </div>
           {opened ? (
-            <article className="card trip trip--open" data-key={expanded}>
-              <div className="trip__head">
-                <TripSummary
-                  option={opened}
-                  best={reference}
-                  lost={lost[journeyKey(opened)]}
-                  view="open"
-                />
-              </div>
-              <div className="trip__body">
-                <strong>
-                  {tr("Trip time", "Duración")} ·{" "}
-                  {minutes((timing(opened).arrive - timing(opened).leave) / 1000)}
-                </strong>
-                {(shownLost ? [] : tripAlerts(opened)).map((n) => (
-                  <p
-                    key={n.text}
-                    className={n.tone === "warn" ? "trip__alert--warn" : "trip__alert--good"}
-                  >
-                    {n.text}
-                  </p>
-                ))}
-                <Steps
-                  option={opened}
-                  from={state.from}
-                  to={state.to}
-                  night={p.night}
-                  pace={p.pace}
-                />
-                <button type="button" className="big-button big-button--main" onClick={onGuide}>
-                  {tr("Start trip guide", "Empezar guía del viaje")}
-                </button>
-                <button type="button" className="big-button" onClick={onShowOnMap}>
-                  {tr("Show on map", "Ver en el mapa")}
-                </button>
-                {(() => {
-                  // Getting on: from here the trip counts down the stops.
-                  const ride = opened.legs.find((l): l is RideLeg => l.type === "bus");
-                  if (state.savedAt || !ride || ride.on_board || ride.live.status !== "tracking")
-                    return null;
-                  return (
-                    <button
-                      type="button"
-                      className="big-button"
-                      onClick={() =>
-                        planner.setFrom({
-                          kind: "bus",
-                          trip_id: ride.trip_id,
-                          route: { ...ride.route, route_type: ride.route_type },
-                          toward: toward(ride),
-                          lat: ride.board.lat,
-                          lon: ride.board.lon,
-                          get_off: ride.alight.sequence,
-                        })
-                      }
-                    >
-                      {ride.route_type === 3
-                        ? tr("I'm on this bus now", "Ya voy en este autobús")
-                        : tr("I'm on this train now", "Ya voy en este tren")}
-                    </button>
-                  );
-                })()}
-                {!state.savedAt &&
-                  opened.legs.some((l) => l.type === "bus" && l.route_type === 3) && (
-                    <button className="saved-row" onClick={onFollow}>
-                      {tr("Follow my bus", "Seguir mi autobús")}
-                    </button>
-                  )}
-                <ScoreDetails option={opened} />
-              </div>
-            </article>
+            <OpenTrip
+              planner={planner}
+              state={state}
+              option={opened}
+              best={reference}
+              lost={shownLost}
+              onGuide={onGuide}
+              onShowOnMap={onShowOnMap}
+              onFollow={onFollow}
+            />
           ) : (
             <>
               {listed.length > 0 && (
