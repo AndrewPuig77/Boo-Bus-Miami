@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
 from app.api.disruptions import metres_between
-from app.api.live import current_vehicles, utcnow
+from app.api.live import current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import current_service_day, route_names
 from app.api.schedule import fetch_all
 from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin
@@ -110,10 +110,9 @@ async def find_bus(request: Request, trip_id: str, now: datetime) -> dict | None
         )
     except RedisError:
         return None
-    running = [v for v in vehicles if v.get("trip_id") == trip_id]
-    if not running:
+    bus = newest_by_trip(vehicles).get(trip_id)
+    if bus is None:
         return None
-    bus = max(running, key=lambda v: v["gps_ts"])
     seen = datetime.fromisoformat(bus["gps_ts"])
 
     best = None
@@ -185,7 +184,11 @@ async def buses(request: Request, trips: str = Query(min_length=1, max_length=20
         )
     except RedisError:
         vehicles = []
-    running = {v["trip_id"]: v.get("stop_id") for v in vehicles if v.get("trip_id") in wanted}
+    running = {
+        trip_id: v.get("stop_id")
+        for trip_id, v in newest_by_trip(vehicles).items()
+        if trip_id in wanted
+    }
     version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": current_service_day(utcnow())})
     if not running or not version:
         return []

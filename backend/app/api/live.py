@@ -95,6 +95,16 @@ async def current_vehicles(redis: Redis, max_age: timedelta) -> list[dict]:
     return vehicles
 
 
+def newest_by_trip(vehicles: list[dict]) -> dict[str, dict]:
+    """The vehicle on each trip. Two can report the same one when one replaces the other."""
+    newest: dict[str, dict] = {}
+    for v in vehicles:
+        trip_id = v.get("trip_id")
+        if trip_id and (trip_id not in newest or v["gps_ts"] > newest[trip_id]["gps_ts"]):
+            newest[trip_id] = v
+    return newest
+
+
 async def snapshot(request_or_ws: Request | WebSocket) -> dict:
     state = request_or_ws.app.state
     max_age = timedelta(seconds=state.settings.vehicle_max_age_s)

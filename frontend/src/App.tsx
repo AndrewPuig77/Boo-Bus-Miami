@@ -27,7 +27,7 @@ import { BusFocus } from "./components/BusFocus";
 import { Guide, SharingButton } from "./components/Guide";
 import { ShareRide } from "./components/ShareRide";
 import { TripFinished } from "./components/TripFinished";
-import { finished, guideSteps, withDelays } from "./guide";
+import { finished, guideSteps, vehicleOn, withDelays } from "./guide";
 import { progressOf } from "./share";
 import { useHere } from "./useHere";
 import { useShare } from "./useShare";
@@ -166,7 +166,7 @@ export default function App() {
   const guiding = stepIndex !== null;
   const chosen = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
   const planOption = useMemo(
-    () => (chosen && guiding ? withDelays(chosen, vehicles.values(), delays) : chosen),
+    () => (chosen && guiding ? withDelays(chosen, [...vehicles.values()], delays) : chosen),
     [chosen, guiding, vehicles, snapshot],
   );
   useEffect(() => planner.hold(guiding), [guiding]);
@@ -179,7 +179,7 @@ export default function App() {
 
   // On the bus already: how many stops until it's time to get off.
   const riding = planRides[0]?.on_board ? planRides[0] : undefined;
-  const ridden = riding && [...vehicles.values()].find((v) => v.trip_id === riding.trip_id);
+  const ridden = riding && vehicleOn(vehicles.values(), riding.trip_id);
   const left =
     riding && plan?.plan.bus
       ? stopsLeft(plan.plan.bus.stops, riding.alight, ridden?.stop_id)
@@ -200,12 +200,12 @@ export default function App() {
     (r) => r.route_type === 3 && Date.parse(r.alight.at) + 1000 * arrivalDelay(r) > serverNow,
   );
   const followPath = useFollowPath(following ? currentRide?.trip_id : undefined);
-  const tracked =
+  const followed =
     following && connection === "live" && currentRide
-      ? Array.from(vehicles.values()).find(
-          (v) => v.trip_id === currentRide.trip_id && serverNow - Date.parse(v.gps_ts) < 180000,
-        )
+      ? vehicleOn(vehicles.values(), currentRide.trip_id)
       : undefined;
+  const tracked =
+    followed && serverNow - Date.parse(followed.gps_ts) < 180000 ? followed : undefined;
 
   const steps = useMemo(
     () => (planOption && plan ? guideSteps(planOption, plan.from, plan.to) : []),
@@ -215,12 +215,7 @@ export default function App() {
   const [arrived, setArrived] = useState(false);
   const here = useHere(!!guideStep && !arrived);
   const awaited =
-    guideStep?.kind === "board"
-      ? [...vehicles.values()]
-          .filter((v) => v.trip_id === guideStep.ride.trip_id)
-          // Two can report the same trip when one replaces the other.
-          .sort((a, b) => Date.parse(b.gps_ts) - Date.parse(a.gps_ts))[0]
-      : undefined;
+    guideStep?.kind === "board" ? vehicleOn(vehicles.values(), guideStep.ride.trip_id) : undefined;
   const share = useShare(
     guideStep && planOption && activeJourney
       ? {

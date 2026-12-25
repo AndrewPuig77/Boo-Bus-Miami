@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
-from app.api.live import current_mode, current_vehicles, utcnow
+from app.api.live import current_mode, current_vehicles, newest_by_trip, utcnow
 from app.api.schedule import ACTIVE_VERSION, fetch_all
 from app.service_days import (
     SERVICE_DOW,
@@ -335,9 +335,7 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
     if mode != "down":
         max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
-            live = {
-                v["trip_id"]: v for v in await current_vehicles(redis, max_age) if v.get("trip_id")
-            }
+            live = newest_by_trip(await current_vehicles(redis, max_age))
         except RedisError:
             mode = "down"
     upcoming: list[dict] = []

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from redis.exceptions import RedisError
 
+from app.api.live import newest_by_trip
 from app.api.schedule import fetch_all
 
 
@@ -94,8 +95,8 @@ def likely_origin(origins, start_secs, now):
 async def bus_issues(state, vehicles, version, origins, now, delays):
     """Ghost buses as {vehicle_id: issue}, and {vehicle_id: trip_id} of buses not moving."""
     fresh = {
-        v["trip_id"]: v
-        for v in vehicles
+        trip_id: v
+        for trip_id, v in newest_by_trip(vehicles).items()
         if "lat" in v
         and "lon" in v
         and timedelta(0) <= now - datetime.fromisoformat(v["gps_ts"]) <= timedelta(seconds=90)

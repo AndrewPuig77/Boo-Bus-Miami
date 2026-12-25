@@ -41,18 +41,29 @@ export function guideSteps(option: PlanOption, from: LatLon, to: LatLon): GuideS
   return steps;
 }
 
+/** The vehicle on a trip. Two can report the same one when one replaces the other. */
+export function vehicleOn<V extends Pick<Vehicle, "trip_id" | "gps_ts">>(
+  vehicles: Iterable<V>,
+  trip_id: string,
+): V | undefined {
+  let newest: V | undefined;
+  for (const v of vehicles)
+    if (v.trip_id === trip_id && !(newest && Date.parse(newest.gps_ts) >= Date.parse(v.gps_ts)))
+      newest = v;
+  return newest;
+}
+
 /** The trip being followed isn't planned again, so its buses' live delays are filled in here. */
 export function withDelays(
   option: PlanOption,
-  vehicles: Iterable<Pick<Vehicle, "trip_id" | "vehicle_id">>,
+  vehicles: Pick<Vehicle, "trip_id" | "vehicle_id" | "gps_ts">[],
   delays: Record<string, number>,
 ): PlanOption {
-  const running = new Map<string, string>();
-  for (const v of vehicles) if (v.trip_id) running.set(v.trip_id, v.vehicle_id);
   return {
     ...option,
     legs: option.legs.map((leg) => {
-      const vehicle_id = leg.type === "bus" ? running.get(leg.trip_id) : undefined;
+      const vehicle_id =
+        leg.type === "bus" ? vehicleOn(vehicles, leg.trip_id)?.vehicle_id : undefined;
       if (leg.type !== "bus" || !vehicle_id || delays[vehicle_id] === undefined) return leg;
       // Only buses heard from lately have a delay, so how old the planned one was no longer counts.
       const live = { ...leg.live, status: "tracking" as const, vehicle_id, gps_age_s: 0 };

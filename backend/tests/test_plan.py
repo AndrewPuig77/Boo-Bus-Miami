@@ -719,6 +719,18 @@ def test_a_late_night_bus_that_stopped_is_flagged(client, schedule, redis_url, m
     assert body["issues"] == {"V": {"trip_id": "TN", "reason": "stopped"}}
 
 
+def test_the_newer_of_two_buses_on_a_trip_counts():
+    now = datetime.fromisoformat("2026-12-07T08:30:00-05:00")
+
+    def bus(vehicle_id, minutes, trip_id="T"):
+        seen = (now - timedelta(minutes=minutes)).isoformat()
+        return {"vehicle_id": vehicle_id, "trip_id": trip_id, "gps_ts": seen}
+
+    new, old, parked = bus("1", 0), bus("9", 20), bus("5", 0, trip_id=None)
+    assert live.newest_by_trip([new, old, parked]) == {"T": new}
+    assert live.newest_by_trip([old, new]) == {"T": new}
+
+
 def test_buses_say_where_they_are_headed(riding, client):
     riding("TA1", "A1", "A2", "08:14", "B2")
     [bus] = client.get("/api/buses", params={"trips": "TA1,TB1"}).json()

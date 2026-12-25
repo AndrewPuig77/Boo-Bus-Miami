@@ -27,7 +27,7 @@ from redis.exceptions import RedisError
 from app.api import aboard, trips, walking
 from app.api.connections import NEIGHBORS, longer_paths
 from app.api.disruptions import metres_between
-from app.api.live import current_mode, current_vehicles, utcnow
+from app.api.live import current_mode, current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
 from app.api.schedule import fetch_all
 from app.service_days import (
@@ -808,7 +808,7 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
         max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
             vehicles = await current_vehicles(redis, max_age)
-            by_trip = {v["trip_id"]: v for v in vehicles if v.get("trip_id")}
+            by_trip = newest_by_trip(vehicles)
             snapshot = await trips.vehicle_delays(request)
             delays = snapshot["delays"]
             issues = snapshot.get("issues", {})
