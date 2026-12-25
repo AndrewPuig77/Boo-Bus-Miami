@@ -27,6 +27,7 @@ from tests.test_gtfs_loader import make_zip
 
 STOPS = {
     **{f"Z{i}": (25.70, -80.30 + i * 0.02) for i in range(5)},
+    **{f"N{i}": (25.60, -80.30 + i * 0.02) for i in range(1, 4)},
     "A1": (25.8000, -80.3000),
     "A2": (25.8000, -80.2800),
     "XA": (25.8000, -80.2600),
@@ -37,6 +38,8 @@ STOPS = {
 }
 TRIPS = {
     **{f"TZ{i}": (f"RZ{i}", [(f"Z{i}", f"08:{i}1"), (f"Z{i + 1}", f"08:{i}7")]) for i in range(4)},
+    # Monday's last trip, early on Tuesday morning.
+    "TN": ("RN", [("N1", "27:00"), ("N2", "27:10"), ("N3", "27:20")]),
     "TA1": ("RA", [("A1", "08:10"), ("A2", "08:15"), ("XA", "08:20")]),
     "TB1": ("RB", [("XB", "08:21"), ("B1", "08:26"), ("B2", "08:31")]),
     "TB2": ("RB", [("XB", "08:30"), ("B1", "08:35"), ("B2", "08:40")]),
@@ -47,7 +50,7 @@ TRIPS = {
 }
 FILES = {
     "routes.txt": "route_id,route_short_name,route_long_name,route_type\n"
-    "RA,10,AY,3\nRB,20,BEE,3\nRC,30,SEA,3\n"
+    "RA,10,AY,3\nRB,20,BEE,3\nRC,30,SEA,3\nRN,40,NIGHT,3\n"
     + "".join(f"RZ{i},Z{i},Link,{1 if i == 1 else 3}\n" for i in range(4)),
     "stops.txt": "stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding\n"
     + "".join(
@@ -578,8 +581,8 @@ def test_a_longer_walk_needs_a_real_path(client, router, monkeypatch):
 def riding(client, monkeypatch):
     """Plan from a bus seen halfway between two stops at a given time."""
 
-    def go(trip, a, b, hm, to, **params):
-        now = datetime.fromisoformat(f"2026-12-07T{hm}:00-05:00")
+    def go(trip, a, b, hm, to, day="2026-12-07", **params):
+        now = datetime.fromisoformat(f"{day}T{hm}:00-05:00")
         bus = {"vehicle_id": "9", "gps_ts": now.isoformat(), "trip_id": trip, "stop_id": b}
         bus |= {k: (STOPS[a][i] + STOPS[b][i]) / 2 for i, k in enumerate(("lat", "lon"))}
 
@@ -652,6 +655,32 @@ def test_on_a_bus_that_is_gone(riding, client):
     gone = riding("TA1", "A1", "A2", "08:14", "B2", on_trip="other")
     assert gone["note"] == "bus_gone" and gone["options"] == []
     assert client.get("/api/plan", params=END).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "a, b, hm, arrive",
+    [
+        ("N1", "N1", "02:55", "03:20"),  # waiting to leave
+        ("N1", "N1", "03:04", "03:24"),  # leaving 4 minutes late
+        ("N1", "N2", "03:09", "03:24"),  # on its way to the second stop
+    ],
+)
+def test_on_a_night_bus_from_the_day_before(riding, a, b, hm, arrive):
+    body = riding("TN", a, b, hm, "N3", day="2026-12-08")
+    [option] = body["options"]
+    late = option["legs"][0]["live"]["delay_s"]
+    due = datetime.fromisoformat(option["legs"][0]["alight"]["at"]) + timedelta(seconds=late)
+    assert due == datetime.fromisoformat(f"2026-12-08T{arrive}:00-05:00")
+    assert body["bus"]["stops"][-1]["at"] == due.isoformat()
+
+
+def test_a_late_night_bus_is_not_called_on_time():
+    # Its first stop was due at 27:00 on Monday, and it is still there at 3:12 on Tuesday.
+    bus = {"gps_ts": "2026-12-08T03:12:00-05:00", "lat": 25.6, "lon": -80.28}
+    row = {"sequence": 1, "arr": 97200, "dep": 97200, "starting": True}
+    row |= {"prev_sequence": None, "lat": 25.6, "lon": -80.28}
+    days = [trips.service_day_origin(datetime(2026, 12, d).date()) for d in (8, 7)]
+    assert trips.estimate_delay(bus, [row], days) == 12 * 60
 
 
 def test_buses_say_where_they_are_headed(riding, client):
