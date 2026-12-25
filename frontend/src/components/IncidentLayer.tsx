@@ -25,10 +25,9 @@ const laneText: Record<string, string> = {
   "NO ROADBLOCK": tr("No blockage reported", "Sin bloqueo reportado"),
   "UNK ROADBLOCK": tr("Blockage unknown", "Se desconoce si hay bloqueo"),
 };
-export function IncidentLayer({ now, sample }: { now: number; sample?: Incident[] }) {
+export function IncidentLayer({ now }: { now: number }) {
   const [events, setEvents] = useState<Incident[]>([]);
   useEffect(() => {
-    if (sample) return;
     const controller = new AbortController();
     const load = () =>
       fetchIncidents(controller.signal)
@@ -40,10 +39,10 @@ export function IncidentLayer({ now, sample }: { now: number; sample?: Incident[
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [sample]);
+  }, []);
   return (
     <>
-      {(sample ?? events).map((e) => {
+      {events.map((e) => {
         const age = now - Date.parse(e.reported_at);
         if (!(age >= 0 && age <= 7200000)) return null;
         const title = titles[e.kind];
@@ -67,17 +66,13 @@ export function IncidentLayer({ now, sample }: { now: number; sample?: Incident[
                   {tr("Reported at ", "Reportado a las ")}
                   {clockTime(e.reported_at)}
                 </small>
-                {sample ? (
-                  <small>{tr("Simulated incident", "Incidente simulado")}</small>
-                ) : (
-                  <a
-                    href="https://trafficincidents.flhsmv.gov/SmartWebClient/CadView.aspx"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Florida Highway Patrol ↗
-                  </a>
-                )}
+                <a
+                  href="https://trafficincidents.flhsmv.gov/SmartWebClient/CadView.aspx"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Florida Highway Patrol ↗
+                </a>
               </div>
             </Popup>
           </Marker>

@@ -2244,8 +2244,8 @@ details[open] > .section__title::after {
 :root { --text-zoom:1; }
 :root[data-text="large"] { --text-zoom:1.25; }
 :root[data-text="largest"] { --text-zoom:1.5; }
-.panel__content > *, .demo-zoom { zoom:var(--text-zoom); }
-.panel__content .place-map, .demo-zoom .leaflet-container { zoom:calc(1 / var(--text-zoom)); }
+.panel__content > * { zoom:var(--text-zoom); }
+.panel__content .place-map { zoom:calc(1 / var(--text-zoom)); }
 :root[data-text="large"] .dock button { font-size:14px; }
 :root[data-text="largest"] .dock button { font-size:15px; }
 :root[data-text="largest"] .trip-clock { flex-direction:column; align-items:flex-start; }
