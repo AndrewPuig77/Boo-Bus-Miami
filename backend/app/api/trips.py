@@ -14,11 +14,11 @@ from app.api.aboard import lateness
 from app.api.disruptions import bus_issues
 from app.api.live import current_vehicles, utcnow
 from app.api.reliability import JUDGED, ROUTE_TOTALS, card, current_service_day, route_names
-from app.api.schedule import fetch_all
+from app.api.schedule import fetch_all, version_for_day
 from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip, has_started, locate_stops
 from app.detection.geometry import Path
 from app.detection.job import PING_LEAD, PING_TRAIL
-from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin
+from app.service_days import TZ, service_day_origin
 
 router = APIRouter()
 
@@ -146,14 +146,14 @@ async def vehicle_delays(request: Request) -> dict:
     vehicles = [v for v in fleet if v.get("stop_id")]
 
     today = current_service_day(now)
-    version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": today})
+    version = await version_for_day(state.pool, today)
     rows: dict[str, list[dict]] = {}
-    if vehicles and version:
+    if vehicles and version is not None:
         for r in await fetch_all(
             state.pool,
             STOP_SCHEDULE,
             {
-                "v": version[0]["id"],
+                "v": version,
                 "vehicles": [v["vehicle_id"] for v in vehicles],
                 "trips": [v["trip_id"] for v in vehicles],
                 "stops": [v["stop_id"] for v in vehicles],
@@ -171,8 +171,8 @@ async def vehicle_delays(request: Request) -> dict:
             delays[v["vehicle_id"]] = delay
 
     issues, slow = (
-        await bus_issues(state, fleet, version[0]["id"], origins, now, delays)
-        if version
+        await bus_issues(state, fleet, version, origins, now, delays)
+        if version is not None
         else ({}, {})
     )
     body = {
@@ -198,12 +198,12 @@ async def trip(request: Request, trip_id: str) -> dict:
     found = await fetch_all(pool, TRIP_DAY, (trip_id, today - timedelta(days=1), today))
     day = found[0]["service_date"] if found else today
 
-    version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
-    info = await fetch_all(pool, TRIP, (version[0]["id"], trip_id)) if version else []
+    version = await version_for_day(pool, day)
+    info = await fetch_all(pool, TRIP, (version, trip_id)) if version is not None else []
     if not info:
         raise HTTPException(404, "unknown trip")
     info = info[0]
-    rows = await fetch_all(pool, TRIP_STOPS, (version[0]["id"], trip_id))
+    rows = await fetch_all(pool, TRIP_STOPS, (version, trip_id))
 
     # Scheduled times as unix seconds; the first stop is judged on departure, the rest on
     # arrival, exactly as in detection.
@@ -306,12 +306,12 @@ async def ride_path(
     `from` and `to` are the stops' places in the trip, since a loop can pass a stop twice.
     """
     pool = request.app.state.pool
-    version = await fetch_all(pool, VERSION_FOR_DAY, {"day": current_service_day(utcnow())})
-    info = await fetch_all(pool, TRIP, (version[0]["id"], trip_id)) if version else []
+    version = await version_for_day(pool, current_service_day(utcnow()))
+    info = await fetch_all(pool, TRIP, (version, trip_id)) if version is not None else []
     shape = info[0]["shape"] if info else None
     if not shape or len(shape["coordinates"]) < 2:
         raise HTTPException(404, "no path for this trip")
-    rows = await fetch_all(pool, TRIP_STOPS, (version[0]["id"], trip_id))
+    rows = await fetch_all(pool, TRIP_STOPS, (version, trip_id))
     stops = [StopTime(r["stop_sequence"], r["stop_id"], r["lon"], r["lat"], 0) for r in rows]
     path = Path([tuple(c) for c in shape["coordinates"]])
     along = {s.sequence: a for s, a in zip(stops, locate_stops(path, stops), strict=True)}

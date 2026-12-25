@@ -23,8 +23,7 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from app.api.aboard import STOPS, TRIP, find_bus
 from app.api.live import current_mode, utcnow
 from app.api.reliability import current_service_day, route_names
-from app.api.schedule import fetch_all
-from app.service_days import VERSION_FOR_DAY
+from app.api.schedule import fetch_all, version_for_day
 
 router = APIRouter()
 
@@ -144,10 +143,10 @@ async def create(request: Request, share: NewShare) -> dict:
     if share.state.ride >= len(share.rides):
         raise HTTPException(422, "no such ride")
     pool = request.app.state.pool
-    version = await fetch_all(pool, VERSION_FOR_DAY, {"day": current_service_day(now)})
-    if not version:
+    version = await version_for_day(pool, current_service_day(now))
+    if version is None:
         raise HTTPException(503, "no timetable")
-    rides = [await ride_info(pool, version[0]["id"], r) for r in share.rides]
+    rides = [await ride_info(pool, version, r) for r in share.rides]
     names = await route_names(pool, [r["route_id"] for r in rides])
     for r in rides:
         r["route"] = names.get(r["route_id"], {"route_id": r["route_id"]})

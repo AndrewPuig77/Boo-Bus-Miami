@@ -29,12 +29,11 @@ from app.api.connections import NEIGHBORS, longer_paths
 from app.api.disruptions import metres_between
 from app.api.live import current_mode, current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import ROUTE_TOTALS, card, current_service_day, route_names
-from app.api.schedule import fetch_all
+from app.api.schedule import fetch_all, version_for_day
 from app.service_days import (
     SERVICE_DOW,
     TZ,
     UNUSUAL_DAYS,
-    VERSION_FOR_DAY,
     service_day_origin,
     services_cte,
     unusual_params,
@@ -506,10 +505,9 @@ async def plan_day(
 
     With `bus`, the rider is already on it, and `start` is only where it is now.
     """
-    version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
-    if not version:
+    v = await version_for_day(pool, day)
+    if v is None:
         return {"options": [], "note": "no_schedule"}
-    v = version[0]["id"]
     if bus:
         origin_stops = [{"stop_id": bus["last"]["stop_id"], "walk_s": 0}]
     else:

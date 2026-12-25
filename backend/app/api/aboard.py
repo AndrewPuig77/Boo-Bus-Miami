@@ -14,8 +14,8 @@ from redis.exceptions import RedisError
 from app.api.disruptions import metres_between
 from app.api.live import current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import current_service_day, route_names
-from app.api.schedule import fetch_all
-from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin
+from app.api.schedule import fetch_all, version_for_day
+from app.service_days import TZ, service_day_origin
 
 router = APIRouter()
 
@@ -119,14 +119,14 @@ async def find_bus(request: Request, trip_id: str, now: datetime) -> dict | None
     today = now.astimezone(TZ).date()
     # Just after midnight a trip can still belong to yesterday's service day.
     for day in (today, today - timedelta(days=1)):
-        version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": day})
-        if not version:
+        version = await version_for_day(state.pool, day)
+        if version is None:
             continue
-        stops = await fetch_all(state.pool, STOPS, (version[0]["id"], trip_id))
+        stops = await fetch_all(state.pool, STOPS, (version, trip_id))
         origin = service_day_origin(day)
         spot = progress(bus, stops, (seen - origin).total_seconds())
         if spot and (best is None or abs(spot[1]) < abs(best["late"])):
-            best = {"day": day, "v": version[0]["id"], "stops": stops}
+            best = {"day": day, "v": version, "stops": stops}
             best |= {"origin": origin, "last": spot[0], "late": spot[1]}
     if best is None or abs(best["late"]) > MAX_PLAUSIBLE_DELAY_S:
         return None
@@ -189,9 +189,7 @@ async def buses(request: Request, trips: str = Query(min_length=1, max_length=20
         for trip_id, v in newest_by_trip(vehicles).items()
         if trip_id in wanted
     }
-    version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": current_service_day(utcnow())})
-    if not running or not version:
+    version = await version_for_day(state.pool, current_service_day(utcnow()))
+    if not running or version is None:
         return []
-    return await fetch_all(
-        state.pool, HEADED, (list(running), list(running.values()), version[0]["id"])
-    )
+    return await fetch_all(state.pool, HEADED, (list(running), list(running.values()), version))
