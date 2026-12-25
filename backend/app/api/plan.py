@@ -53,6 +53,8 @@ WALK_STOPS = 12  # nearest stops considered at each end
 MAX_WALK_S = 3600
 FAR_STOPS = 24
 TOO_CLOSE_M = 400  # closer than this, walking beats waiting for a bus
+# The hour by which yesterday's last trips are over: some start after 4am and end near 6.
+LATE_TRIPS_UNTIL = 6
 
 TRANSFER_RADIUS_M = 250  # how far you'd walk between two buses
 MIN_TRANSFER_S = 120  # time to get off one bus and be ready for the next
@@ -970,9 +972,9 @@ async def plan(
 
     pool = request.app.state.pool
     local_now = now.astimezone(TZ)
-    # Before 4am, yesterday's late-night trips are still running.
+    # Early in the morning, yesterday's late-night trips are still running.
     days = [bus["day"] if bus else local_now.date()]
-    if not bus and local_now.hour < 4:
+    if not bus and local_now.hour < LATE_TRIPS_UNTIL:
         days.insert(0, local_now.date() - timedelta(days=1))
     options: list[dict] = []
     note = None

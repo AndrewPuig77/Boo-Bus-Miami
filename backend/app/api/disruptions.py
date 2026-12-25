@@ -86,7 +86,12 @@ def not_moving(vehicle, points, now, start, holds, ends):
     ) and stationary_bus(vehicle, points, now, start, holds, NOT_MOVING_WINDOW)
 
 
-async def bus_issues(state, vehicles, version, origin, now, delays):
+def likely_origin(origins, start_secs, now):
+    """The service day a running trip most likely belongs to: the one it starts closest to now."""
+    return min(origins, key=lambda o: abs(now - o - timedelta(seconds=start_secs or 0)))
+
+
+async def bus_issues(state, vehicles, version, origins, now, delays):
     """Ghost buses as {vehicle_id: issue}, and {vehicle_id: trip_id} of buses not moving."""
     fresh = {
         v["trip_id"]: v
@@ -113,16 +118,17 @@ async def bus_issues(state, vehicles, version, origin, now, delays):
     for row in rows:
         traces.setdefault((row["vehicle_id"], row["trip_id"]), []).append(row)
     issues, slow = {}, {}
+    days = [likely_origin(origins, s["start_secs"], now) for s in schedules]
     keys = [
         f"ghost:{origin.date()}:{s['trip_id']}:{fresh[s['trip_id']]['vehicle_id']}"
-        for s in schedules
+        for s, origin in zip(schedules, days, strict=True)
     ]
     try:
         prior = await state.redis.mget(keys)
     except RedisError:
         prior = [None] * len(keys)
     updates = state.redis.pipeline(transaction=False)
-    for s, key, old in zip(schedules, keys, prior, strict=True):
+    for s, origin, key, old in zip(schedules, days, keys, prior, strict=True):
         tid = s["trip_id"]
         v = fresh[tid]
         vid = v["vehicle_id"]

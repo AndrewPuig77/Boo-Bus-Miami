@@ -18,7 +18,7 @@ from app.api.schedule import fetch_all
 from app.detection.analyze import Ping, StopTime, TripTrack, analyze_trip, has_started, locate_stops
 from app.detection.geometry import Path
 from app.detection.job import PING_LEAD, PING_TRAIL
-from app.service_days import VERSION_FOR_DAY, service_day_origin
+from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin
 
 router = APIRouter()
 
@@ -161,7 +161,9 @@ async def vehicle_delays(request: Request) -> dict:
         ):
             rows.setdefault(r["vehicle_id"], []).append(r)
 
-    origins = [service_day_origin(today), service_day_origin(today - timedelta(days=1))]
+    # A trip can belong to yesterday's service day until it ends, hours after midnight.
+    local_today = now.astimezone(TZ).date()
+    origins = [service_day_origin(local_today - timedelta(days=n)) for n in (0, 1)]
     delays = {}
     for v in vehicles:
         delay = estimate_delay(v, rows.get(v["vehicle_id"], []), origins)
@@ -169,7 +171,7 @@ async def vehicle_delays(request: Request) -> dict:
             delays[v["vehicle_id"]] = delay
 
     issues, slow = (
-        await bus_issues(state, fleet, version[0]["id"], origins[0], now, delays)
+        await bus_issues(state, fleet, version[0]["id"], origins, now, delays)
         if version
         else ({}, {})
     )
