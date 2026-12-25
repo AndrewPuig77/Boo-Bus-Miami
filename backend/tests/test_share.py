@@ -173,3 +173,11 @@ def test_it_ends_by_itself(site, redis_url):
 )
 def test_refused(site, wrong, status):
     assert start(site, **wrong).status_code == status
+
+
+def test_a_link_is_never_made_already_expired(site, monkeypatch):
+    monkeypatch.setattr(share, "KEEP_AFTER_ARRIVAL", timedelta(minutes=90))
+    site.clock("10:10")  # the trip should end at 8:41
+    assert start(site).status_code == 201
+    site.clock("10:11")
+    assert start(site).status_code == 422

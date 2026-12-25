@@ -139,7 +139,7 @@ async def ride_info(pool, version: int, ride: Ride) -> dict:
 @router.post("/api/shares", status_code=201)
 async def create(request: Request, share: NewShare) -> dict:
     now = utcnow()
-    if share.arrive_at > now + MAX_TRIP or share.arrive_at < now - KEEP_AFTER_ARRIVAL:
+    if share.arrive_at > now + MAX_TRIP or share.arrive_at <= now - KEEP_AFTER_ARRIVAL:
         raise HTTPException(422, "this trip can't be shared")
     if share.state.ride >= len(share.rides):
         raise HTTPException(422, "no such ride")
