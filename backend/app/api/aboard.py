@@ -22,6 +22,8 @@ router = APIRouter()
 MAX_TRIPS = 60
 # Beyond this, the trip was almost certainly matched to the wrong service day.
 MAX_PLAUSIBLE_DELAY_S = 3 * 3600
+# A night trip read as the next day's looks about 24 hours early, not parked at its first stop.
+LONGEST_WAIT_S = 12 * 3600
 
 TRIP = """
 SELECT t.route_id, t.direction_id, t.headsign, r.route_type
@@ -67,8 +69,8 @@ def lateness(bus: dict, a: dict | None, b: dict, secs: float, starting: bool) ->
         share = behind / (behind + left) if behind + left else 0
         due = a["dep"] + share * (b["arr"] - a["dep"])
     late = round(secs - due)
-    # Waiting to start is not early.
-    return max(0, late) if starting else late
+    # Waiting to start is not early, unless it's by so much that this is the wrong day.
+    return max(0, late) if starting and late > -LONGEST_WAIT_S else late
 
 
 def progress(bus: dict, stops: list[dict], secs: float) -> tuple[int, int] | None:

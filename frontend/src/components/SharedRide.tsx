@@ -73,6 +73,8 @@ function useShared(id: string): { seen: Seen | null; ended: boolean; failed: boo
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const view = (await response.json()) as SharedView;
+        // Phones often type names in lower case.
+        if (view.name) view.name = capital(view.name);
         if (done) return;
         setSeen({ view, at: Date.now() });
         setFailed(false);
@@ -315,8 +317,8 @@ function signalNote(signal: BusSignal, view: SharedView, since: number): string 
   if (signal === "unseen")
     return view.phase === "riding"
       ? tr(
-          `${bus} has no GPS signal right now. This happens often. Times are from the schedule.`,
-          `${bus} no tiene señal GPS ahora. Pasa a menudo. Las horas son del horario.`,
+          `We can't see ${rideName(leg.route, leg.route_type)} right now. It may have finished its run or lost its GPS signal. Times are from the schedule.`,
+          `No vemos ${rideName(leg.route, leg.route_type)} ahora. Quizás terminó su recorrido o perdió la señal GPS. Las horas son del horario.`,
         )
       : tr(`${bus} isn't on the map yet.`, `${bus} aún no aparece en el mapa.`);
   if (signal === "no_data")
@@ -332,13 +334,17 @@ function Card({ seen, failed, now }: { seen: Seen; failed: boolean; now: number 
   const serverNow = Date.parse(view.server_time) + since * 1000;
   const signal = busSignal(view, since);
   const { title, note } = words(view, serverNow);
+  // Nothing is still coming, so the bus and its signal no longer matter.
+  const overdue = situation(view, serverNow) === "overdue";
   const lost = failed && since > OUT_OF_TOUCH_S;
   const trouble = lost
     ? tr(
         `Can't update right now. This is from ${formatAge(since)}. Trying again…`,
         `No se puede actualizar ahora. Esto es de ${formatAge(since)}. Reintentando…`,
       )
-    : signalNote(signal, view, since);
+    : overdue
+      ? undefined
+      : signalNote(signal, view, since);
   const to = view.destination?.name && tidyName(view.destination.name);
   if (view.phase === "arrived")
     return (
@@ -361,12 +367,16 @@ function Card({ seen, failed, now }: { seen: Seen; failed: boolean; now: number 
       {note && <p>{note}</p>}
       {trouble && <p className="shared__note">{trouble}</p>}
       <p>
-        {to
-          ? tr(`Should be at ${to} about`, `Llegaría a ${to} a las`)
-          : tr("Should arrive about", "Llegaría a las")}
+        {overdue
+          ? to
+            ? tr(`Was expected at ${to} about`, `Se esperaba en ${to} a las`)
+            : tr("Was expected about", "Se esperaba a las")
+          : to
+            ? tr(`Should be at ${to} about`, `Llegaría a ${to} a las`)
+            : tr("Should arrive about", "Llegaría a las")}
         <strong className="shared__time">{clockTime(view.arrive_at)}</strong>
       </p>
-      {view.tight && (
+      {view.tight && !overdue && (
         <p>
           {tr(
             "The next bus may leave first, so this time could change.",
@@ -374,7 +384,7 @@ function Card({ seen, failed, now }: { seen: Seen; failed: boolean; now: number 
           )}
         </p>
       )}
-      {view.phase !== "last_walk" && (
+      {view.phase !== "last_walk" && !overdue && (
         <ol className="shared__rides">
           {view.rides.slice(view.ride).map((r, i) => (
             <li key={r.trip_id}>
@@ -390,7 +400,7 @@ function Card({ seen, failed, now }: { seen: Seen; failed: boolean; now: number 
           ))}
         </ol>
       )}
-      {signal === "live" && view.bus && !lost && (
+      {signal === "live" && view.bus && !lost && !overdue && (
         <small>
           {tr("Bus seen ", "Autobús visto ")}
           {formatAge(view.bus.gps_age_s + since)}
