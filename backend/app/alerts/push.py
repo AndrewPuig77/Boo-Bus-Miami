@@ -68,6 +68,10 @@ def make_sender(settings: Settings) -> Sender | None:
             if status in (404, 410):
                 return False  # the browser unsubscribed or the subscription expired
             log.warning("push failed (%s): %s", status, exc)
+        except (OSError, ValueError, LookupError) as exc:
+            # The push service can't be reached, or the browser's keys are malformed. One
+            # subscription's trouble must not stop everyone else's alerts.
+            log.warning("push failed: %r", exc)
         return True
 
     return send

@@ -36,7 +36,8 @@ class Settings(BaseSettings):
     # runs this sender: a mailto: address or a URL.
     vapid_public_key: str = ""
     vapid_private_key: str = ""
-    vapid_subject: str = "https://github.com/AndrewPuig77/ghost-bus-miami"
+    # Who push services can contact: a mailto: address, or an https: site without a path.
+    vapid_subject: str = "mailto:AndrewPuig77@users.noreply.github.com"
 
     # Trip planner place search (OpenStreetMap Nominatim). Its usage policy asks every app
     # to name itself in the User-Agent. Empty URL turns place search off.

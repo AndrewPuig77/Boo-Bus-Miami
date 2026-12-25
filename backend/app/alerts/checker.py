@@ -117,6 +117,8 @@ class AlertChecker:
                 )
                 if self.claim(alert["id"], trip, kind):
                     sent += self.notify(alert, trip, kind, following)
+                    # Saved one by one: a later failure must not send this one again.
+                    self.conn.commit()
         self.conn.commit()
         return sent
 
