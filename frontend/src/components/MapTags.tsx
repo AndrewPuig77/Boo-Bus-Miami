@@ -1,16 +1,15 @@
 import { divIcon } from "leaflet";
 import { Marker } from "react-leaflet";
 
+import type { Pt } from "../api";
+import { escapeHtml } from "../format";
 import { around, placeTags } from "../journey";
 import { useMapMoves } from "./MapArrows";
 
-type Pt = [number, number];
 export interface PlaceTag {
   at: Pt;
   text: string;
 }
-
-const safe = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Words beside a trip's key places, most important first, wherever they fit. */
 export function MapTags({ tags, avoid }: { tags: PlaceTag[]; avoid: Pt[] }) {
@@ -49,7 +48,7 @@ export function MapTags({ tags, avoid }: { tags: PlaceTag[]; avoid: Pt[] }) {
           position={map.containerPointToLatLng([spot.x, spot.y])}
           icon={divIcon({
             className: "map-tag",
-            html: `<span style="width:${spot.width}px">${safe(tags[i].text)}</span>`,
+            html: `<span style="width:${spot.width}px">${escapeHtml(tags[i].text)}</span>`,
             iconSize: [spot.width, spot.height],
             iconAnchor: [0, 0],
           })}

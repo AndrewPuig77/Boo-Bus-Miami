@@ -1,157 +1,21 @@
-import {
-  clockTime,
-  delayText,
-  capital,
-  rideName,
-  routeName,
-  tidyName,
-  type LatLon,
-  type PlanOption,
-  type RideLeg,
-} from "../api";
+import type { PlanOption, RideLeg } from "../api";
+import { capital, clockTime, delayText, rideName, routeName, stopName } from "../format";
 import { tr } from "../language";
 import {
   arrivalDelay,
   delay,
   liveDelay,
+  reliability,
+  share,
+  timing,
   transfers,
+  tripReasons,
   walkMinutes,
+  weights,
   type Lost,
   type Priority,
-  share,
-  streetStop,
-  timing,
-  reliability,
-  tripReasons,
-  weights,
-  type Pace,
 } from "../ranking";
-import type { Planner } from "../usePlanner";
-import { feetOrMiles, noPath, useWalks, walkKey } from "../walks";
-import { ModeIcon, isTrain } from "./ModeIcon";
-
-export function AccessChoices({ planner }: { planner: Planner }) {
-  const p = planner.preferences;
-  return (
-    <fieldset className="journey access-choices">
-      <legend>{tr("Transit & accessibility", "Transporte y accesibilidad")}</legend>
-      {(["bus", "metro"] as const).map((mode) => (
-        <label key={mode}>
-          <input
-            type="checkbox"
-            checked={p.transit === mode}
-            onChange={(e) =>
-              planner.changePreferences({ ...p, transit: e.target.checked ? mode : "all" })
-            }
-          />
-          {mode === "bus"
-            ? tr("Buses only", "Solo autobuses")
-            : tr("Metrorail only", "Solo Metrorail")}
-        </label>
-      ))}
-      <label>
-        <input
-          type="checkbox"
-          checked={p.accessible}
-          onChange={(e) => planner.changePreferences({ ...p, accessible: e.target.checked })}
-        />
-        {tr("Wheelchair access", "Acceso en silla de ruedas")}
-      </label>
-      {p.accessible && (
-        <small>
-          {tr(
-            "Only vehicles and stops marked accessible. Walking paths and elevator service are unverified.",
-            "Solo vehículos y paradas marcados como accesibles. No se verifican los caminos ni el servicio de ascensores.",
-          )}
-        </small>
-      )}
-    </fieldset>
-  );
-}
-
-export function TripControls({ planner }: { planner: Planner }) {
-  const p = planner.preferences;
-  const change = planner.changePreferences;
-  return (
-    <fieldset className="journey">
-      <legend>{tr("Trip preferences", "Preferencias de viaje")}</legend>
-      <label>
-        <input
-          type="checkbox"
-          checked={p.walk > 0}
-          onChange={(e) => change({ ...p, walk: e.target.checked ? 15 : 0, night: false })}
-        />
-        {tr("Allow walking", "Permitir caminar")}
-      </label>
-      {p.walk > 0 && (
-        <>
-          <label>
-            {tr("Total walk limit", "Máximo a pie")}
-            <select value={p.walk} onChange={(e) => change({ ...p, walk: Number(e.target.value) })}>
-              {[5, 10, 15, 20, 25, 30, 35, 45, 60].map((n) => (
-                <option key={n} value={n}>
-                  {n} min
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {tr("Walking speed", "Velocidad al caminar")}
-            <select value={p.pace} onChange={(e) => change({ ...p, pace: e.target.value as Pace })}>
-              <option value="slow">{tr("Slow", "Lenta")}</option>
-              <option value="normal">{tr("Normal", "Normal")}</option>
-              <option value="fast">{tr("Fast", "Rápida")}</option>
-            </select>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={p.night}
-              onChange={(e) => change({ ...p, night: e.target.checked, priority: "reliable" })}
-            />
-            {tr("Traveling at night", "Viajo de noche")}
-          </label>
-          <small>
-            {tr(
-              "Shows the most reliable trips first, then the ones with less walking.",
-              "Muestra primero los viajes más confiables y luego los que piden caminar menos.",
-            )}
-          </small>
-          {p.night && (
-            <small>
-              {tr(
-                "Check crossings and lighting before leaving. Street names identify stops only. Lighting is unverified.",
-                "Revisa los cruces y la iluminación antes de salir. Los nombres de calles solo identifican paradas. Iluminación sin verificar.",
-              )}
-            </small>
-          )}
-        </>
-      )}
-      {p.walk === 0 && (
-        <small>
-          {tr(
-            "Only stops at your exact endpoints and same-location transfers.",
-            "Solo paradas en los puntos elegidos y conexiones en el mismo lugar.",
-          )}
-        </small>
-      )}
-      <label>
-        <input
-          type="checkbox"
-          checked={p.roomy}
-          onChange={(e) => change({ ...p, roomy: e.target.checked })}
-        />
-        {tr("More time to change buses", "Más tiempo para cambiar de autobús")}
-      </label>
-      <small>
-        {tr(
-          "Skips rushed connections. Trips may take longer.",
-          "Evita las conexiones apuradas. El viaje puede tardar más.",
-        )}
-      </small>
-    </fieldset>
-  );
-}
+import { isMetrorail, isTrain, ModeIcon } from "./ModeIcon";
 
 /** The ride's number, edged in its route's color like its label and line on the map. */
 export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }) {
@@ -159,7 +23,7 @@ export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }
   const mode =
     leg.route_type === 0
       ? "Metromover"
-      : leg.route_type === 1 || leg.route_type === 2
+      : isMetrorail(leg.route_type)
         ? "Metrorail"
         : tr("Bus", "Autobús");
   const label = routeName(leg.route);
@@ -178,9 +42,7 @@ export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }
 
 export function atTime(iso: string, leg: RideLeg) {
   return clockTime(
-    new Date(
-      Date.parse(iso) + (iso === leg.alight.at ? arrivalDelay(leg) : delay(leg)) * 1000,
-    ).toISOString(),
+    Date.parse(iso) + (iso === leg.alight.at ? arrivalDelay(leg) : delay(leg)) * 1000,
   );
 }
 
@@ -375,7 +237,7 @@ export function TripSummary({
             </>
           ) : (
             <>
-              {tr("Leave", "Salida")} <b>{clockTime(new Date(leave).toISOString())}</b>
+              {tr("Leave", "Salida")} <b>{clockTime(leave)}</b>
             </>
           )}
         </span>
@@ -383,13 +245,12 @@ export function TripSummary({
           {rides.at(-1)?.forecast?.adjustment_s
             ? tr("Arrive about", "Llegada aprox.")
             : tr("Arrive", "Llegada")}{" "}
-          <b>{clockTime(new Date(arrive).toISOString())}</b>
+          <b>{clockTime(arrive)}</b>
         </span>
       </span>
       {rides[0]?.on_board && (
         <span className="get-off">
-          {tr("Get off at", "Baja en")}{" "}
-          <b>{rides[0].alight.name ? tidyName(rides[0].alight.name) : rides[0].alight.stop_id}</b>
+          {tr("Get off at", "Baja en")} <b>{stopName(rides[0].alight)}</b>
         </span>
       )}
       {rides.map((leg, i) => (
@@ -428,7 +289,7 @@ export function FasterNote({ option }: { option: PlanOption }) {
       </p>
     );
   const [some, all] = share(weak.missed);
-  const backup = clockTime(new Date(arrive + weak.gap * 1000).toISOString());
+  const backup = clockTime(arrive + weak.gap * 1000);
   return (
     <p className="faster-note">
       <strong>
@@ -448,51 +309,6 @@ export function FasterNote({ option }: { option: PlanOption }) {
       <b>{backup}</b>
       {backup.endsWith(".") ? "" : "."}
     </p>
-  );
-}
-
-/** How far a walk really is, once its path is known. */
-export function WalkDistance({ from, to }: { from: LatLon; to: LatLon }) {
-  const walk = useWalks([{ from, to }]).get(walkKey({ from, to }));
-  return walk ? <span className="steps__time"> · {feetOrMiles(walk.distance_m)}</span> : null;
-}
-
-/** What the map can't show. Google Maps is only for a walk we have no path for. */
-export function WalkReview({
-  from,
-  to,
-  night,
-}: {
-  from: LatLon;
-  to: LatLon & { name?: string | null };
-  night: boolean;
-}) {
-  useWalks([{ from, to }]);
-  const url =
-    "https://www.google.com/maps/dir/?api=1&travelmode=walking&origin=" +
-    from.lat +
-    "," +
-    from.lon +
-    "&destination=" +
-    to.lat +
-    "," +
-    to.lon;
-  return (
-    <div>
-      {night && streetStop(to.name) && (
-        <span>
-          {tr(
-            "Avenue or boulevard stop · check the crossing.",
-            "Parada en avenida o bulevar · revisa el cruce.",
-          )}{" "}
-        </span>
-      )}
-      {noPath({ from, to }) && (
-        <a className="walk-review" href={url} target="_blank" rel="noreferrer">
-          {tr("See this walk in Google Maps", "Ver esta caminata en Google Maps")} ↗
-        </a>
-      )}
-    </div>
   );
 }
 

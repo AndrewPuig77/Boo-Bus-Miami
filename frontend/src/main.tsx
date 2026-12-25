@@ -1,6 +1,6 @@
 import { spanish } from "./language";
 import "leaflet/dist/leaflet.css";
-import "./styles.css";
+import "./styles/index.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

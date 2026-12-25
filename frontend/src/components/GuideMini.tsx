@@ -9,7 +9,7 @@ const DRAG_PX = 8;
 // Longer than the browser takes to turn a tap into a click.
 const CLICK_MS = 350;
 
-export interface Moved {
+interface Moved {
   x: number;
   y: number;
 }

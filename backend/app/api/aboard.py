@@ -11,16 +11,16 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
-from app.api.disruptions import metres_between
-from app.api.live import current_vehicles, utcnow
+from app.api.live import current_vehicles, newest_by_trip, utcnow
 from app.api.reliability import current_service_day, route_names
-from app.api.schedule import fetch_all
-from app.service_days import TZ, VERSION_FOR_DAY, service_day_origin
+from app.api.schedule import fetch_all, version_for_day
+from app.detection.geometry import metres_between
+from app.service_days import TZ, service_day_origin
 
 router = APIRouter()
 
 MAX_TRIPS = 60
-# Beyond this, the trip was almost certainly matched to the wrong service day.
+# Beyond this, it's almost certainly a match to the wrong service day, or a bad report.
 MAX_PLAUSIBLE_DELAY_S = 3 * 3600
 # A night trip read as the next day's looks about 24 hours early, not parked at its first stop.
 LONGEST_WAIT_S = 12 * 3600
@@ -105,29 +105,26 @@ async def find_bus(request: Request, trip_id: str, now: datetime) -> dict | None
     """The vehicle running this trip and the stops still ahead, or None if it can't be seen."""
     state = request.app.state
     try:
-        vehicles = await current_vehicles(
-            state.redis, timedelta(seconds=state.settings.vehicle_max_age_s)
-        )
+        vehicles = await current_vehicles(state)
     except RedisError:
         return None
-    running = [v for v in vehicles if v.get("trip_id") == trip_id]
-    if not running:
+    bus = newest_by_trip(vehicles).get(trip_id)
+    if bus is None:
         return None
-    bus = max(running, key=lambda v: v["gps_ts"])
     seen = datetime.fromisoformat(bus["gps_ts"])
 
     best = None
     today = now.astimezone(TZ).date()
     # Just after midnight a trip can still belong to yesterday's service day.
     for day in (today, today - timedelta(days=1)):
-        version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": day})
-        if not version:
+        version = await version_for_day(state.pool, day)
+        if version is None:
             continue
-        stops = await fetch_all(state.pool, STOPS, (version[0]["id"], trip_id))
+        stops = await fetch_all(state.pool, STOPS, (version, trip_id))
         origin = service_day_origin(day)
         spot = progress(bus, stops, (seen - origin).total_seconds())
         if spot and (best is None or abs(spot[1]) < abs(best["late"])):
-            best = {"day": day, "v": version[0]["id"], "stops": stops}
+            best = {"day": day, "v": version, "stops": stops}
             best |= {"origin": origin, "last": spot[0], "late": spot[1]}
     if best is None or abs(best["late"]) > MAX_PLAUSIBLE_DELAY_S:
         return None
@@ -180,15 +177,15 @@ async def buses(request: Request, trips: str = Query(min_length=1, max_length=20
         raise HTTPException(422, f"at most {MAX_TRIPS} trips")
     state = request.app.state
     try:
-        vehicles = await current_vehicles(
-            state.redis, timedelta(seconds=state.settings.vehicle_max_age_s)
-        )
+        vehicles = await current_vehicles(state)
     except RedisError:
         vehicles = []
-    running = {v["trip_id"]: v.get("stop_id") for v in vehicles if v.get("trip_id") in wanted}
-    version = await fetch_all(state.pool, VERSION_FOR_DAY, {"day": current_service_day(utcnow())})
-    if not running or not version:
+    running = {
+        trip_id: v.get("stop_id")
+        for trip_id, v in newest_by_trip(vehicles).items()
+        if trip_id in wanted
+    }
+    version = await version_for_day(state.pool, current_service_day(utcnow()))
+    if not running or version is None:
         return []
-    return await fetch_all(
-        state.pool, HEADED, (list(running), list(running.values()), version[0]["id"])
-    )
+    return await fetch_all(state.pool, HEADED, (list(running), list(running.values()), version))

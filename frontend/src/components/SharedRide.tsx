@@ -12,8 +12,9 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-import { capital, clockTime, fetchRidePath, markerName, rideName, tidyName } from "../api";
+import { fetchRidePath, type Pt } from "../api";
 import { lineFrom } from "../arrows";
+import { capital, clockTime, markerName, rideName, tidyName } from "../format";
 import { formatAge } from "../freshness";
 import { tr } from "../language";
 import { onReturn } from "../onReturn";
@@ -34,7 +35,6 @@ const EVERY_MS = 10_000;
 const OUT_OF_TOUCH_S = 60;
 const RIDER = "#2563eb";
 const OLD = "#64748b";
-type Pt = [number, number];
 const MIAMI: Pt = [25.77, -80.25];
 
 interface Seen {

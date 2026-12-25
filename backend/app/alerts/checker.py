@@ -31,9 +31,9 @@ from app.api.disruptions import (
     not_moving,
     scheduled_holds,
 )
-from app.api.live import POSITIONS_FEED, live_mode
+from app.api.live import live_mode, newest_by_trip
 from app.service_days import TZ, VERSION_FOR_DAY, departures_query, service_day_origin
-from app.worker.live_cache import LATEST_KEY, feed_status_key
+from app.worker.live_cache import LATEST_KEY, POSITIONS_FEED, feed_status_key
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +117,8 @@ class AlertChecker:
                 )
                 if self.claim(alert["id"], trip, kind):
                     sent += self.notify(alert, trip, kind, following)
+                    # Saved one by one: a later failure must not send this one again.
+                    self.conn.commit()
         self.conn.commit()
         return sent
 
@@ -125,12 +127,9 @@ class AlertChecker:
         feeds = {POSITIONS_FEED: self.redis.hgetall(feed_status_key(POSITIONS_FEED))}
         mode = live_mode(feeds)
         cutoff = now - TRACKING_MAX_AGE
-        tracked = {}
-        for raw in self.redis.hgetall(LATEST_KEY).values():
-            v = json.loads(raw)
-            if v.get("trip_id") and datetime.fromisoformat(v["gps_ts"]) >= cutoff:
-                tracked[v["trip_id"]] = v
-        return mode, tracked
+        vehicles = [json.loads(raw) for raw in self.redis.hgetall(LATEST_KEY).values()]
+        recent = [v for v in vehicles if datetime.fromisoformat(v["gps_ts"]) >= cutoff]
+        return mode, newest_by_trip(recent)
 
     def upcoming(self, alert: dict, now: datetime) -> list[Trip]:
         trips: list[Trip] = []

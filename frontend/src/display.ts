@@ -8,6 +8,9 @@ export type Theme = "system" | "light" | "dark";
 export const TEXT_SIZES: TextSize[] = ["normal", "large", "largest"];
 const DARK = "(prefers-color-scheme: dark)";
 
+/** The phone asks for less movement. */
+export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export const textSize = () => load<TextSize>("textSize", "normal");
 export const theme = () => load<Theme>("theme", "system");
 

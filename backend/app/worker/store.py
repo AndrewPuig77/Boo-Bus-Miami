@@ -16,11 +16,11 @@ log = logging.getLogger("worker")
 
 PING_PARTITION = re.compile(r"vehicle_positions_(\d{8})")
 
-PING_PARTITIONS = """
+PARTITIONS_OF = """
 SELECT c.relname FROM pg_inherits i
 JOIN pg_class c ON c.oid = i.inhrelid
 JOIN pg_class p ON p.oid = i.inhparent
-WHERE p.relname = 'vehicle_positions'
+WHERE p.relname = %s
 """
 
 INSERT_PING = """
@@ -59,12 +59,6 @@ ON CONFLICT (service_date, trip_id) DO UPDATE SET
 # one, is split into monthly partitions that are dropped whole instead.
 RESULT_TABLES = ("trip_outcomes", "bunching_events", "trip_status")
 ARRIVAL_PARTITION = re.compile(r"stop_arrivals_(\d{6})")
-ARRIVAL_PARTITIONS = """
-SELECT c.relname FROM pg_inherits i
-JOIN pg_class c ON c.oid = i.inhrelid
-JOIN pg_class p ON p.oid = i.inhparent
-WHERE p.relname = 'stop_arrivals'
-"""
 
 # Detection re-judges days up to 25 days old and looks 14 days further back, so history
 # shorter than this would starve it.
@@ -124,7 +118,8 @@ class Store:
                         sql.Literal(f"{day + timedelta(days=1)} 00:00:00+00"),
                     )
                 )
-                self._partitions.add(day)
+        # Only once they're committed: a day wrongly remembered would refuse every ping.
+        self._partitions.update(missing)
 
     async def insert_pings(
         self, pings: list[VehiclePing], fetched_at: datetime, feed_version_id: int | None
@@ -214,7 +209,9 @@ class Store:
         """
         dropped = []
         async with self.pool.connection() as conn:
-            for (name,) in await (await conn.execute(PING_PARTITIONS)).fetchall():
+            for (name,) in await (
+                await conn.execute(PARTITIONS_OF, ("vehicle_positions",))
+            ).fetchall():
                 match = PING_PARTITION.fullmatch(name)
                 if not match:
                     continue
@@ -231,7 +228,7 @@ class Store:
         """Delete computed results and trip statuses for service days before `cutoff`."""
         async with self.pool.connection() as conn:
             # The cutoff is always the 1st of a month, so earlier months go whole.
-            for (name,) in await (await conn.execute(ARRIVAL_PARTITIONS)).fetchall():
+            for (name,) in await (await conn.execute(PARTITIONS_OF, ("stop_arrivals",))).fetchall():
                 match = ARRIVAL_PARTITION.fullmatch(name)
                 if match and datetime.strptime(match.group(1), "%Y%m").date() < cutoff:
                     await conn.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(name)))

@@ -1,0 +1,117 @@
+/* Floating panel, top left. A bar at the top minimizes it to just that bar. */
+.panel {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 96px);
+  background: var(--bg);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.panel__heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.panel__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Only real pointers: on touch screens :hover sticks after a tap. */
+@media (hover: hover) {
+  .panel__bar:hover {
+    background: var(--surface);
+  }
+}
+
+.panel:not(.panel--minimized) .panel__bar {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.panel__title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* Chevron: points down when minimized (open me), up when open (minimize me). */
+.panel__arrow {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 var(--space-1) 4px auto;
+  border-right: 2.5px solid var(--text);
+  border-bottom: 2.5px solid var(--text);
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+
+.panel__arrow--up {
+  margin-bottom: -4px;
+  transform: rotate(-135deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel__arrow {
+    transition: none;
+  }
+}
+
+.panel__content {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.panel--minimized .panel__content {
+  display: none;
+}
+
+/* Closed panel with nothing chosen: the first thing to do. */
+.panel__cta {
+  margin-left: auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel__cta + .panel__arrow {
+  margin-left: var(--space-2);
+}
+
+.panel__tagline {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

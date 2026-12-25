@@ -11,13 +11,12 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query, Request
 from redis.exceptions import RedisError
 
-from app.api.live import current_mode, current_vehicles, utcnow
-from app.api.schedule import ACTIVE_VERSION, fetch_all
+from app.api.live import current_mode, current_vehicles, newest_by_trip, utcnow
+from app.api.schedule import ACTIVE_VERSION, fetch_all, version_for_day
 from app.service_days import (
     SERVICE_DOW,
     TZ,
     UNUSUAL_DAYS,
-    VERSION_FOR_DAY,
     departures_query,
     service_day_origin,
     unusual_params,
@@ -333,11 +332,8 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
     mode = await current_mode(redis)
     live: dict[str, dict] = {}
     if mode != "down":
-        max_age = timedelta(seconds=request.app.state.settings.vehicle_max_age_s)
         try:
-            live = {
-                v["trip_id"]: v for v in await current_vehicles(redis, max_age) if v.get("trip_id")
-            }
+            live = newest_by_trip(await current_vehicles(request.app.state))
         except RedisError:
             mode = "down"
     upcoming: list[dict] = []
@@ -345,13 +341,13 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
     # Yesterday's service day too: its trips can run past midnight.
     local_today = now.astimezone(TZ).date()
     for day in (local_today - timedelta(days=1), local_today):
-        version = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
-        if not version:
+        version = await version_for_day(pool, day)
+        if version is None:
             continue
         origin = service_day_origin(day)
         query = departures_query(day, by_route=bool(route_id))
         due = int((now - DEPARTURES_BEHIND - origin).total_seconds())
-        params = {"v": version[0]["id"], "day": day, "stop": stop_id, "route": route_id}
+        params = {"v": version, "day": day, "stop": stop_id, "route": route_id}
         rows = await fetch_all(
             pool,
             query,

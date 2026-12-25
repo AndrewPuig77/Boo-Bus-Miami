@@ -1,16 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  fetchBuses,
-  routeLabel,
-  routeName,
-  tidyName,
-  toward,
-  type BusInfo,
-  type LatLon,
-  type Route,
-  type Vehicle,
-} from "../api";
+import { fetchBuses, type BusInfo, type LatLon, type Route, type Vehicle } from "../api";
+import { routeLabel, routeName, tidyName, toward } from "../format";
 import { tr } from "../language";
 import { miles } from "../placeSearch";
 import { locate } from "../usePlanner";
@@ -33,7 +24,7 @@ const NEAR_LIMIT = 6;
 const MAX_LISTED = 60;
 
 /** "8" finds route 8 before 88, and both before a street name with an 8 in it. */
-export function matchRoutes(routes: Route[], query: string): Route[] {
+function matchRoutes(routes: Route[], query: string): Route[] {
   const q = query.trim().toLowerCase();
   const place = (r: Route) => {
     const label = routeLabel(r).toLowerCase();

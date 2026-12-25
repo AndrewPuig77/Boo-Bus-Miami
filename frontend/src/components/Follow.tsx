@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CircleMarker, useMap } from "react-leaflet";
+
 import { fetchTrip, type Vehicle } from "../api";
 
 export interface FollowPath {

@@ -1,19 +1,12 @@
 """Trip-specific live warnings shared by the map and route planner."""
 
-import math
 from datetime import datetime, timedelta
 
 from redis.exceptions import RedisError
 
+from app.api.live import newest_by_trip
 from app.api.schedule import fetch_all
-
-
-def metres_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = p2 - p1, math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * 6_371_000 * math.asin(math.sqrt(a))
-
+from app.detection.geometry import metres_between
 
 STATIONARY_WINDOW = timedelta(minutes=30)
 # Long enough to be a real warning: in saved history 46% of buses stopped 10 minutes
@@ -86,11 +79,16 @@ def not_moving(vehicle, points, now, start, holds, ends):
     ) and stationary_bus(vehicle, points, now, start, holds, NOT_MOVING_WINDOW)
 
 
-async def bus_issues(state, vehicles, version, origin, now, delays):
+def likely_origin(origins, start_secs, now):
+    """The service day a running trip most likely belongs to: the one it starts closest to now."""
+    return min(origins, key=lambda o: abs(now - o - timedelta(seconds=start_secs or 0)))
+
+
+async def bus_issues(state, vehicles, version, origins, now, delays):
     """Ghost buses as {vehicle_id: issue}, and {vehicle_id: trip_id} of buses not moving."""
     fresh = {
-        v["trip_id"]: v
-        for v in vehicles
+        trip_id: v
+        for trip_id, v in newest_by_trip(vehicles).items()
         if "lat" in v
         and "lon" in v
         and timedelta(0) <= now - datetime.fromisoformat(v["gps_ts"]) <= timedelta(seconds=90)
@@ -113,16 +111,17 @@ async def bus_issues(state, vehicles, version, origin, now, delays):
     for row in rows:
         traces.setdefault((row["vehicle_id"], row["trip_id"]), []).append(row)
     issues, slow = {}, {}
+    days = [likely_origin(origins, s["start_secs"], now) for s in schedules]
     keys = [
         f"ghost:{origin.date()}:{s['trip_id']}:{fresh[s['trip_id']]['vehicle_id']}"
-        for s in schedules
+        for s, origin in zip(schedules, days, strict=True)
     ]
     try:
         prior = await state.redis.mget(keys)
     except RedisError:
         prior = [None] * len(keys)
     updates = state.redis.pipeline(transaction=False)
-    for s, key, old in zip(schedules, keys, prior, strict=True):
+    for s, origin, key, old in zip(schedules, days, keys, prior, strict=True):
         tid = s["trip_id"]
         v = fresh[tid]
         vid = v["vehicle_id"]

@@ -1,23 +1,22 @@
-import { tr } from "../language";
-import { load, save } from "../storage";
-import { SaveStop } from "./SaveStop";
 import { useEffect, useState } from "react";
 import { CircleMarker, Popup } from "react-leaflet";
 
+import { alertForDeparture, useAlertsAvailable } from "../alerts";
 import {
-  clockTime,
   fetchDepartures,
   fetchStops,
-  destination,
-  tidyName,
+  warnUnlessStopped,
   type Departure,
   type Departures,
   type Stop,
 } from "../api";
-import { alertForDeparture, useAlertsAvailable } from "../alerts";
-import { GhostTag, ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
+import { clockTime, destination, stopName } from "../format";
+import { tr } from "../language";
+import { load, save } from "../storage";
+import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
+import { SaveStop } from "./SaveStop";
 
 const MIN_TRIPS_FOR_MISS_RATE = 5;
 
@@ -35,7 +34,7 @@ export function StopLayer({ routeId, color, direction }: Props) {
   useEffect(() => {
     setStops([]);
     const controller = new AbortController();
-    fetchStops(routeId, controller.signal).then(setStops).catch(console.warn);
+    fetchStops(routeId, controller.signal).then(setStops).catch(warnUnlessStopped);
     return () => controller.abort();
   }, [routeId]);
 
@@ -116,7 +115,7 @@ export function StopDepartures({
 
   return (
     <div className="stop-popup">
-      <div className="bus-popup__title">{stop.name ? tidyName(stop.name) : stop.stop_id}</div>
+      <div className="bus-popup__title">{stopName(stop)}</div>
       <SaveStop stop={stop} />
       {offline && data && (
         <p role="status">

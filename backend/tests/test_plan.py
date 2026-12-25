@@ -15,7 +15,7 @@ import pytest
 import redis
 from fastapi.testclient import TestClient
 
-from app.api import aboard, plan, trips, walking
+from app.api import aboard, live, places, plan, trip_record, trip_search, trips, walking
 from app.api.disruptions import not_moving, stationary_bus
 from app.api.main import create_app
 from app.config import Settings
@@ -38,8 +38,9 @@ STOPS = {
 }
 TRIPS = {
     **{f"TZ{i}": (f"RZ{i}", [(f"Z{i}", f"08:{i}1"), (f"Z{i + 1}", f"08:{i}7")]) for i in range(4)},
-    # Monday's last trip, early on Tuesday morning.
+    # Monday's last trips, early on Tuesday morning.
     "TN": ("RN", [("N1", "27:00"), ("N2", "27:10"), ("N3", "27:20")]),
+    "TD": ("RN", [("N1", "28:30"), ("N2", "28:40"), ("N3", "28:50")]),
     "TA1": ("RA", [("A1", "08:10"), ("A2", "08:15"), ("XA", "08:20")]),
     "TB1": ("RB", [("XB", "08:21"), ("B1", "08:26"), ("B2", "08:31")]),
     "TB2": ("RB", [("XB", "08:30"), ("B1", "08:35"), ("B2", "08:40")]),
@@ -152,8 +153,8 @@ def test_places(client, monkeypatch):
             ],
         )
 
-    monkeypatch.setattr(plan, "geocoder_transport", httpx.MockTransport(nominatim))
-    monkeypatch.setattr(plan, "LOOKUP_GAP_S", 0)
+    monkeypatch.setattr(places, "transport", httpx.MockTransport(nominatim))
+    monkeypatch.setattr(places, "LOOKUP_GAP_S", 0)
 
     [place] = client.get("/api/places", params={"q": "dolphin mall"}).json()
     assert place == {
@@ -162,7 +163,7 @@ def test_places(client, monkeypatch):
         "lat": 25.7889,
         "lon": -80.3816,
     }
-    assert calls[0].headers["user-agent"].startswith("ghost-bus-miami")
+    assert calls[0].headers["user-agent"].startswith("boo-bus-miami")
     assert calls[0].url.params["bounded"] == "1"
     # Same search again (any case or spacing) comes from the cache.
     client.get("/api/places", params={"q": "  Dolphin   MALL"})
@@ -196,7 +197,7 @@ def test_plan_live_states(client, redis_url, monkeypatch):
     assert live["gps_age_s"] is not None and live["gps_age_s"] >= 0
     assert states(body) == {"10": "tracking", "20": "scheduled", "30": "untracked"}
 
-    monkeypatch.setattr(plan, "NOT_TRACKING_WITHIN", timedelta(hours=1))
+    monkeypatch.setattr(trip_record, "NOT_TRACKING_WITHIN", timedelta(hours=1))
     body = client.get("/api/plan", params={**START, **END}).json()
     assert states(body)["20"] == "not_tracking"
 
@@ -278,7 +279,7 @@ def test_comparable_stop_history(schedule):
                 (at.date(), direction, at, at + timedelta(seconds=delay), delay),
             )
         rows = conn.execute(
-            plan.STOP_HISTORY,
+            trip_record.STOP_HISTORY,
             {
                 "routes": ["R"],
                 "dirs": [0],
@@ -356,7 +357,7 @@ def test_possible_ghost_needs_live_route_and_missing_trip(client, redis_url, mon
         return [bus]
 
     bus = {"vehicle_id": "1", "gps_ts": now.isoformat(), "trip_id": "other", "route_id": "RA"}
-    monkeypatch.setattr(plan, "current_vehicles", vehicles)
+    monkeypatch.setattr(trip_record, "current_vehicles", vehicles)
     assert not warning()
     with redis.Redis.from_url(redis_url) as cache:
         cache.hset(
@@ -406,8 +407,6 @@ def test_live_positions_carry_the_stop_number():
 
 
 def test_live_ghost_threshold_and_recovery(client, redis_url, monkeypatch):
-    from app.api import live, trips
-
     now = datetime.fromisoformat("2026-12-07T08:40:00-05:00")
     monkeypatch.setattr(trips, "utcnow", lambda: now)
     monkeypatch.setattr(live, "utcnow", lambda: now)
@@ -491,14 +490,14 @@ def router(client, monkeypatch):
 
 def test_walks_to_and_from_stops_follow_real_paths(client, router):
     first = client.get("/api/plan", params={**START, **END}).json()["options"][0]
-    assert first["legs"][0]["duration_s"] == round(620 / plan.WALK_SPEED_MS)
-    assert first["legs"][-1]["duration_s"] == round(620 / plan.WALK_SPEED_MS)
+    assert first["legs"][0]["duration_s"] == round(620 / walking.WALK_SPEED_MS)
+    assert first["legs"][-1]["duration_s"] == round(620 / walking.WALK_SPEED_MS)
     assert first["walk_s"] > 1000
     # A real walk over the rider's limit rules the trip out.
     params = {**START, **END, "max_walk_s": 600}
     assert client.get("/api/plan", params=params).json()["options"] == []
     assert len(router) == 1  # the same places are only measured once
-    assert router[0].headers["user-agent"].startswith("ghost-bus-miami")
+    assert router[0].headers["user-agent"].startswith("boo-bus-miami")
 
 
 def test_walking_path(client, router):
@@ -520,7 +519,7 @@ def test_planning_survives_a_broken_walking_server(client, router, monkeypatch):
 
 
 def test_a_busy_walking_server_is_skipped(client, router, monkeypatch):
-    monkeypatch.setitem(walking._turn, "next", plan.clock.monotonic() + 60)
+    monkeypatch.setitem(walking._turn, "next", walking.clock.monotonic() + 60)
     assert client.get("/api/plan", params={**START, **END}).json()["options"]
     assert router == []
 
@@ -528,7 +527,7 @@ def test_a_busy_walking_server_is_skipped(client, router, monkeypatch):
 def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, router, monkeypatch):
     near = {**START, "to_lat": 25.8010, "to_lon": -80.2990}
     body = client.get("/api/plan", params=near).json()
-    assert body["note"] == "walk" and body["walk_only_s"] == round(620 / plan.WALK_SPEED_MS)
+    assert body["note"] == "walk" and body["walk_only_s"] == round(620 / walking.WALK_SPEED_MS)
 
     async def far(*_):
         return [[3000]]
@@ -538,7 +537,7 @@ def test_close_places_across_a_barrier_are_not_called_a_short_walk(client, route
     async def unmeasured(request, start, end, origin, dest, far, speed):
         return origin, dest
 
-    monkeypatch.setattr(plan, "measure_walks", unmeasured)
+    monkeypatch.setattr(trip_search, "measure_walks", unmeasured)
     assert client.get("/api/plan", params=near).json()["note"] != "walk"
 
 
@@ -590,7 +589,7 @@ def riding(client, monkeypatch):
             return [bus]
 
         monkeypatch.setattr(aboard, "current_vehicles", vehicles)
-        monkeypatch.setattr(plan, "current_vehicles", vehicles)
+        monkeypatch.setattr(trip_record, "current_vehicles", vehicles)
         monkeypatch.setattr(plan, "utcnow", lambda: now)
         monkeypatch.setattr(aboard, "utcnow", lambda: now)
         end = {"to_lat": STOPS[to][0], "to_lon": STOPS[to][1]}
@@ -683,6 +682,55 @@ def test_a_late_night_bus_is_not_called_on_time():
     assert trips.estimate_delay(bus, [row], days) == 12 * 60
 
 
+def test_a_bus_leaving_after_4am_can_still_be_yesterdays(client, monkeypatch):
+    now = datetime.fromisoformat("2026-12-08T04:20:00-05:00")
+    monkeypatch.setattr(plan, "utcnow", lambda: now)
+    ends = {
+        f"{end}_{k}": STOPS[s][i]
+        for end, s in (("from", "N1"), ("to", "N3"))
+        for i, k in enumerate(("lat", "lon"))
+    }
+    [option] = client.get("/api/plan", params=ends).json()["options"]
+    assert rides(option) == [("TD", "N3")]
+
+
+def test_a_late_night_bus_that_stopped_is_flagged(client, schedule, redis_url, monkeypatch):
+    # It left at 27:00 on Monday, and has been halfway to its second stop since 3:00.
+    now = datetime.fromisoformat("2026-12-08T03:31:00-05:00")
+    monkeypatch.setattr(trips, "utcnow", lambda: now)
+    monkeypatch.setattr(live, "utcnow", lambda: now)
+    monkeypatch.setitem(trips._delays_cache, "at", None)
+    bus = {"vehicle_id": "V", "trip_id": "TN", "stop_id": "N2", "current_stop_sequence": 2}
+    bus |= {"lat": 25.6, "lon": -80.27, "gps_ts": now.isoformat()}
+    with psycopg.connect(schedule) as conn, redis.Redis.from_url(redis_url) as cache:
+        cache.hset(LATEST_KEY, "V", json.dumps(bus))
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS vehicle_positions_20261208 PARTITION OF "
+            "vehicle_positions FOR VALUES FROM ('2026-12-08 00:00+00') TO ('2026-12-09 00:00+00')"
+        )
+        conn.execute(
+            "INSERT INTO vehicle_positions (vehicle_id, gps_ts, fetched_at, lat, lon, trip_id) "
+            "SELECT 'V', t, t, %s, %s, 'TN' FROM generate_series(%s::timestamptz, %s, '1 min') t",
+            (bus["lat"], bus["lon"], now - timedelta(minutes=31), now),
+        )
+        conn.commit()
+        body = client.get("/api/vehicles/delays").json()
+        conn.execute("DELETE FROM vehicle_positions")
+    assert body["issues"] == {"V": {"trip_id": "TN", "reason": "stopped"}}
+
+
+def test_the_newer_of_two_buses_on_a_trip_counts():
+    now = datetime.fromisoformat("2026-12-07T08:30:00-05:00")
+
+    def bus(vehicle_id, minutes, trip_id="T"):
+        seen = (now - timedelta(minutes=minutes)).isoformat()
+        return {"vehicle_id": vehicle_id, "trip_id": trip_id, "gps_ts": seen}
+
+    new, old, parked = bus("1", 0), bus("9", 20), bus("5", 0, trip_id=None)
+    assert live.newest_by_trip([new, old, parked]) == {"T": new}
+    assert live.newest_by_trip([old, new]) == {"T": new}
+
+
 def test_buses_say_where_they_are_headed(riding, client):
     riding("TA1", "A1", "A2", "08:14", "B2")
     [bus] = client.get("/api/buses", params={"trips": "TA1,TB1"}).json()
@@ -713,7 +761,7 @@ def test_on_a_bus_then_two_more_rides(riding):
 
 def test_on_a_bus_a_longer_walk_to_the_next_one(riding, request, monkeypatch):
     # Too far apart for an ordinary change, so it takes looking farther around each stop.
-    monkeypatch.setattr(plan, "TRANSFER_RADIUS_M", 50)
+    monkeypatch.setattr(trip_search, "TRANSFER_RADIUS_M", 50)
     [option] = riding("TA1", "A1", "A2", "08:13", "B2")["options"]
     assert rides(option) == [("TA1", "XA"), ("TB2", "B2")]
     # The real walk turns out to take over eight minutes: the 08:30 would be gone.

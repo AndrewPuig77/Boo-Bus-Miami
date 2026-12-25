@@ -1,8 +1,9 @@
-import { tr } from "./language";
 // How late a bus is right now, in a few rider-friendly bands. The on-time band matches
 // the report cards: from 1 minute early to 5 minutes late.
 
-export type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
+import { tr } from "./language";
+
+type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
 
 // short: for the small key on the map.
 export const LATENESS: Record<Lateness, { label: string; short: string; color: string }> = {
@@ -34,13 +35,24 @@ export function latenessOf(delayS: number | undefined): Lateness {
   return delayS <= 900 ? "late" : "very_late";
 }
 
+/** Whether a delay counts as on time: 1 minute early to 5 minutes late, as in the report cards. */
+export function isOnTime(seconds: number): boolean {
+  return latenessOf(seconds) === "on_time";
+}
+
 /** What the bus dots are colored by. */
 export type ColorMode = "lateness" | "freshness";
 
-const COMPASS =
-  document.documentElement.lang === "es"
-    ? ["norte", "noreste", "este", "sureste", "sur", "suroeste", "oeste", "noroeste"]
-    : ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const COMPASS = [
+  tr("north", "norte"),
+  tr("northeast", "noreste"),
+  tr("east", "este"),
+  tr("southeast", "sureste"),
+  tr("south", "sur"),
+  tr("southwest", "suroeste"),
+  tr("west", "oeste"),
+  tr("northwest", "noroeste"),
+];
 
 /** 0–360 degrees clockwise from north → "northeast". */
 export function compass(bearing: number): string {

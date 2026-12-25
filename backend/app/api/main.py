@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from psycopg_pool import AsyncConnectionPool
 from redis.asyncio import Redis
 
-from app.api import aboard, alerts, live, plan, reliability, schedule, share, trips, walking
+from app.api import aboard, alerts, live, places, plan, reliability, schedule, share, trips, walking
 from app.api.forecast import Forecast, repeat
 from app.api.limits import Limits
 from app.api.road_events import current
@@ -64,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alerts.router)
     app.include_router(trips.router)
     app.include_router(plan.router)
+    app.include_router(places.router)
     app.include_router(aboard.router)
     app.include_router(walking.router)
     app.include_router(share.router)

@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 
 from app.worker.parse import VehiclePing
 
+POSITIONS_FEED = "gtfs-rt-vehicle-positions"
 LATEST_KEY = "vehicles:latest"
 UPDATES_CHANNEL = "vehicles:updates"
 

@@ -1,7 +1,8 @@
-import { tr } from "../language";
-import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
-import { routeLabel, routeName, tidyName, type Route } from "../api";
+import type { Route } from "../api";
+import { routeLabel, routeName, tidyName } from "../format";
+import { tr } from "../language";
 import { useFavorites } from "../storage";
 import { RouteGhostTag } from "./GhostTag";
 import { RouteBadge } from "./RouteBadge";

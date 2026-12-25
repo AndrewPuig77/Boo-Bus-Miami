@@ -1,103 +1,65 @@
-import { IncidentLayer } from "./components/IncidentLayer";
-import { tr } from "./language";
-import { Follow, useFollowPath } from "./components/Follow";
 import { canvas, type Map as LeafletMap } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
 import {
-  clockTime,
   fetchBuses,
-  fetchDelays,
-  fetchRoutes,
   fetchShapes,
-  tidyName,
-  destination,
-  toward,
+  warnUnlessStopped,
   type LatLon,
   type RideLeg,
-  type Vehicle,
-  type VehicleDelays,
-  type Route,
   type ShapeCollection,
+  type Vehicle,
 } from "./api";
-import { BusLayer } from "./components/BusLayer";
-import { GhostContext } from "./components/GhostTag";
 import { BusFocus } from "./components/BusFocus";
-import { Guide, SharingButton } from "./components/Guide";
-import { ShareRide } from "./components/ShareRide";
-import { TripFinished } from "./components/TripFinished";
-import { finished, guideSteps, withDelays } from "./guide";
-import { progressOf } from "./share";
-import { useHere } from "./useHere";
-import { useShare } from "./useShare";
-import { ghostsNow } from "./ghosts";
+import { BusLayer } from "./components/BusLayer";
 import { FallbackBanner } from "./components/FallbackBanner";
+import { Follow, useFollowPath } from "./components/Follow";
+import { GhostContext } from "./components/GhostTag";
+import { Guide, SharingButton } from "./components/Guide";
+import { IncidentLayer } from "./components/IncidentLayer";
 import { MapTap } from "./components/MapTap";
-import { SavedPlaces, SavedStops, Stops } from "./components/Commuter";
+import { isTrain } from "./components/ModeIcon";
 import { NearMe, type LocationState } from "./components/NearMe";
-import { Panel, type Page, type LegendItem } from "./components/Panel";
+import { Panel, type Page } from "./components/Panel";
 import { PlanLayer } from "./components/PlanLayer";
-import { RouteBadge } from "./components/RouteBadge";
 import { RouteShapes } from "./components/RouteShapes";
+import { SavedPage } from "./components/SavedPage";
+import { ShareRide } from "./components/ShareRide";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
+import { Stops } from "./components/Stops";
 import { atTime, RideIcon } from "./components/TripChoice";
-import { isTrain } from "./components/ModeIcon";
-import { stopsLeft } from "./journey";
-import { routeDirections, type RouteDirection } from "./routeDirections";
-import { arrivalDelay, journeyKey, timing } from "./ranking";
+import { TripFinished } from "./components/TripFinished";
 import { TripPlanner } from "./components/TripPlanner";
-import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
-import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
-import { load, save, useFavorites } from "./storage";
+import { clockTime, directionName, stopName, toward } from "./format";
+import { ghostsNow } from "./ghosts";
+import { finished, guideSteps, vehicleOn, withDelays } from "./guide";
+import { stopsLeft } from "./journey";
+import { tr } from "./language";
+import type { ColorMode } from "./lateness";
+import { legendFor } from "./legend";
+import { arrivalDelay, journeyKey, timing } from "./ranking";
+import { routeDirections } from "./routeDirections";
+import { progressOf } from "./share";
+import { load, save } from "./storage";
 import { useHeadings } from "./useHeadings";
+import { useHere } from "./useHere";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
+import { useDelays, useRoutes } from "./useNetwork";
 import { usePlanner } from "./usePlanner";
 import { useServiceStatus } from "./useServiceStatus";
+import { useShare } from "./useShare";
 
 const MIAMI: [number, number] = [25.77, -80.25];
 const START_ZOOM = 11;
 // Bus dots are small; a canvas tolerance widens their click area so they're easy to tap.
 const RENDERER = canvas({ tolerance: 8 });
-const DELAYS_REFRESH_MS = 30_000;
 // Narrow screens, and phones held sideways (short screens).
 const PHONE = "(max-width: 600px), (max-height: 500px)";
 
 function routeFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get("route");
-}
-
-/** Disruption warnings must stay visible in both map modes. */
-function useDelays() {
-  const [snapshot, setSnapshot] = useState<VehicleDelays | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = () =>
-      fetchDelays(controller.signal)
-        .then(setSnapshot)
-        .catch((err: unknown) => {
-          if (!(err instanceof DOMException)) console.warn(err);
-        });
-    load();
-    const timer = window.setInterval(load, DELAYS_REFRESH_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, []);
-  return snapshot;
-}
-
-function directionName(d: RouteDirection): string {
-  if (d.headsign) return tr("to ", "hacia ") + destination(d.headsign).replace(/ via .*$/i, "");
-  const ways = {
-    north: tr("Northbound", "Hacia el norte"),
-    south: tr("Southbound", "Hacia el sur"),
-    east: tr("Eastbound", "Hacia el este"),
-    west: tr("Westbound", "Hacia el oeste"),
-  };
-  return d.way ? ways[d.way] : tr("Direction ", "Dirección ") + (d.id + 1);
 }
 
 export default function App() {
@@ -106,7 +68,7 @@ export default function App() {
   const service = useServiceStatus();
   const headings = useHeadings(vehicles);
 
-  const [routes, setRoutes] = useState<Route[]>([]);
+  const routes = useRoutes();
   // Only explicit route links (including notifications) filter the map on startup.
   const [selectedRouteId, setSelectedRouteId] = useState(() => routeFromUrl() ?? "");
   const [showOutOfService, setShowOutOfService] = useState(false);
@@ -133,7 +95,6 @@ export default function App() {
   const [page, setPage] = useState<Page>(startAtStops ? "Stops" : "Map");
   const [location, setLocation] = useState<LocationState>({ kind: "idle" });
   const [request, locate] = useState(startAtStops ? 1 : 0);
-  const [favorites] = useFavorites();
   useEffect(() => {
     const query = matchMedia(PHONE);
     const update = () => setMobile(query.matches);
@@ -166,7 +127,7 @@ export default function App() {
   const guiding = stepIndex !== null;
   const chosen = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
   const planOption = useMemo(
-    () => (chosen && guiding ? withDelays(chosen, vehicles.values(), delays) : chosen),
+    () => (chosen && guiding ? withDelays(chosen, [...vehicles.values()], delays) : chosen),
     [chosen, guiding, vehicles, snapshot],
   );
   useEffect(() => planner.hold(guiding), [guiding]);
@@ -179,7 +140,7 @@ export default function App() {
 
   // On the bus already: how many stops until it's time to get off.
   const riding = planRides[0]?.on_board ? planRides[0] : undefined;
-  const ridden = riding && [...vehicles.values()].find((v) => v.trip_id === riding.trip_id);
+  const ridden = riding && vehicleOn(vehicles.values(), riding.trip_id);
   const left =
     riding && plan?.plan.bus
       ? stopsLeft(plan.plan.bus.stops, riding.alight, ridden?.stop_id)
@@ -188,7 +149,7 @@ export default function App() {
     riding && left !== null
       ? {
           left,
-          name: riding.alight.name ? tidyName(riding.alight.name) : riding.alight.stop_id,
+          name: stopName(riding.alight),
           at: atTime(riding.alight.at, riding),
         }
       : null;
@@ -200,12 +161,12 @@ export default function App() {
     (r) => r.route_type === 3 && Date.parse(r.alight.at) + 1000 * arrivalDelay(r) > serverNow,
   );
   const followPath = useFollowPath(following ? currentRide?.trip_id : undefined);
-  const tracked =
+  const followed =
     following && connection === "live" && currentRide
-      ? Array.from(vehicles.values()).find(
-          (v) => v.trip_id === currentRide.trip_id && serverNow - Date.parse(v.gps_ts) < 180000,
-        )
+      ? vehicleOn(vehicles.values(), currentRide.trip_id)
       : undefined;
+  const tracked =
+    followed && serverNow - Date.parse(followed.gps_ts) < 180000 ? followed : undefined;
 
   const steps = useMemo(
     () => (planOption && plan ? guideSteps(planOption, plan.from, plan.to) : []),
@@ -215,12 +176,7 @@ export default function App() {
   const [arrived, setArrived] = useState(false);
   const here = useHere(!!guideStep && !arrived);
   const awaited =
-    guideStep?.kind === "board"
-      ? [...vehicles.values()]
-          .filter((v) => v.trip_id === guideStep.ride.trip_id)
-          // Two can report the same trip when one replaces the other.
-          .sort((a, b) => Date.parse(b.gps_ts) - Date.parse(a.gps_ts))[0]
-      : undefined;
+    guideStep?.kind === "board" ? vehicleOn(vehicles.values(), guideStep.ride.trip_id) : undefined;
   const share = useShare(
     guideStep && planOption && activeJourney
       ? {
@@ -372,26 +328,6 @@ export default function App() {
     if (planner.picking) setPanelOpen(false);
   }, [planner.picking]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let retry: number | undefined;
-    const refresh = () => {
-      clearTimeout(retry);
-      fetchRoutes(controller.signal)
-        .then(setRoutes)
-        .catch(() => {
-          if (!controller.signal.aborted) retry = window.setTimeout(refresh, 30000);
-        });
-    };
-    refresh();
-    window.addEventListener("online", refresh);
-    return () => {
-      clearTimeout(retry);
-      controller.abort();
-      window.removeEventListener("online", refresh);
-    };
-  }, []);
-
   // A linked route that no longer exists would show an empty map.
   useEffect(() => {
     if (routes.length && selectedRouteId && !routes.some((r) => r.route_id === selectedRouteId)) {
@@ -421,7 +357,7 @@ export default function App() {
     setShapes(null);
     if (!selectedRouteId) return;
     const controller = new AbortController();
-    fetchShapes(selectedRouteId, controller.signal).then(setShapes).catch(console.warn);
+    fetchShapes(selectedRouteId, controller.signal).then(setShapes).catch(warnUnlessStopped);
     return () => controller.abort();
   }, [selectedRouteId]);
 
@@ -467,22 +403,10 @@ export default function App() {
     return m;
   }, [vehicles]);
 
-  const legend: LegendItem[] = useMemo(() => {
-    if (colorMode === "lateness") {
-      const c = Object.fromEntries(LATENESS_ORDER.map((k) => [k, 0]));
-      for (const v of shown) if (v.trip_id !== null) c[latenessOf(delays[v.vehicle_id])]++;
-      return LATENESS_ORDER.map((k) => ({ key: k, ...LATENESS[k], count: c[k] }));
-    }
-    const c = Object.fromEntries(FRESHNESS_ORDER.map((k) => [k, 0]));
-    for (const v of shown) c[freshnessOf((serverNow - Date.parse(v.gps_ts)) / 1000)]++;
-    return FRESHNESS_ORDER.map((k) => ({
-      key: k,
-      label: FRESHNESS[k].label,
-      short: FRESHNESS[k].label,
-      color: FRESHNESS[k].color,
-      count: c[k],
-    }));
-  }, [colorMode, shown, delays, serverNow]);
+  const legend = useMemo(
+    () => legendFor(colorMode, shown, delays, serverNow),
+    [colorMode, shown, delays, serverNow],
+  );
 
   return (
     <GhostContext.Provider value={ghosts}>
@@ -709,48 +633,19 @@ export default function App() {
             />
           }
           saved={
-            <section>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={nearbyStart}
-                  onChange={(e) => {
-                    setNearbyStart(e.target.checked);
-                    save("nearbyStart", e.target.checked);
-                  }}
-                />
-                {tr(
-                  "Open nearby arrivals on my phone at launch",
-                  "Mostrar llegadas cercanas al abrir en el móvil",
-                )}
-              </label>
-              <SavedPlaces />
-              <SavedStops />
-              <h3>{tr("Favorite routes", "Rutas favoritas")}</h3>
-              {!favorites.length && (
-                <p>
-                  {tr(
-                    "Choose a route and tap the star to save it.",
-                    "Elige una ruta y toca la estrella para guardarla.",
-                  )}
-                </p>
-              )}
-              {routes
-                .filter((r) => favorites.includes(r.route_id))
-                .map((r) => (
-                  <button
-                    className="saved-row"
-                    key={r.route_id}
-                    onClick={() => {
-                      selectRoute(r.route_id);
-                      setPage("Map");
-                      setPanelOpen(false);
-                    }}
-                  >
-                    <RouteBadge route={r} /> {r.long_name}
-                  </button>
-                ))}
-            </section>
+            <SavedPage
+              routes={routes}
+              nearbyStart={nearbyStart}
+              onNearbyStart={(on) => {
+                setNearbyStart(on);
+                save("nearbyStart", on);
+              }}
+              onSelectRoute={(routeId) => {
+                selectRoute(routeId);
+                setPage("Map");
+                setPanelOpen(false);
+              }}
+            />
           }
           routes={routes}
           activeByRoute={activeByRoute}
@@ -814,8 +709,7 @@ export default function App() {
                     <RideIcon key={r.trip_id} leg={r} />
                   ))}
                   <span>
-                    {tr("arrive", "llegada")}{" "}
-                    {clockTime(new Date(timing(planOption).arrive).toISOString())}
+                    {tr("arrive", "llegada")} {clockTime(timing(planOption).arrive)}
                   </span>
                 </span>
               )

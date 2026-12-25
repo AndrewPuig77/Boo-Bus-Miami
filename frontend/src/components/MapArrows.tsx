@@ -2,14 +2,14 @@ import { divIcon } from "leaflet";
 import { useState } from "react";
 import { Marker, useMap, useMapEvents } from "react-leaflet";
 
+import type { Pt } from "../api";
 import { arrowsAlong, changeArrow, type Px } from "../arrows";
 
-type Pt = [number, number];
 const EVERY_PX = 75;
 // The ride's label sits on the line; an arrow under it would only peek out.
 const LABEL_PX = 34;
 // Dark, so it shows on any route's color.
-export const ARROW = "#0f172a";
+const ARROW = "#0f172a";
 
 function arrowIcon(angle: number, color: string, big: boolean) {
   const size = big ? 30 : 22;

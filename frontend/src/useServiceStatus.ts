@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { fetchStatus, type LiveMode, type StatusResponse } from "./api";
+import { fetchStatus, warnUnlessStopped, type LiveMode, type StatusResponse } from "./api";
 import { onReturn } from "./onReturn";
 
 const POLL_MS = 30_000;
@@ -44,7 +44,7 @@ export function useServiceStatus(): ServiceStatus {
           if (signal.aborted) return;
           failures += 1;
           if (failures > 1) setUnreachable(true);
-          if (!(err instanceof DOMException)) console.warn(err);
+          warnUnlessStopped(err);
         });
     };
     load();

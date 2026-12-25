@@ -1,4 +1,5 @@
 // Following a rider's own trip: how many stops are left, and tags for its key places.
+
 import type { Arrow, Px } from "./arrows";
 
 /**
@@ -19,11 +20,11 @@ export function stopsLeft(
   return now > at || now < 0 ? at + 1 : at - now + 1;
 }
 
-export interface Tag {
+interface Tag {
   at: Px;
   text: string;
 }
-export interface Box extends Px {
+interface Box extends Px {
   width: number;
   height: number;
 }

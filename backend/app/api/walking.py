@@ -7,14 +7,13 @@ talks to it. When it can't answer in time, callers fall back to a straight-line 
 """
 
 import asyncio
-import json
 import time as clock
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
-from redis.exceptions import RedisError
 
-from app.api.disruptions import metres_between
+from app.api.cache import cached, remember
+from app.detection.geometry import metres_between
 
 router = APIRouter()
 
@@ -27,7 +26,22 @@ _turn = {"next": 0.0}
 # Tests swap in a fake; None means the real network.
 transport: httpx.AsyncBaseTransport | None = None
 
+# Walking, at an easy pace. Distances to and from stops follow real paths when the walking
+# server answers; otherwise they are straight lines stretched for street corners.
+WALK_SPEED_MS = 1.2
+WALK_SPEEDS_MS = {"slow": 0.8, "normal": WALK_SPEED_MS, "fast": 1.5}
+WALK_DETOUR = 1.25
+
 Point = tuple[float, float]  # lat, lon
+
+
+def walk_seconds(metres: float, speed: float = WALK_SPEED_MS) -> int:
+    return round(metres * WALK_DETOUR / speed)
+
+
+def path_seconds(metres: float, speed: float = WALK_SPEED_MS) -> int:
+    """Time to walk a distance measured along the path itself."""
+    return round(metres / speed)
 
 
 async def _ask(settings, service: str, points: list[Point], params: dict) -> dict | None:
@@ -58,21 +72,6 @@ async def _ask(settings, service: str, points: list[Point], params: dict) -> dic
     return body if isinstance(body, dict) and body.get("code") == "Ok" else None
 
 
-async def _cached(redis, key: str):
-    try:
-        found = await redis.get(key)
-    except RedisError:
-        return None
-    return json.loads(found) if found else None
-
-
-async def _remember(redis, key: str, value) -> None:
-    try:
-        await redis.set(key, json.dumps(value), ex=CACHE_S)
-    except RedisError:
-        pass
-
-
 def _key(kind: str, points: list[Point]) -> str:
     # About 10 metres, so a phone's wandering GPS doesn't ask again and again.
     return f"walk:{kind}:" + ";".join(f"{lat:.4f},{lon:.4f}" for lat, lon in points)
@@ -85,7 +84,7 @@ async def distances(request: Request, ends: list[Point], stops: list[Point]) -> 
         return unknown
     redis = request.app.state.redis
     key = _key("table", [*ends, *stops])
-    if (found := await _cached(redis, key)) is not None:
+    if (found := await cached(redis, key)) is not None:
         return found
     body = await _ask(
         request.app.state.settings,
@@ -110,7 +109,7 @@ async def distances(request: Request, ends: list[Point], stops: list[Point]) -> 
         return unknown
     if len(out) != len(ends):
         return unknown
-    await _remember(redis, key, out)
+    await remember(redis, key, out, CACHE_S)
     return out
 
 
@@ -128,7 +127,7 @@ async def walk(
     points = [(from_lat, from_lon), (to_lat, to_lon)]
     redis = request.app.state.redis
     key = _key("path", points)
-    if (found := await _cached(redis, key)) is not None:
+    if (found := await cached(redis, key)) is not None:
         return found
     body = await _ask(
         request.app.state.settings,
@@ -143,5 +142,5 @@ async def walk(
         out = {"distance_m": round(best["distance"] + snapped), "path": path}
     except (KeyError, IndexError, TypeError, ValueError) as err:
         raise HTTPException(503, "Walking directions aren't available right now") from err
-    await _remember(redis, key, out)
+    await remember(redis, key, out, CACHE_S)
     return out

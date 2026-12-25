@@ -3,9 +3,9 @@ import { useState } from "react";
 import {
   setTextSize,
   setTheme,
+  TEXT_SIZES,
   textSize,
   theme,
-  TEXT_SIZES,
   type TextSize,
   type Theme,
 } from "../display";

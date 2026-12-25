@@ -1,11 +1,14 @@
 """Static schedule data from the active GTFS feed version: routes and their shapes."""
 
 import re
+from datetime import date
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
+
+from app.service_days import VERSION_FOR_DAY
 
 router = APIRouter()
 
@@ -29,6 +32,12 @@ async def fetch_all(
     async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(query, params, prepare=prepare)
         return await cur.fetchall()
+
+
+async def version_for_day(pool: AsyncConnectionPool, day: date) -> int | None:
+    """The schedule in effect on a service day, or None if there isn't one."""
+    found = await fetch_all(pool, VERSION_FOR_DAY, {"day": day})
+    return found[0]["id"] if found else None
 
 
 @router.get("/api/routes")

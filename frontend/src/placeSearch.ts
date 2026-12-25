@@ -1,7 +1,7 @@
 import type { LatLon, Place } from "./api";
 
-export type Entry = [string, string, string, number, number, string];
-export const clean = (s: string) =>
+type Entry = [string, string, string, number, number, string];
+const clean = (s: string) =>
   s
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

@@ -116,7 +116,13 @@ test("the trip being followed keeps its live delays", () => {
     ride("FF8040", { trip_id: "t1", live }),
     ride("00AA00", { trip_id: "t2", live }),
   ];
-  const now = withDelays({ legs }, [{ trip_id: "t1", vehicle_id: "9" }], { 9: 240 });
+  const seen = (vehicle_id, minute) => ({
+    trip_id: "t1",
+    vehicle_id,
+    gps_ts: `2026-12-25T08:0${minute}:00Z`,
+  });
+  // Bus 10 was replaced by bus 9, and still has an old delay.
+  const now = withDelays({ legs }, [seen("9", 5), seen("10", 1)], { 9: 240, 10: 1800 });
   assert.deepEqual(now.legs[1].live, {
     status: "tracking",
     vehicle_id: "9",

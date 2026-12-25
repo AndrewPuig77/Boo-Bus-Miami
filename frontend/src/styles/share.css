@@ -1,0 +1,289 @@
+/* Share my ride: on the rider's phone */
+.guide__top .guide__share {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  margin-right: 4px;
+}
+.guide__top .guide__share + .guide__shrink {
+  margin-left: 0;
+}
+/* Only the symbol where the word doesn't fit; Spanish needs more room. */
+@media (max-width: 349px) {
+  .guide__top .guide__share {
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+  .guide__share span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 389px) {
+  :lang(es) .guide__top .guide__share {
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+  :lang(es) .guide__share span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.guide:has(> .sharing) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.sharing {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  color: var(--text);
+  font: 600 16px/1.25 system-ui;
+  text-align: left;
+  cursor: pointer;
+}
+.sharing:disabled {
+  cursor: default;
+}
+.sharing b {
+  margin-left: auto;
+  color: var(--accent);
+}
+.sharing__dot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.sharing__dot--place {
+  background: #2563eb;
+  box-shadow: 0 0 0 3px #2563eb44;
+}
+.sharing-spot {
+  position: absolute;
+  z-index: 1000;
+  left: 50%;
+  top: calc(138px + env(safe-area-inset-top));
+  width: min(340px, calc(100% - 24px));
+  transform: translateX(-50%);
+}
+.sharing-spot .sharing {
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+.share-sheet {
+  width: min(460px, 100%);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+.share-sheet::backdrop {
+  background: rgb(15 23 42 / 0.55);
+}
+.share-sheet__body {
+  zoom: var(--text-zoom);
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.share-sheet h2 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.2;
+}
+.share-sheet p {
+  margin: 0;
+}
+.share-sheet label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.share-sheet label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.share-sheet small {
+  display: block;
+  font-size: 15px;
+  color: var(--muted);
+}
+.share-sheet input[type="checkbox"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.share-sheet .share-sheet__name {
+  display: grid;
+  gap: 6px;
+}
+.share-sheet input[type="text"] {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px system-ui;
+}
+.share-sheet .big-button {
+  margin: 0;
+  min-height: 52px;
+  gap: 8px;
+}
+.share-sheet .big-button:disabled {
+  opacity: 0.6;
+}
+.share-sheet .share-sheet__stop {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.share-sheet .share-sheet__close {
+  border-color: transparent;
+}
+.share-sheet__problem {
+  padding: 8px 12px;
+  border-left: 4px solid var(--bad);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bad) 8%, var(--bg));
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .share-sheet {
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+/* Share my ride: the page the link opens */
+.shared {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+}
+.shared__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(12px + env(safe-area-inset-top)) 18px 12px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 18px;
+}
+.shared__top span {
+  font-size: 15px;
+}
+.shared__map {
+  flex: 1;
+  min-height: 180px;
+  z-index: 0;
+}
+@media (prefers-color-scheme: dark) {
+  .shared__map .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) grayscale(0.35) brightness(0.95) contrast(0.9);
+  }
+}
+.shared__card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 620px;
+  max-height: 62dvh;
+  margin: 0 auto;
+  padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 10px;
+  overflow-y: auto;
+  font-size: 18px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.shared__card h1 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.2;
+}
+.shared__card p {
+  margin: 0;
+}
+.shared__card small {
+  font-size: 15px;
+  color: var(--muted);
+}
+.shared__time {
+  display: block;
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--accent);
+}
+.shared__note {
+  padding: 8px 12px;
+  border-left: 4px solid var(--warn-text);
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 16px;
+}
+.shared__rides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.shared__rides li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shared__card--done {
+  max-height: none;
+  margin: auto;
+  text-align: center;
+}
+.shared__map + .shared__card--done {
+  margin: 0 auto;
+}
+.shared__home {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 16px;
+}
+.shared__card--done .shared__home {
+  justify-content: center;
+}

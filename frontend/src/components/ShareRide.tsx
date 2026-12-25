@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import { tidyName, type LatLon } from "../api";
+import type { LatLon } from "../api";
+import { tidyName } from "../format";
 import { tr } from "../language";
 import { load, save } from "../storage";
-import type { NewShare, Share } from "../useShare";
+import { CannotShare, type NewShare, type Share } from "../useShare";
 
 export const ShareIcon = () => (
   <svg
@@ -83,12 +84,17 @@ export function ShareRide({
         },
         locate,
       );
-    } catch {
+    } catch (err) {
       setProblem(
-        tr(
-          "Couldn't make a link. Check your connection and try again.",
-          "No se pudo crear el enlace. Revisa tu conexión e inténtalo de nuevo.",
-        ),
+        err instanceof CannotShare
+          ? tr(
+              "This trip can't be shared. Look for your trip again, then share the new one.",
+              "Este viaje no se puede compartir. Busca tu viaje otra vez y comparte el nuevo.",
+            )
+          : tr(
+              "Couldn't make a link. Check your connection and try again.",
+              "No se pudo crear el enlace. Revisa tu conexión e inténtalo de nuevo.",
+            ),
       );
     }
     setBusy(false);

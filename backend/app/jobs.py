@@ -36,19 +36,24 @@ def main() -> None:
     last_detection = float("-inf")
     while True:
         started = time.monotonic()
-        try:
-            with psycopg.connect(settings.psycopg_dsn) as conn:
-                if sender is not None:
+        # Separate, so trouble with one doesn't hold up the other.
+        if sender is not None:
+            try:
+                with psycopg.connect(settings.psycopg_dsn) as conn:
                     sent = AlertChecker(conn, redis, sender).run(datetime.now(UTC))
-                    if sent:
-                        log.info("sent %d alerts", sent)
-                if started - last_detection >= DETECTION_EVERY_S:
-                    last_detection = started
-                    today = datetime.now(TZ).date()
-                    days = [today - timedelta(days=n) for n in range(LOOKBACK_DAYS, -1, -1)]
+                if sent:
+                    log.info("sent %d alerts", sent)
+            except Exception:
+                log.exception("alerts failed; retrying next tick")
+        if started - last_detection >= DETECTION_EVERY_S:
+            last_detection = started
+            try:
+                today = datetime.now(TZ).date()
+                days = [today - timedelta(days=n) for n in range(LOOKBACK_DAYS, -1, -1)]
+                with psycopg.connect(settings.psycopg_dsn) as conn:
                     run_days(conn, days)
-        except Exception:
-            log.exception("jobs cycle failed; retrying next tick")
+            except Exception:
+                log.exception("detection failed; retrying in %ds", DETECTION_EVERY_S)
         time.sleep(max(0.0, TICK_S - (time.monotonic() - started)))
 
 

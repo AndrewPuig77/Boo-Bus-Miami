@@ -1,6 +1,6 @@
 # Boo Bus Miami
 
-[![CI](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/ghost-bus-miami/actions/workflows/ci.yml)
+[![CI](https://github.com/AndrewPuig77/Boo-Bus-Miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/Boo-Bus-Miami/actions/workflows/ci.yml)
 
 > See where your bus is, how late it is, and how often it actually shows up. Then follow your
 > trip step by step, from your door to where you're going.
@@ -142,66 +142,7 @@ Each finished trip gets one outcome:
 - **Arrival ranges:** the 10th to 90th percentile of past arrivals at that stop, for the same
   route and direction, on the same kind of day, within an hour of the same time.
 
-### Engineering notes
-
-- **Rate limits as a hard constraint:** a rolling-window budget (150 of the 180 allowed
-  requests per 15 minutes) is enforced in one place for every request.
-- **Bulk loading:** the ~1M-row schedule loads through `COPY` into staging tables in a single
-  transaction; a new version becomes active only once it has loaded completely.
-- **Data quality:** pings with impossible timestamps or `(0, 0)` positions are dropped, a
-  repeated GPS timestamp is stored once, and canceled trips keep when they were first seen
-  canceled.
-- **Bounded storage:** the last 11 whole months of history are kept (raw pings are about
-  0.5 GB a day). On the 1st of each month the oldest month is removed: ping days and
-  monthly arrival partitions are dropped whole, which is instant and frees the disk at once.
-- **Never blaming the agency for our outages:** if the worker missed more than 5 minutes of
-  polls during a trip, the trip is `no_data`, not `ghost`.
-- **Push alerts without accounts:** a browser is identified by its push endpoint, which only
-  travels in request bodies. Endpoints are limited to the real push services, so the server
-  can't be pointed at internal addresses.
-- **Self-hosted:** the same Compose stack runs on a home laptop. Tailscale Funnel gives it a
-  public HTTPS address without opening router ports or exposing the home IP; Postgres, Redis
-  and the API listen only on localhost, and every service restarts on its own after a reboot.
-- **Location stays on the phone:** the trip guide and "find my bus" compare positions in the
-  browser. Planning a trip or listing nearby stops does send the starting point to the server, and
-  so does sharing your live location, which is off unless you turn it on for that trip.
-- **Shared rides forget themselves:** a link holds a 128-bit random id, and changing or stopping it
-  takes a second secret that stays on the rider's phone. Both travel in request bodies or after the
-  `#`, so they stay out of server logs. The ride lives only in Redis with an expiry, and only the
-  latest location is kept. The page never says where the rider got on, and says so when it isn't sure.
-- **Protected:** each address has a request limit, with lower ones on costly endpoints, so one
-  visitor or script can't slow the site down for everyone.
-- **CI:** GitHub Actions runs lint, tests against a real PostGIS database, a frontend
-  type-check and image builds on every pull request; `main` only accepts changes that pass.
-
-## Tech stack
-
-- **Backend:** Python 3.13, FastAPI, asyncio, psycopg 3, Alembic
-- **Data:** PostgreSQL 17 + PostGIS, Redis
-- **Frontend:** React, TypeScript, Vite, Leaflet
-- **Infrastructure:** Docker Compose, Caddy, Tailscale Funnel, GitHub Actions
-
-## Data and attribution
-
-- Real-time vehicle positions and trip updates: [Swiftly](https://www.goswift.ly/) GTFS-realtime
-  API.
-- Schedule: [Miami-Dade Transit](https://www.miamidade.gov/global/transportation/home.page)
-  public GTFS feed.
-- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
-- Place search: [Nominatim](https://nominatim.org/), with OpenStreetMap data. Searches run
-  only when submitted, at most one a second, and are cached, as its
-  [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks.
-- Walking paths: [OSRM](https://routing.openstreetmap.de/about.html) run by FOSSGIS, with OpenStreetMap
-  data.
-
-Any license or permission given for this repository covers only its own code, not Swiftly's data.
-That data belongs to Swiftly, is subject to its terms, and isn't included here. Running the project
-needs your own Swiftly API key. Tests use made-up data.
-
-This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
-Miami-Dade Transit, or Swiftly.
-
-## Journey estimates and verification
+### Journey estimates
 
 The planner refreshes every 30 seconds while visible. When a trip is removed, the app no longer
 offers its directions. While the trip guide is on, the trip is held still instead: planning again from
@@ -238,3 +179,62 @@ The evaluation trains only on earlier dates and tests non-overlapping groups of 
 consecutive segments. The two mean absolute errors in seconds use the same groups with
 at least one modeled segment. This measures travel time after boarding and excludes live
 traffic, missed transfers, and the walk to the destination.
+
+### Engineering notes
+
+- **Rate limits as a hard constraint:** a rolling-window budget (150 of the 180 allowed
+  requests per 15 minutes) is enforced in one place for every request.
+- **Bulk loading:** the ~1M-row schedule loads through `COPY` into staging tables in a single
+  transaction; a new version becomes active only once it has loaded completely.
+- **Data quality:** pings with impossible timestamps or `(0, 0)` positions are dropped, a
+  repeated GPS timestamp is stored once, and canceled trips keep when they were first seen
+  canceled.
+- **Bounded storage:** the last 11 whole months of history are kept (raw pings are about
+  0.5 GB a day). On the 1st of each month the oldest month is removed: ping days and
+  monthly arrival partitions are dropped whole, which is instant and frees the disk at once.
+- **Never blaming the agency for our outages:** if the worker missed more than 5 minutes of
+  polls during a trip, the trip is `no_data`, not `ghost`.
+- **Push alerts without accounts:** a browser is identified by its push endpoint, which only
+  travels in request bodies. Endpoints are limited to the real push services, so the server
+  can't be pointed at internal addresses.
+- **Self-hosted:** the same Compose stack runs on a home laptop. Tailscale Funnel gives it a
+  public HTTPS address without opening router ports or exposing the home IP; Postgres, Redis
+  and the API listen only on localhost, and every service restarts on its own after a reboot.
+- **Location stays on the phone:** the trip guide and "find my bus" compare positions in the
+  browser. Planning a trip or listing nearby stops does send the starting point to the server, and
+  so does sharing your live location, which is off unless you turn it on for that trip.
+- **Shared rides forget themselves:** a link holds a 128-bit random id, and changing or stopping it
+  takes a second secret that stays on the rider's phone. Both travel in request bodies or after the
+  `#`, so they stay out of server logs. The ride lives only in Redis with an expiry, and only the
+  latest location is kept. The page never says where the rider got on, and says so when it isn't sure.
+- **Protected:** each address has a request limit, with lower ones on costly endpoints, so one
+  visitor or script can't slow the site down for everyone.
+- **CI:** GitHub Actions runs lint, tests against a real PostGIS database, the
+  frontend's type-check and tests, and image builds on every pull request; `main` only accepts changes that pass.
+
+## Tech stack
+
+- **Backend:** Python 3.13, FastAPI, asyncio, psycopg 3, Alembic
+- **Data:** PostgreSQL 17 + PostGIS, Redis
+- **Frontend:** React, TypeScript, Vite, Leaflet
+- **Infrastructure:** Docker Compose, Caddy, Tailscale Funnel, GitHub Actions
+
+## Data and attribution
+
+- Real-time vehicle positions and trip updates: [Swiftly](https://www.goswift.ly/) GTFS-realtime
+  API.
+- Schedule: [Miami-Dade Transit](https://www.miamidade.gov/global/transportation/home.page)
+  public GTFS feed.
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+- Place search: [Nominatim](https://nominatim.org/), with OpenStreetMap data. Searches run
+  only when submitted, at most one a second, and are cached, as its
+  [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks.
+- Walking paths: [OSRM](https://routing.openstreetmap.de/about.html) run by FOSSGIS, with OpenStreetMap
+  data.
+
+Any license or permission given for this repository covers only its own code, not Swiftly's data.
+That data belongs to Swiftly, is subject to its terms, and isn't included here. Running the project
+needs your own Swiftly API key. Tests use made-up data.
+
+This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
+Miami-Dade Transit, or Swiftly.

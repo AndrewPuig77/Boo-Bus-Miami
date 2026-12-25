@@ -1,5 +1,5 @@
-import { tr } from "../language";
 import type { LiveMode } from "../api";
+import { tr } from "../language";
 
 interface Props {
   mode: LiveMode | null;
@@ -25,7 +25,10 @@ export function FallbackBanner({ mode, unreachable, routeSelected }: Props) {
             "Check your connection; the map will update when it's back.",
             "Comprueba tu conexión. El mapa se actualizará al volver la señal.",
           )
-        : tr("Bus positions may be out of date.", "Las posiciones podrían estar desactualizadas.") +
+        : tr(
+            "Bus positions may be out of date. ",
+            "Las posiciones podrían estar desactualizadas. ",
+          ) +
           (routeSelected
             ? tr(
                 "Click a stop to see scheduled times and when buses usually arrive.",

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { clockTime, fetchPlan, type Plan, type PlanOption } from "../api";
+import { fetchPlan, type Plan, type PlanOption } from "../api";
+import { clockTime } from "../format";
 import { tr } from "../language";
-import { MAX_WALK_MIN, WALK_MS, rank, timing, walkMinutes } from "../ranking";
+import { MAX_WALK_MIN, rank, timing, WALK_MS, walkMinutes } from "../ranking";
 import type { Planner, PlanState } from "../usePlanner";
 import { useWalks, walkKey } from "../walks";
 
@@ -15,7 +16,7 @@ interface Offer {
 }
 
 /** The trip with the least walking, among those a longer walk makes possible. */
-export function leastWalk(plan: Plan): PlanOption | undefined {
+function leastWalk(plan: Plan): PlanOption | undefined {
   return [...plan.options].sort(
     (a, b) => walkMinutes(a) - walkMinutes(b) || timing(a).arrive - timing(b).arrive,
   )[0];
@@ -79,7 +80,7 @@ export function LongerWalk({ planner, state }: { planner: Planner; state: Done }
               {found.walk} {tr("min of walking", "min a pie")}
             </strong>
             {tr(" in total, you'd arrive around ", " en total, llegarías sobre las ")}
-            <strong>{clockTime(new Date(timing(found.option).arrive).toISOString())}</strong>
+            <strong>{clockTime(timing(found.option).arrive)}</strong>
           </p>
           <button
             type="button"

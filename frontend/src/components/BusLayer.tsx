@@ -1,4 +1,3 @@
-import { tr } from "../language";
 import { divIcon, type DivIcon, type Popup as MapPopup, type PopupEvent } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -11,26 +10,15 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-import {
-  clockTime,
-  delayText,
-  destination,
-  fetchTrip,
-  isOnTime,
-  markerName,
-  routeName,
-  tidyName,
-  type Route,
-  type TripDetail,
-  type Vehicle,
-  type VehicleDelays,
-} from "../api";
+import { fetchTrip, type Route, type TripDetail, type Vehicle, type VehicleDelays } from "../api";
+import { clockTime, delayText, destination, markerName, routeName, tidyName } from "../format";
 import { FRESHNESS, freshnessOf } from "../freshness";
-import { LATENESS, compass, latenessOf, pathBearing, type ColorMode } from "../lateness";
+import { tr } from "../language";
+import { compass, isOnTime, LATENESS, latenessOf, pathBearing, type ColorMode } from "../lateness";
 import { Age } from "./Age";
-import { GradeBadge } from "./GradeBadge";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
-import { isTrain, markerHtml } from "./ModeIcon";
+import { GradeBadge } from "./GradeBadge";
+import { isMetrorail, isTrain, markerHtml } from "./ModeIcon";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
 
@@ -127,9 +115,7 @@ function TripStats({
             // A rough estimate: assumes the bus stays as late as it is now.
             <>
               {tr(", about", ", aprox.")}{" "}
-              {clockTime(
-                new Date(Date.parse(next.scheduled_at) + latest.delay_s * 1000).toISOString(),
-              )}
+              {clockTime(Date.parse(next.scheduled_at) + latest.delay_s * 1000)}
             </>
           )}
         </div>
@@ -364,7 +350,7 @@ export function BusLayer(props: Props) {
         const veryLate = ghost === "late";
         const cross = ghost && !veryLate;
         // Metrorail stands out from the buses even on the whole-county map.
-        const metrorail = route?.route_type === 1 || route?.route_type === 2;
+        const metrorail = isMetrorail(route?.route_type);
         if (
           !cross &&
           (!other || veryLate) &&

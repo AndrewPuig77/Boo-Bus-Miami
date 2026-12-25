@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
 import { divIcon, latLngBounds } from "leaflet";
+import { useEffect, useState } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import { tr } from "../language";
+
 import type { Place } from "../api";
+import { tr } from "../language";
 
 function Pins({
   places,

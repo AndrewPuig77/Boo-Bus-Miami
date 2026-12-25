@@ -21,7 +21,7 @@ from redis.asyncio import Redis
 
 from app.config import Settings, get_settings
 from app.gtfs.loader import GTFS_URL, download, load_gtfs
-from app.worker.live_cache import LiveCache
+from app.worker.live_cache import POSITIONS_FEED, LiveCache
 from app.worker.parse import (
     filter_plausible,
     parse_feed,
@@ -35,7 +35,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("worker")
 
-POSITIONS_FEED = "gtfs-rt-vehicle-positions"
 TRIP_UPDATES_FEED = "gtfs-rt-trip-updates"
 MAX_BACKOFF_S = 300
 PRUNE_EVERY_S = 3600

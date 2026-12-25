@@ -1,9 +1,11 @@
-import { tr } from "../language";
 import { DomEvent, type CircleMarker as LeafletCircleMarker } from "leaflet";
 import { useEffect, useRef } from "react";
 import { Circle, CircleMarker, Popup, useMap } from "react-leaflet";
 
-import { fetchNearbyStops, tidyName, type NearbyStop, type Route } from "../api";
+import { fetchNearbyStops, type NearbyStop, type Route } from "../api";
+import { reducedMotion } from "../display";
+import { tidyName } from "../format";
+import { tr } from "../language";
 import { minutesAway, type Pace } from "../ranking";
 import { CLEAR_OF_CONTROLS } from "./popups";
 import { RouteBadge } from "./RouteBadge";
@@ -75,7 +77,7 @@ export function NearMe({
         const { latitude: lat, longitude: lon, accuracy } = coords;
         map.flyTo([lat, lon], 16, {
           duration: 0.8,
-          animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+          animate: !reducedMotion(),
         });
         try {
           const stops = await fetchNearbyStops(lat, lon);

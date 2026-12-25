@@ -1,9 +1,10 @@
-import { tr } from "../language";
 import { useEffect, useState } from "react";
 
-import { fetchReportCards, tidyName, type ReportCards } from "../api";
-import { GradeBadge } from "./GradeBadge";
+import { fetchReportCards, type ReportCards } from "../api";
+import { tidyName } from "../format";
+import { tr } from "../language";
 import { RouteGhostTag } from "./GhostTag";
+import { GradeBadge } from "./GradeBadge";
 import { RouteBadge } from "./RouteBadge";
 
 const REFRESH_MS = 15 * 60 * 1000;

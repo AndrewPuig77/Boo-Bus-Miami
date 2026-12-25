@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import { clockTime, tidyName, type PlanBus, type PlanOption } from "../api";
+import type { PlanBus, PlanOption } from "../api";
+import { clockTime, stopName } from "../format";
 import { tr } from "../language";
 import type { Endpoint, Planner } from "../usePlanner";
 
 type OnBus = Extract<Endpoint, { kind: "bus" }>;
 type Stop = { stop_id: string; name: string | null; lat: number; lon: number };
-const nameOf = (s: Stop) => (s.name ? tidyName(s.name) : s.stop_id);
 
 /** While riding: choose where to get off, and say so once the bus has gone past it. */
 export function OnBoard({
@@ -37,8 +37,8 @@ export function OnBoard({
       {passed && (
         <div className="card got-off" role="status">
           <p>
-            {tr("Your bus has passed", "Tu autobús ya pasó por")} <strong>{nameOf(passed)}</strong>.{" "}
-            {tr("Did you get off there?", "¿Te bajaste ahí?")}
+            {tr("Your bus has passed", "Tu autobús ya pasó por")}{" "}
+            <strong>{stopName(passed)}</strong>. {tr("Did you get off there?", "¿Te bajaste ahí?")}
           </p>
           <button
             type="button"
@@ -46,7 +46,7 @@ export function OnBoard({
             onClick={() =>
               planner.setFrom({
                 kind: "place",
-                name: nameOf(passed),
+                name: stopName(passed),
                 address: "",
                 lat: passed.lat,
                 lon: passed.lon,
@@ -75,7 +75,7 @@ export function OnBoard({
           <option value="">{tr("Best stop for this trip", "La mejor parada")}</option>
           {bus.stops.map((s) => (
             <option key={s.sequence} value={s.sequence}>
-              {clockTime(s.at)} · {nameOf(s)}
+              {clockTime(s.at)} · {stopName(s)}
             </option>
           ))}
         </select>

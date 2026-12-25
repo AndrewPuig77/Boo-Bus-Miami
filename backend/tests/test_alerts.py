@@ -11,12 +11,13 @@ from datetime import UTC, date, datetime, timedelta
 import psycopg
 import pytest
 import redis
+import requests
 from fastapi.testclient import TestClient
 from py_vapid import Vapid01
 
 from app.alerts import keys
 from app.alerts.checker import AlertChecker
-from app.alerts.push import allowed_endpoint
+from app.alerts.push import allowed_endpoint, make_sender
 from app.api import alerts as alerts_api
 from app.api.main import create_app
 from app.config import Settings
@@ -52,6 +53,18 @@ def test_generated_keys_load():
     public, private = keys.generate()
     assert len(keys.b64url(b"x" * 65)) == len(public)  # uncompressed P-256 point
     assert Vapid01.from_string(private).public_key is not None
+
+
+@pytest.mark.parametrize("p256dh", ["!!!!", "short", keys.b64url(b"\x04" + b"\x01" * 64), None])
+def test_one_bad_subscription_or_network_stops_nobody(monkeypatch, p256dh):
+    def down(*args, **kwargs):
+        raise requests.ConnectionError("no network")
+
+    monkeypatch.setattr(requests, "post", down)
+    public, private = keys.generate()
+    send = make_sender(Settings(vapid_public_key=public, vapid_private_key=private))
+    browser = {"endpoint": ENDPOINT, "p256dh": p256dh or public, "auth": keys.b64url(b"x" * 16)}
+    assert send(browser, {"title": "hi"}) is True  # kept: only 404 and 410 mean it's gone
 
 
 class FakeSender:
@@ -204,6 +217,31 @@ def test_warns_when_no_bus_is_tracking(saved_alert, loaded):  # noqa: F811
     assert "Next: 8:25 AM" in fake.sent[0][1]["body"]
     # Once per trip, however often the checker runs.
     assert check(loaded, saved_alert, at("08:04"), fake) == ["Route 1 at 8:05 AM may not come"]
+
+
+def test_an_alert_already_sent_is_not_sent_again_after_a_crash(saved_alert, loaded):  # noqa: F811
+    set_live(saved_alert)
+    with psycopg.connect(loaded) as conn:
+        # T5 is canceled too, so there are two alerts to send at 08:04.
+        conn.execute(
+            "INSERT INTO trip_status (service_date, trip_id, route_id, status, first_seen_at, "
+            "last_seen_at) VALUES (%s, 'T5', 'R1', 'canceled', now(), now())",
+            (MONDAY,),
+        )
+    fake = FakeSender()
+
+    def crash_on_the_second(subscription: dict, payload: dict) -> bool:
+        if fake.sent:
+            raise RuntimeError("crashed")
+        return fake(subscription, payload)
+
+    with pytest.raises(RuntimeError):
+        check(loaded, saved_alert, at("08:04"), crash_on_the_second)
+    first = [p["title"] for _, p in fake.sent]
+    again = check(loaded, saved_alert, at("08:04"), FakeSender())
+    with psycopg.connect(loaded) as conn:
+        conn.execute("DELETE FROM trip_status WHERE trip_id = 'T5'")
+    assert len(first) == 1 and again and first[0] not in again
 
 
 def test_quiet_when_the_bus_is_tracking(saved_alert, loaded):  # noqa: F811

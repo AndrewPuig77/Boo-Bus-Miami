@@ -1,7 +1,7 @@
-import { tr } from "../language";
 import { useState } from "react";
 
 import { deleteAlert, describeDays, useAlertsAvailable, useSavedAlerts } from "../alerts";
+import { tr } from "../language";
 import { RouteBadge } from "./RouteBadge";
 
 function twelveHour(hhmm: string): string {

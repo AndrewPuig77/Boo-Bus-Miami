@@ -340,14 +340,14 @@ function byReliability(options: Candidate[], night: boolean) {
 }
 
 /** A quicker trip has to save this much, after counting the time likely lost, to be offered. */
-export const WORTH_IT_S = 10 * 60;
+const WORTH_IT_S = 10 * 60;
 
 /**
  * The quicker trip worth offering beside the best one, if any. Never one that's usually
  * unreliable, or one whose likely lost time is unknown. When the best trip's own lost time
  * is unknown it counts as none, so the saving is never overstated.
  */
-export function fasterTrip<T extends ReturnType<typeof timing>>(options: T[], best: T) {
+function fasterTrip<T extends ReturnType<typeof timing>>(options: T[], best: T) {
   const target = best.arrive + 1000 * ((best.lossSeconds ?? 0) - WORTH_IT_S);
   const likely = (o: T) => o.arrive + 1000 * (o.lossSeconds ?? Infinity);
   return options

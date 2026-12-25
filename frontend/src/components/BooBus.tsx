@@ -1,4 +1,5 @@
 // The little bus in the app's happy moments. Drawn still for people who turn off motion.
+
 import type { CSSProperties } from "react";
 
 const Wheel = ({ x }: { x: number }) => (

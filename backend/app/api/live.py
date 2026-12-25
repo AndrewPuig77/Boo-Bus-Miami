@@ -15,15 +15,15 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from starlette.datastructures import State
 
-from app.worker.live_cache import LATEST_KEY, UPDATES_CHANNEL
+from app.worker.live_cache import LATEST_KEY, POSITIONS_FEED, UPDATES_CHANNEL
 
 log = logging.getLogger("api.live")
 router = APIRouter()
 
 CLIENT_QUEUE_SIZE = 16
 
-POSITIONS_FEED = "gtfs-rt-vehicle-positions"
 # The worker polls every 15s. A few missed polls is "delayed"; 10 minutes is "down".
 DELAYED_AFTER_S = 90
 DOWN_AFTER_S = 600
@@ -83,11 +83,11 @@ def update_message(raw: str) -> str:
     return json.dumps(msg)
 
 
-async def current_vehicles(redis: Redis, max_age: timedelta) -> list[dict]:
-    """Newest ping per vehicle, leaving out vehicles not heard from within max_age."""
-    cutoff = utcnow() - max_age
+async def current_vehicles(state: State) -> list[dict]:
+    """Newest ping per vehicle, leaving out vehicles not heard from in a while."""
+    cutoff = utcnow() - timedelta(seconds=state.settings.vehicle_max_age_s)
     vehicles = []
-    for raw in (await redis.hgetall(LATEST_KEY)).values():
+    for raw in (await state.redis.hgetall(LATEST_KEY)).values():
         v = json.loads(raw)
         if datetime.fromisoformat(v["gps_ts"]) >= cutoff:
             vehicles.append(v)
@@ -95,13 +95,21 @@ async def current_vehicles(redis: Redis, max_age: timedelta) -> list[dict]:
     return vehicles
 
 
+def newest_by_trip(vehicles: list[dict]) -> dict[str, dict]:
+    """The vehicle on each trip. Two can report the same one when one replaces the other."""
+    newest: dict[str, dict] = {}
+    for v in vehicles:
+        trip_id = v.get("trip_id")
+        if trip_id and (trip_id not in newest or v["gps_ts"] > newest[trip_id]["gps_ts"]):
+            newest[trip_id] = v
+    return newest
+
+
 async def snapshot(request_or_ws: Request | WebSocket) -> dict:
-    state = request_or_ws.app.state
-    max_age = timedelta(seconds=state.settings.vehicle_max_age_s)
     return {
         "type": "snapshot",
         "server_time": utcnow().isoformat(),
-        "vehicles": await current_vehicles(state.redis, max_age),
+        "vehicles": await current_vehicles(request_or_ws.app.state),
     }
 
 

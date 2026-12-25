@@ -1,0 +1,373 @@
+/* The bar at the top already says when the server can't be reached, as on an underpass. */
+.app:has(.guide, .guide-mini) :is(.near-me, .fallback) {
+  display: none;
+}
+@media (max-width: 600px), (max-height: 500px) {
+  .guide {
+    --room: calc(100dvh - var(--dock) - var(--peek) - 34px);
+  }
+  .guide-spot {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: calc(var(--dock) + var(--peek) + 26px);
+  }
+  .guide-start {
+    left: 12px;
+    right: auto;
+    bottom: calc(var(--dock) + var(--peek) + 24px);
+  }
+}
+.vehicle--faded {
+  opacity: 0.6;
+}
+/* White boxes glare on a dark map. The light outline keeps navy and purple edges visible. */
+@media (prefers-color-scheme: dark) {
+  .vehicle,
+  .route-badge,
+  .ride-icon {
+    background: #0f172a;
+    color: #f8fafc;
+    box-shadow: 0 0 0 1px #94a3b8;
+  }
+  .vehicle--taking {
+    background: color-mix(in srgb, var(--vehicle) 80%, #000);
+    color: #fff;
+  }
+}
+/* With a trip on the map, streets and parks show enough to walk by. */
+.map .leaflet-tile-pane {
+  transition: filter 0.2s;
+}
+.app--trip .map .leaflet-tile-pane {
+  filter: grayscale(0.25) brightness(1.03);
+}
+@media (prefers-color-scheme: dark) {
+  .app--trip .map .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) grayscale(0.35) brightness(0.95) contrast(0.9);
+  }
+}
+
+/* A ghost bus right now, wherever its route or trip is named. */
+.ghost-tag {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #b3141f;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.ghost-tag--late {
+  background: #fef08a;
+  color: #0f172a;
+}
+.departure__line .ghost-tag {
+  margin-left: auto;
+}
+.departure--late {
+  border-left: 4px solid #eab308;
+  padding-left: 8px;
+}
+.departure.departure--late .departure__ghost {
+  color: var(--warn-text);
+}
+.departure--ghost {
+  border-left: 4px solid var(--bad);
+  padding-left: 8px;
+}
+.departure--ghost .departure__time {
+  text-decoration: line-through;
+}
+.departure .departure__ghost {
+  margin: 4px 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--bad);
+}
+/* Stopped for 15 minutes: worth knowing, too soon to call a ghost. */
+.stuck-tag {
+  margin-left: auto;
+  padding: 3px 9px;
+  border: 1.5px solid var(--warn-text);
+  border-radius: 7px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 750;
+}
+.departure .departure__stuck {
+  margin: 4px 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--warn-text);
+}
+.live--late {
+  color: var(--warn-text);
+}
+.ghost-notice--stuck,
+.ghost-notice--late {
+  color: var(--warn-text);
+}
+.ghost-now {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--bad);
+  border-radius: 12px;
+  font-size: 16px;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--bad) 7%, var(--bg));
+}
+.ghost-now--late {
+  border-color: #eab308;
+  background: color-mix(in srgb, #eab308 10%, var(--bg));
+}
+.picker__option > span:not(.route-badge, .picker__count) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:root[data-text="largest"] .picker__option {
+  flex-wrap: wrap;
+}
+.longer-walk {
+  display: grid;
+  gap: 10px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.longer-walk p {
+  margin: 0;
+}
+
+/* Already on a bus or train */
+.place__icon--bus {
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  color: var(--accent);
+}
+.bus-picker {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.bus-picker h4 {
+  margin: 0;
+  font-size: 20px;
+}
+.bus-picker p {
+  margin: 4px 0;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.bus-picker .place__option .place__text {
+  display: grid;
+  gap: 2px;
+  font-size: 17px;
+}
+.bus-picker .place__option small {
+  color: var(--muted);
+  font-size: 15px;
+}
+.on-board {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.on-board select {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  margin-top: 4px;
+  font-size: 17px;
+  text-overflow: ellipsis;
+}
+.on-board .card {
+  margin: 0;
+}
+.your-trip .got-off {
+  border: 2px solid var(--accent);
+}
+.your-trip .got-off .big-button {
+  margin-top: 10px;
+}
+.get-off {
+  display: block;
+  font-size: 17px;
+}
+.bus-popup .big-button {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* Direction arrows on a trip */
+.path-arrow {
+  pointer-events: none;
+}
+.path-arrow svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Words beside a trip's key places */
+.map-tag {
+  pointer-events: none;
+}
+.map-tag span {
+  display: block;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: 750 14px/28px system-ui;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 2px #0f172a,
+    0 1px 5px #0008;
+}
+@media (prefers-color-scheme: dark) {
+  .map-tag span {
+    background: #0f172a;
+    color: #fff;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 1px 5px #0008;
+  }
+}
+.age {
+  font-variant-numeric: tabular-nums;
+}
+.key-cross {
+  color: var(--bad);
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Browsing a route: one direction at a time */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.ways button {
+  pointer-events: auto;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 24px;
+  background: var(--bg);
+  color: var(--accent);
+  font: 650 16px system-ui;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.ways button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* On the bus: stops left */
+.countdown {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.3;
+}
+.countdown strong {
+  font-size: 19px;
+}
+.countdown span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app .panel__bar:has(.countdown) .panel__title {
+  display: none;
+}
+
+.saved-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.saved-place > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shortcuts > div:has(.shortcuts__change) {
+  border-radius: 12px;
+  background: var(--surface);
+}
+.shortcuts > div:has(.shortcuts__change) .saved-row {
+  margin: 0;
+  padding-bottom: 4px;
+}
+.shortcuts__change {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 650 16px/1.25 system-ui;
+  text-align: left;
+  cursor: pointer;
+}
+.edit-place {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0;
+}
+.edit-place__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.edit-place__buttons .link-button {
+  flex: 1 1 auto;
+  min-height: 48px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.saved-place .link-button {
+  min-width: 48px;
+  min-height: 48px;
+  margin: 0;
+  font-size: 16px;
+}
+.planner .place__form input,
+.app .place__form input {
+  flex: 1 0 100%;
+  width: 100%;
+}
+.planner .place__form .place__search,
+.planner .place__form .place__cancel {
+  flex: 1;
+  font-size: 17px;
+}
+.place__option .route-badge,
+.picker__option .route-badge {
+  max-width: 45%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

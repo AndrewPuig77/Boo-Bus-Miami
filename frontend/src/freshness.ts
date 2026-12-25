@@ -1,8 +1,9 @@
-import { tr } from "./language";
 // How much to trust a bus's position, from how old its GPS fix is.
 // Ages are measured against the server's clock so a wrong laptop clock can't skew them.
 
-export type Freshness = "live" | "recent" | "stale" | "lost";
+import { tr } from "./language";
+
+type Freshness = "live" | "recent" | "stale" | "lost";
 
 export const FRESHNESS: Record<Freshness, { label: string; color: string; maxAgeS: number }> = {
   live: { label: tr("Under 1 min", "Menos de 1 min"), color: "#16a34a", maxAgeS: 60 },
@@ -22,5 +23,6 @@ export function formatAge(ageS: number): string {
   if (s < 60) return tr(`${s}s ago`, `hace ${s} s`);
   const m = Math.floor(s / 60);
   if (m < 60) return tr(`${m} min ago`, `hace ${m} min`);
-  return tr(`${Math.floor(m / 60)} h ${m % 60} min ago`, `hace ${m} min`);
+  const h = Math.floor(m / 60);
+  return tr(`${h} h ${m % 60} min ago`, `hace ${h} h ${m % 60} min`);
 }

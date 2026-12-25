@@ -1,4 +1,5 @@
 // Each ride in a trip gets a color of its own, so it's clear on the map where one ends.
+
 import type { PlanOption, RideLeg } from "./api";
 
 const SPARE = ["7c3aed", "0f766e", "be123c", "a16207", "334155"];

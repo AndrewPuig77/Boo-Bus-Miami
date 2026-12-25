@@ -1,15 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import {
-  capital,
-  clockTime,
-  fetchDepartures,
-  rideName,
-  tidyName,
-  toward,
-  type RideLeg,
-  type Vehicle,
-} from "../api";
+import { fetchDepartures, type RideLeg, type Vehicle } from "../api";
+import { capital, clockTime, minutes, rideName, stopName, tidyName, toward } from "../format";
 import {
   arrival,
   markedFill,
@@ -29,11 +21,8 @@ import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
 import { GuideMini } from "./GuideMini";
 import { ShareIcon, sharingWords } from "./ShareRide";
 import { atTime } from "./TripChoice";
-import { minutes } from "./TripPlanner";
 
 export const WALK_COLOR = "#1d6ff2";
-const stopName = (s: { name: string | null; stop_id: string }) =>
-  s.name ? tidyName(s.name) : s.stop_id;
 const rideColor = (r: RideLeg) => `#${r.route.color ?? "334155"}`;
 const theRide = (r: RideLeg) => rideName(r.route, r.route_type);
 
@@ -241,7 +230,7 @@ export function Guide({
       path && feetOrMiles(path.distance_m),
       step.next
         ? `${tr("Get on at", "Sube a las")} ${atTime(step.next.board.at, step.next)}`
-        : `${tr("Arrive", "Llegada")} ${clockTime(new Date(arrive).toISOString())}`,
+        : `${tr("Arrive", "Llegada")} ${clockTime(arrive)}`,
     ]
       .filter(Boolean)
       .join(" · ");
