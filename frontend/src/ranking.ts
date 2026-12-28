@@ -333,17 +333,17 @@ function reachable(option: PlanOption, now: number, change: number) {
 }
 
 type Candidate = ReturnType<typeof timing> & { option: PlanOption };
-function byReliability(options: Candidate[], night: boolean) {
-  // Compare like with like. If a tier lacks backup data, preserve its score order.
-  const incomplete = new Set(options.filter((o) => o.lossSeconds === null).map((o) => o.tier));
+/** Counted for a trip when what a missed bus would cost isn't known. */
+const UNKNOWN_LOSS_S = 10 * 60;
+const likelyArrival = (o: Candidate) => o.arrive + 1000 * (o.lossSeconds ?? UNKNOWN_LOSS_S);
+
+function byReliability(night: boolean) {
   return (a: Candidate, b: Candidate) =>
     a.tier - b.tier ||
     Number(a.liveProblem) - Number(b.liveProblem) ||
     Number(b.onTime) - Number(a.onTime) ||
     (night ? a.option.walk_s - b.option.walk_s : 0) ||
-    (incomplete.has(a.tier)
-      ? 0
-      : a.arrive - b.arrive + 1000 * ((a.lossSeconds ?? 0) - (b.lossSeconds ?? 0))) ||
+    likelyArrival(a) - likelyArrival(b) ||
     b.score - a.score ||
     a.arrive - b.arrive ||
     a.option.walk_s - b.option.walk_s;
@@ -460,7 +460,7 @@ export function rank(plan: Plan, prefs: Preferences, now = Date.parse(plan.serve
     })
     .filter((o) => reachable(o, now, prefs.roomy ? ROOMY_CHANGE_S : CHANGE_S))
     .map((option) => ({ option, ...timing(option) }));
-  const reliable = byReliability(candidates, prefs.night);
+  const reliable = byReliability(prefs.night);
   const best = [...candidates].sort(reliable)[0];
   const faster = best && !prefs.night ? fasterTrip(candidates, best) : undefined;
   candidates.sort(
@@ -488,7 +488,7 @@ export function streetStop(name?: string | null) {
 // Keep one dependable reference even when the rider sorts by arrival time.
 export function recommendation(options: PlanOption[], night: boolean) {
   const ranked = options.map((option) => ({ option, ...timing(option) }));
-  return ranked.sort(byReliability(ranked, night))[0];
+  return ranked.sort(byReliability(night))[0];
 }
 
 export function journeyKey(option: PlanOption | null) {
