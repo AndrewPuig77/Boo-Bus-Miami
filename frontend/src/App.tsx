@@ -512,12 +512,15 @@ export default function App() {
 
         {busy && !planner.picking && (
           <div className="map-actions">
-            <button className="map-exit" onClick={reset}>
-              ✕{" "}
-              {planner.to
-                ? tr("Exit trip", "Salir del viaje")
-                : tr("Exit route", "Salir de la ruta")}
-            </button>
+            {/* The guide has its own way out. */}
+            {!guiding && (
+              <button className="map-exit" onClick={reset}>
+                ✕{" "}
+                {planner.to
+                  ? tr("Exit trip", "Salir del viaje")
+                  : tr("Exit route", "Salir de la ruta")}
+              </button>
+            )}
             {selectedRoute && directions.length > 1 && (
               <div
                 className="ways"
