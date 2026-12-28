@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { fetchDelays, fetchRoutes, warnUnlessStopped, type Route, type VehicleDelays } from "./api";
+import { fetchDelays, fetchRoutes, type Route } from "./api";
+import { useRefreshed } from "./useRefreshed";
 
 const DELAYS_REFRESH_MS = 30_000;
 
@@ -33,16 +34,5 @@ export function useRoutes(): Route[] {
 
 /** Disruption warnings must stay visible in both map modes. */
 export function useDelays() {
-  const [snapshot, setSnapshot] = useState<VehicleDelays | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = () => fetchDelays(controller.signal).then(setSnapshot).catch(warnUnlessStopped);
-    load();
-    const timer = window.setInterval(load, DELAYS_REFRESH_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, []);
-  return snapshot;
+  return useRefreshed(fetchDelays, DELAYS_REFRESH_MS).data;
 }

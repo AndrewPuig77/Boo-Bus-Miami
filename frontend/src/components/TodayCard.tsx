@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-
-import { fetchToday, type TodaySummary } from "../api";
+import { fetchToday } from "../api";
 import { routeLabel, tidyName } from "../format";
 import { tr } from "../language";
+import { useRefreshed } from "../useRefreshed";
 import { RouteBadge } from "./RouteBadge";
 
 const REFRESH_MS = 5 * 60 * 1000; // the detection job runs every 5 minutes
@@ -26,36 +25,14 @@ function dayLabel(isoDate: string): string {
 
 /** How buses actually did on the latest service day, from the detection job. */
 export function TodayCard({ onSelectRoute }: Props) {
-  const [today, setToday] = useState<TodaySummary | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = () =>
-      fetchToday(controller.signal)
-        .then((t) => {
-          setToday(t);
-          setFailed(false);
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException) return; // aborted on unmount
-          console.warn(err);
-          setFailed(true);
-        });
-    load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, []);
+  const { data: today, failed } = useRefreshed(fetchToday, REFRESH_MS);
 
   if (!today && failed) {
     return (
-      <p className="note note--error">
+      <p className="today__empty">
         {tr(
-          "Couldn't load results. Retrying in a few minutes.",
-          "No se pudieron cargar los resultados. Se reintentará en unos minutos.",
+          "Results aren't loading right now. Trying again…",
+          "Los resultados no cargan por ahora. Intentando de nuevo…",
         )}
       </p>
     );

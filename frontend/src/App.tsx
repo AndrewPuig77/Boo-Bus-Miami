@@ -404,8 +404,10 @@ export default function App() {
   }, [vehicles]);
 
   const legend = useMemo(
-    () => legendFor(colorMode, shown, delays, serverNow),
-    [colorMode, shown, delays, serverNow],
+    // Until the delays arrive, "No estimate" for every bus would be wrong.
+    () =>
+      colorMode === "lateness" && !snapshot ? [] : legendFor(colorMode, shown, delays, serverNow),
+    [colorMode, shown, snapshot, serverNow],
   );
 
   return (

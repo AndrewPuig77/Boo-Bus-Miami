@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-
-import { fetchReportCards, type ReportCards } from "../api";
+import { fetchReportCards } from "../api";
 import { tidyName } from "../format";
 import { tr } from "../language";
+import { useRefreshed } from "../useRefreshed";
 import { RouteGhostTag } from "./GhostTag";
 import { GradeBadge } from "./GradeBadge";
 import { RouteBadge } from "./RouteBadge";
@@ -11,36 +10,14 @@ const REFRESH_MS = 15 * 60 * 1000;
 
 /** Every route's grade over the last 30 days, worst first. */
 export function ReportCardList({ onSelectRoute }: { onSelectRoute: (id: string) => void }) {
-  const [cards, setCards] = useState<ReportCards | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = () =>
-      fetchReportCards(controller.signal)
-        .then((c) => {
-          setCards(c);
-          setFailed(false);
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException) return; // aborted on unmount
-          console.warn(err);
-          setFailed(true);
-        });
-    load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, []);
+  const { data: cards, failed } = useRefreshed(fetchReportCards, REFRESH_MS);
 
   if (!cards && failed) {
     return (
-      <p className="note note--error">
+      <p className="today__empty">
         {tr(
-          "Couldn't load report cards. Retrying soon.",
-          "No se pudieron cargar los informes. Se reintentará pronto.",
+          "Report cards aren't loading right now. Trying again…",
+          "Los informes no cargan por ahora. Intentando de nuevo…",
         )}
       </p>
     );
