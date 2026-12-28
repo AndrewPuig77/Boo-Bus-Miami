@@ -11,10 +11,18 @@ import {
 } from "react-leaflet";
 
 import { fetchTrip, type Route, type TripDetail, type Vehicle, type VehicleDelays } from "../api";
-import { clockTime, delayText, destination, markerName, routeName, tidyName } from "../format";
+import {
+  capital,
+  clockTime,
+  delayText,
+  destination,
+  markerName,
+  routeName,
+  tidyName,
+} from "../format";
 import { FRESHNESS, freshnessOf } from "../freshness";
 import { tr } from "../language";
-import { compass, isOnTime, LATENESS, latenessOf, pathBearing, type ColorMode } from "../lateness";
+import { compass, LATENESS, latenessOf, pathBearing, type ColorMode } from "../lateness";
 import { Age } from "./Age";
 import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { GradeBadge } from "./GradeBadge";
@@ -82,6 +90,21 @@ function useTripDetail(tripId: string | null): { detail: TripDetail | null; fail
   return { detail, failed };
 }
 
+/** Where the bus stops next, and when. */
+function NextStop({ detail: { latest, next_stop: next } }: { detail: TripDetail }) {
+  if (!next) return null;
+  // A rough estimate: assumes the bus stays as late as it is now.
+  const late = latest && Math.abs(latest.delay_s) >= 60 ? latest.delay_s : 0;
+  return (
+    <div>
+      {tr("Next stop:", "Próxima parada:")}{" "}
+      <strong>{next.stop_name ? tidyName(next.stop_name) : next.stop_id}</strong>,{" "}
+      {late ? tr("about", "aprox.") : tr("scheduled", "previsto")}{" "}
+      {clockTime(Date.parse(next.scheduled_at) + late * 1000)}
+    </div>
+  );
+}
+
 function TripStats({
   detail,
   onSelectRoute,
@@ -89,38 +112,20 @@ function TripStats({
   detail: TripDetail;
   onSelectRoute: (routeId: string) => void;
 }) {
-  const { latest, next_stop: next, progress, history, route } = detail;
+  const { latest, progress, history, route } = detail;
   return (
-    <div className="bus-popup__trip">
-      {latest ? (
-        <div className="bus-popup__row">
-          <strong className={isOnTime(latest.delay_s) ? "delay delay--ok" : "delay delay--bad"}>
-            {delayText(latest.delay_s)}
-          </strong>
-          <span className="bus-popup__muted">
-            {tr("at", "en")} {latest.stop_name ? tidyName(latest.stop_name) : latest.stop_id},{" "}
-            {clockTime(latest.at)}
+    <>
+      <div className="bus-popup__row">
+        {latest ? (
+          <span>
+            {capital(delayText(latest.delay_s))} {tr("at", "en")}{" "}
+            {latest.stop_name ? tidyName(latest.stop_name) : latest.stop_id}, {clockTime(latest.at)}
           </span>
-        </div>
-      ) : (
-        <div className="bus-popup__row bus-popup__muted">
-          {tr("Hasn't reached its first stop yet", "Aún no llega a la primera parada")}
-        </div>
-      )}
-      {next && (
-        <div className="bus-popup__row">
-          {tr("Next:", "Siguiente:")} {next.stop_name ? tidyName(next.stop_name) : next.stop_id}{" "}
-          {tr("· scheduled", "· previsto")} {clockTime(next.scheduled_at)}
-          {latest && Math.abs(latest.delay_s) >= 60 && (
-            // A rough estimate: assumes the bus stays as late as it is now.
-            <>
-              {tr(", about", ", aprox.")}{" "}
-              {clockTime(Date.parse(next.scheduled_at) + latest.delay_s * 1000)}
-            </>
-          )}
-        </div>
-      )}
-      <div className="bus-popup__row bus-popup__muted">
+        ) : (
+          tr("Hasn't reached its first stop yet", "Aún no llega a la primera parada")
+        )}
+      </div>
+      <div className="bus-popup__row">
         {tr("Passed", "Pasó por")} {progress.stops_passed} {tr("of", "de")} {progress.stops_total}{" "}
         {tr("stops", "paradas")}
       </div>
@@ -153,7 +158,7 @@ function TripStats({
       <button type="button" className="link-button" onClick={() => onSelectRoute(route.route_id)}>
         {tr("Open route report card", "Ver informe de la ruta")}
       </button>
-    </div>
+    </>
   );
 }
 
@@ -260,55 +265,17 @@ export function BusLayer(props: Props) {
                   tr("Not in service", "Fuera de servicio")
                 )}
               </div>
-              {route && route.long_name && (
-                <div className="bus-popup__row bus-popup__muted">
-                  {tr("Route", "Ruta")} {routeName(route)} · {tidyName(route.long_name)}
-                </div>
-              )}
-              {heading !== undefined && (
-                <div className="bus-popup__row">
-                  <span
-                    className="heading-arrow"
-                    style={{ transform: `rotate(${heading}deg)` }}
-                    aria-hidden
-                  >
-                    ↑
-                  </span>
-                  {tr("Heading", "Dirección")} {compass(heading)}
-                  {v.speed !== null && v.speed > 0.5 && (
-                    <>
-                      {" "}
-                      {tr("at", "en")} {Math.round(v.speed * MPS_TO_MPH)} mph
-                    </>
-                  )}
-                </div>
-              )}
               {!ghost && inService && delays[v.vehicle_id] !== undefined && (
-                <div className="bus-popup__row">
+                <div className="bus-popup__row bus-popup__delay">
                   <span className="dot" style={{ background: color }} />
-                  {tr("About", "Aprox.")} {delayText(delays[v.vehicle_id])}
+                  {capital(delayText(delays[v.vehicle_id]))}
                 </div>
               )}
-              <div className="bus-popup__row bus-popup__muted">
-                <span className="dot" style={{ background: FRESHNESS[freshness].color }} />
+              {!ghost && trip && <NextStop detail={detail} />}
+              <div className="bus-popup__muted">
                 {tr("Position updated", "Ubicación actualizada")}{" "}
                 <Age since={Date.parse(v.gps_ts)} clockOffsetMs={props.clockOffsetMs} />
               </div>
-              {ghost ? null : trip ? (
-                <TripStats detail={detail} onSelectRoute={onSelectRoute} />
-              ) : (
-                inService &&
-                v.vehicle_id === openId && (
-                  <div className="bus-popup__row bus-popup__muted">
-                    {failed
-                      ? tr(
-                          "Couldn't load this trip's details.",
-                          "No se pudieron cargar los detalles.",
-                        )
-                      : tr("Loading trip details…", "Cargando detalles…")}
-                  </div>
-                )
-              )}
               {inService && (
                 <button
                   type="button"
@@ -322,16 +289,57 @@ export function BusLayer(props: Props) {
                     : tr("I'm on this bus", "Voy en este autobús")}
                 </button>
               )}
-              <div className="bus-popup__meta">
-                {isTrain(route?.route_type) ? tr("Train", "Tren") : tr("Bus", "Autobús")}{" "}
-                {v.vehicle_id}
-                {v.trip_id && (
-                  <>
-                    {" "}
-                    {tr("· trip", "· viaje")} {v.trip_id}
-                  </>
+              <details className="bus-popup__more" onToggle={() => popupRef.current?.update()}>
+                <summary>{tr("More details", "Más detalles")}</summary>
+                {route && route.long_name && (
+                  <div className="bus-popup__row">
+                    {tr("Route", "Ruta")} {routeName(route)} · {tidyName(route.long_name)}
+                  </div>
                 )}
-              </div>
+                {heading !== undefined && (
+                  <div className="bus-popup__row">
+                    <span
+                      className="heading-arrow"
+                      style={{ transform: `rotate(${heading}deg)` }}
+                      aria-hidden
+                    >
+                      ↑
+                    </span>
+                    {tr("Heading", "Dirección")} {compass(heading)}
+                    {v.speed !== null && v.speed > 0.5 && (
+                      <>
+                        {" "}
+                        {tr("at", "en")} {Math.round(v.speed * MPS_TO_MPH)} mph
+                      </>
+                    )}
+                  </div>
+                )}
+                {ghost ? null : trip ? (
+                  <TripStats detail={detail} onSelectRoute={onSelectRoute} />
+                ) : (
+                  inService &&
+                  v.vehicle_id === openId && (
+                    <div className="bus-popup__row bus-popup__muted">
+                      {failed
+                        ? tr(
+                            "Couldn't load this trip's details.",
+                            "No se pudieron cargar los detalles.",
+                          )
+                        : tr("Loading trip details…", "Cargando detalles…")}
+                    </div>
+                  )
+                )}
+                <div className="bus-popup__muted">
+                  {isTrain(route?.route_type) ? tr("Train", "Tren") : tr("Bus", "Autobús")}{" "}
+                  {v.vehicle_id}
+                  {v.trip_id && (
+                    <>
+                      {" "}
+                      {tr("· trip", "· viaje")} {v.trip_id}
+                    </>
+                  )}
+                </div>
+              </details>
             </div>
           </Popup>
         );

@@ -35,7 +35,11 @@ function EditPlace({ label, onDone }: { label: (typeof LABELS)[number]; onDone: 
   return (
     <div className="edit-place">
       <PlaceField
-        label={tr(`New address for ${name}`, `Nueva dirección de ${name}`)}
+        label={
+          places[label]
+            ? tr(`New address for ${name}`, `Nueva dirección de ${name}`)
+            : tr(`Address for ${name}`, `Dirección de ${name}`)
+        }
         placeholder={tr("Address or place", "Dirección o lugar")}
         value={null}
         allowMe={false}
@@ -49,18 +53,20 @@ function EditPlace({ label, onDone }: { label: (typeof LABELS)[number]; onDone: 
         <button type="button" className="link-button" onClick={onDone}>
           {tr("Cancel", "Cancelar")}
         </button>
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            const next = { ...places };
-            delete next[label];
-            setPlaces(next);
-            onDone();
-          }}
-        >
-          {tr("Remove", "Eliminar")} {name}
-        </button>
+        {places[label] && (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              const next = { ...places };
+              delete next[label];
+              setPlaces(next);
+              onDone();
+            }}
+          >
+            {tr("Remove", "Eliminar")} {name}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -108,19 +114,19 @@ export function SavedPlaces() {
   return (
     <>
       <h3>{tr("Home and Work", "Casa y trabajo")}</h3>
-      {!LABELS.some((label) => places[label]) && (
-        <p>
-          {tr(
-            "Search for a place in Plan, then save it under Filters and more.",
-            "Busca un lugar en Viaje y guárdalo en Filtros y más.",
-          )}
-        </p>
-      )}
       {LABELS.map((label) => {
         const place = places[label];
-        if (!place) return null;
         if (editing === label)
           return <EditPlace key={label} label={label} onDone={() => edit(null)} />;
+        if (!place)
+          return (
+            <button key={label} type="button" className="big-button" onClick={() => edit(label)}>
+              +{" "}
+              {label === "Home"
+                ? tr("Add Home", "Agregar casa")
+                : tr("Add Work", "Agregar trabajo")}
+            </button>
+          );
         return (
           <div className="saved-place" key={label}>
             <span>

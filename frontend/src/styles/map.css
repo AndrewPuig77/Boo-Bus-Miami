@@ -2,7 +2,7 @@
 .stop-popup {
   min-width: 240px;
   max-width: 300px;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .departures {
@@ -37,7 +37,7 @@
 .departure__history {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .departure__history strong {
@@ -46,7 +46,7 @@
 
 .live {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -75,7 +75,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -121,9 +121,9 @@
 .fallback {
   position: absolute;
   top: 12px;
-  left: calc(50% + 170px);
+  left: calc(50% + 200px);
   z-index: 1000;
-  width: min(440px, calc(100% - 380px));
+  width: min(440px, calc(100% - 440px));
   padding: 10px 14px;
   transform: translateX(-50%);
   background: var(--warn-bg);
@@ -171,7 +171,7 @@
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .status-bar__key li {
@@ -223,16 +223,19 @@
 
 /* Bus popup */
 .bus-popup {
+  display: grid;
+  gap: 6px;
   min-width: 220px;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .bus-popup__title {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
-  font-weight: 600;
+  padding-right: 24px;
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .bus-popup__row {
@@ -242,33 +245,29 @@
   margin: 2px 0;
 }
 
-.bus-popup__trip {
-  margin-top: 6px;
-  padding-top: 6px;
+.bus-popup__delay {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.bus-popup__delay .dot {
+  width: 13px;
+  height: 13px;
+}
+
+.bus-popup__more {
   border-top: 1px solid var(--border);
 }
 
-.bus-popup__trip .link-button {
-  margin-top: 4px;
-  padding: 0;
+.bus-popup__more summary {
+  padding: 12px 0;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .bus-popup__muted {
   color: var(--muted);
-}
-
-.delay--ok {
-  color: var(--good);
-}
-
-.delay--bad {
-  color: var(--bad);
-}
-
-.bus-popup__meta {
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .route-badge {
@@ -304,7 +303,8 @@
   }
 
   .panel__content {
-    padding: 0 var(--space-3) var(--space-3);
+    --gutter: 12px;
+    padding: 0 var(--gutter) var(--space-3);
   }
 
   .legend ul {
@@ -364,7 +364,7 @@
   color: var(--text);
   box-shadow: var(--shadow);
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }

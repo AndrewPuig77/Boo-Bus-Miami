@@ -404,8 +404,10 @@ export default function App() {
   }, [vehicles]);
 
   const legend = useMemo(
-    () => legendFor(colorMode, shown, delays, serverNow),
-    [colorMode, shown, delays, serverNow],
+    // Until the delays arrive, "No estimate" for every bus would be wrong.
+    () =>
+      colorMode === "lateness" && !snapshot ? [] : legendFor(colorMode, shown, delays, serverNow),
+    [colorMode, shown, snapshot, serverNow],
   );
 
   return (
@@ -510,12 +512,15 @@ export default function App() {
 
         {busy && !planner.picking && (
           <div className="map-actions">
-            <button className="map-exit" onClick={reset}>
-              ✕{" "}
-              {planner.to
-                ? tr("Exit trip", "Salir del viaje")
-                : tr("Exit route", "Salir de la ruta")}
-            </button>
+            {/* The guide has its own way out. */}
+            {!guiding && (
+              <button className="map-exit" onClick={reset}>
+                ✕{" "}
+                {planner.to
+                  ? tr("Exit trip", "Salir del viaje")
+                  : tr("Exit route", "Salir de la ruta")}
+              </button>
+            )}
             {selectedRoute && directions.length > 1 && (
               <div
                 className="ways"
@@ -635,11 +640,6 @@ export default function App() {
           saved={
             <SavedPage
               routes={routes}
-              nearbyStart={nearbyStart}
-              onNearbyStart={(on) => {
-                setNearbyStart(on);
-                save("nearbyStart", on);
-              }}
               onSelectRoute={(routeId) => {
                 selectRoute(routeId);
                 setPage("Map");
@@ -647,6 +647,11 @@ export default function App() {
               }}
             />
           }
+          nearbyStart={nearbyStart}
+          onNearbyStart={(on) => {
+            setNearbyStart(on);
+            save("nearbyStart", on);
+          }}
           routes={routes}
           activeByRoute={activeByRoute}
           selectedRouteId={selectedRouteId}
@@ -708,8 +713,8 @@ export default function App() {
                   {planRides.map((r) => (
                     <RideIcon key={r.trip_id} leg={r} />
                   ))}
-                  <span>
-                    {tr("arrive", "llegada")} {clockTime(timing(planOption).arrive)}
+                  <span className="panel__arrive">
+                    <small>{tr("Arrive", "Llegada")}</small> {clockTime(timing(planOption).arrive)}
                   </span>
                 </span>
               )

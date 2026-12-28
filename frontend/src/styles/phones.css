@@ -22,6 +22,10 @@
     filter: invert(1) hue-rotate(180deg) grayscale(0.8) brightness(0.85) contrast(0.9);
   }
 
+  .place__name--me {
+    color: #60a5fa;
+  }
+
   .leaflet-popup-content-wrapper,
   .leaflet-popup-tip {
     background: var(--bg);
@@ -84,7 +88,7 @@
     justify-items: center;
     align-content: center;
     gap: 3px;
-    font: 600 12px system-ui;
+    font: 600 clamp(12px, 3.5vw, 14px) system-ui;
     color: var(--muted);
     background: none;
     border: 0;
@@ -148,8 +152,17 @@
     transform: rotate(45deg);
   }
   .panel__content {
-    padding: 4px 18px 24px;
+    --gutter: 18px;
+    padding: 4px var(--gutter) 24px;
     overscroll-behavior: contain;
+  }
+  .panel__content--plan {
+    flex: 1;
+    background: color-mix(in srgb, var(--muted) 12%, var(--bg));
+    padding-block: 0 12px;
+  }
+  .panel__content--plan .planner {
+    background: none;
   }
   .resize {
     position: absolute;
@@ -158,6 +171,7 @@
     border: 0;
     background: none;
     color: var(--accent);
+    font-size: 16px;
     font-weight: 650;
   }
   .status-bar {
@@ -238,6 +252,8 @@
   margin-right: auto;
 }
 .saved-row small {
+  font-size: 15px;
+  color: var(--muted);
   white-space: nowrap;
 }
 .shortcuts {
@@ -256,6 +272,7 @@
   font-size: 14px;
 }
 .panel .stop-popup {
+  max-width: none;
   margin: 0 4px 16px;
   width: auto;
 }
@@ -267,9 +284,6 @@
 .panel .place__input {
   border-radius: 14px;
   min-height: 50px;
-}
-.panel .place__label {
-  font-size: 14px;
 }
 
 .map-actions {
@@ -285,6 +299,10 @@
   max-width: 95%;
   transform: translateX(-50%);
   pointer-events: none;
+}
+/* An open bus or stop has its own ×; these would cover it. */
+.app:has(.leaflet-popup) .map-actions {
+  display: none;
 }
 .map-exit,
 .follow {
@@ -333,14 +351,14 @@
     width: 0;
   }
   .panel .section__title {
-    font-size: 16px;
+    font-size: 17px;
   }
 }
 
 .alert-options {
   margin-top: 6px;
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
 }
 .alert-options summary {
   cursor: pointer;
@@ -373,8 +391,9 @@
 .panel .stop-popup .departure__history {
   line-height: 1.5;
 }
-.panel .stop-popup .live {
-  font-size: 14px;
+.panel .stop-popup .live,
+.panel .stop-popup .link-button {
+  font-size: 16px;
 }
 .panel .place__form {
   align-items: center;
@@ -391,7 +410,7 @@
 .panel .today__meta,
 .panel .today__empty,
 .panel .ranking {
-  font-size: 14px;
+  font-size: 16px;
 }
 .panel .place__option,
 .panel .picker__option {

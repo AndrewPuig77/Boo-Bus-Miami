@@ -23,6 +23,9 @@ interface Props {
   navigate: (page: Page) => void;
   stops: ReactNode;
   saved: ReactNode;
+  /** Phones: open on nearby stops at launch. */
+  nearbyStart: boolean;
+  onNearbyStart: (on: boolean) => void;
   routes: Route[];
   activeByRoute: Map<string, number>;
   selectedRouteId: string;
@@ -182,9 +185,9 @@ export function Panel(props: Props) {
             {labels.Settings}
           </button>
         )}
-        {mobile && expanded && (
-          <button className="resize" onClick={() => snap(half ? 2 : 1)}>
-            {half ? tr("Expand", "Ampliar") : tr("Half screen", "Mitad")}
+        {mobile && expanded && half && (
+          <button className="resize" onClick={() => snap(2)}>
+            {tr("Expand", "Ampliar")}
           </button>
         )}
         <div
@@ -192,7 +195,7 @@ export function Panel(props: Props) {
           onFocusCapture={(e) => {
             if (mobile && half && e.target instanceof HTMLInputElement) snap(2);
           }}
-          className="panel__content"
+          className={`panel__content ${mobile && page === "Plan" ? "panel__content--plan" : ""}`}
           id="panel-content"
           inert={!expanded}
         >
@@ -326,7 +329,9 @@ export function Panel(props: Props) {
           <div hidden={mobile && page !== "Saved"}>
             <MyAlerts />
           </div>
-          {mobile && page === "Settings" && <Settings />}
+          {mobile && page === "Settings" && (
+            <Settings nearbyStart={props.nearbyStart} onNearbyStart={props.onNearbyStart} />
+          )}
           {!mobile && (
             <details className="section">
               <summary className="section__title">{labels.Settings}</summary>

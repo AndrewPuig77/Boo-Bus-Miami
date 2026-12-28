@@ -41,13 +41,16 @@
 @media (max-width: 760px) {
   .settings-link {
     position: absolute;
-    right: 138px;
+    right: 122px;
     top: 14px;
     border: 0;
     background: none;
     color: var(--accent);
     font-weight: 650;
-    font-size: 15px;
+    font-size: 16px;
+  }
+  .panel[data-level="2"] .settings-link {
+    right: 48px;
   }
 }
 

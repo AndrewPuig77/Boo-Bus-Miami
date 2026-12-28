@@ -2,9 +2,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 32px;
-  margin-top: var(--space-2);
-  font-size: 14px;
+  min-height: 44px;
+  font-size: 16px;
   cursor: pointer;
 }
 
@@ -25,8 +24,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 0;
-  font-size: 14px;
+  padding: 3px 0;
+  font-size: 16px;
 }
 
 .legend__count {
@@ -55,13 +54,13 @@
 }
 
 .segmented__option {
-  min-height: 32px;
+  min-height: 44px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -82,9 +81,9 @@
 .section__title {
   display: flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 44px;
   margin-bottom: var(--space-1);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -117,7 +116,7 @@ details[open] > .section__title::after {
 .section__hint {
   margin: 0 0 var(--space-2);
   color: var(--muted);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 /* Plain-words meaning of the stat tiles. */
@@ -162,7 +161,7 @@ details[open] > .section__title::after {
 
 .stats dt {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .stats dd {
@@ -187,14 +186,13 @@ details[open] > .section__title::after {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 36px;
+  min-height: 44px;
   padding: var(--space-1);
   border: 0;
   border-radius: var(--radius);
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }

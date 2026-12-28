@@ -202,22 +202,21 @@ function DepartureRow({ departure: d, stopId, serverNow, alertsAvailable }: RowP
         <p className="departure__stuck">{notMovingAdvice()}</p>
       ) : (
         <div className="departure__history">
-          {h.early && h.late ? (
+          {h.early && h.late && (
             <>
               {tr("Usually arrives", "Llegada habitual")}{" "}
               <strong>
                 {clockTime(h.early)}–{clockTime(h.late)}
               </strong>
             </>
-          ) : (
-            tr("Not enough history for a range yet", "Aún no hay suficientes datos")
           )}
           {h.trips_judged >= MIN_TRIPS_FOR_MISS_RATE &&
             h.missed_pct != null &&
             h.missed_pct > 0 && (
               <span className="departure__miss">
                 {" "}
-                · {Math.round(h.missed_pct)}
+                {h.early && h.late && "· "}
+                {Math.round(h.missed_pct)}
                 {tr(
                   "% of trips at this time were canceled or never came",
                   "% de los viajes a esta hora se cancelaron o no llegaron",

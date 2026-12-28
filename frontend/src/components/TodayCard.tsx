@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-
-import { fetchToday, type TodaySummary } from "../api";
+import { fetchToday } from "../api";
 import { routeLabel, tidyName } from "../format";
 import { tr } from "../language";
+import { useRefreshed } from "../useRefreshed";
 import { RouteBadge } from "./RouteBadge";
 
 const REFRESH_MS = 5 * 60 * 1000; // the detection job runs every 5 minutes
@@ -26,36 +25,14 @@ function dayLabel(isoDate: string): string {
 
 /** How buses actually did on the latest service day, from the detection job. */
 export function TodayCard({ onSelectRoute }: Props) {
-  const [today, setToday] = useState<TodaySummary | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = () =>
-      fetchToday(controller.signal)
-        .then((t) => {
-          setToday(t);
-          setFailed(false);
-        })
-        .catch((err: unknown) => {
-          if (err instanceof DOMException) return; // aborted on unmount
-          console.warn(err);
-          setFailed(true);
-        });
-    load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, []);
+  const { data: today, failed } = useRefreshed(fetchToday, REFRESH_MS);
 
   if (!today && failed) {
     return (
-      <p className="note note--error">
+      <p className="today__empty">
         {tr(
-          "Couldn't load results. Retrying in a few minutes.",
-          "No se pudieron cargar los resultados. Se reintentará en unos minutos.",
+          "Results aren't loading right now. Trying again…",
+          "Los resultados no cargan por ahora. Intentando de nuevo…",
         )}
       </p>
     );
@@ -116,15 +93,12 @@ export function TodayCard({ onSelectRoute }: Props) {
         </div>
       </dl>
       <p className="today__help">
-        <strong>{tr("Never came", "«No llegaron»")}</strong>{" "}
+        <strong>{tr("Never came:", "No llegaron:")}</strong>{" "}
         {tr(
-          "means a trip that wasn't canceled, but we never saw its bus running the route. A GPS failure can also cause this.",
-          "incluye viajes que no se cancelaron, pero cuyo autobús nunca vimos recorrer la ruta. Puede que haya fallado el GPS.",
-        )}{" "}
-        {tr(
-          "On the map, a yellow caution sign marks a bus 30 minutes late or more. A red ✕ marks one that hasn't moved in 30 minutes, or had a problem and may not come.",
-          "En el mapa, una señal amarilla de precaución indica un autobús con 30 minutos o más de retraso. Una ✕ roja indica uno que lleva 30 minutos sin moverse, o que tuvo un problema y podría no pasar.",
-        )}{" "}
+          "not canceled, but we never saw the bus. Its GPS may have failed.",
+          "sin cancelar, pero nunca vimos el autobús. Puede que fallara su GPS.",
+        )}
+        <br />
         <strong>{tr("On time:", "A tiempo:")}</strong>{" "}
         {tr("from 1 min early to 5 min late.", "entre 1 min antes y 5 min después.")}
       </p>
@@ -132,7 +106,7 @@ export function TodayCard({ onSelectRoute }: Props) {
         <p className="today__meta">
           {today.bunching_events.toLocaleString()}{" "}
           {tr(
-            "times two buses bunched together, so riders waited longer and then two came at once",
+            "times two buses came together after a longer wait",
             "veces llegaron dos autobuses juntos tras una espera más larga",
           )}
         </p>

@@ -7,18 +7,16 @@
 
 .place__label {
   display: block;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .place__chosen {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 var(--space-2);
   width: 100%;
   min-height: 44px;
@@ -145,7 +143,7 @@
 }
 
 .place__option .place__address {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .place__icon {
@@ -172,8 +170,6 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .place__note,
@@ -296,8 +292,24 @@
   gap: var(--space-1);
   min-width: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 16px;
   white-space: nowrap;
+}
+
+/* The time on two short lines, so it fits beside long route names. */
+.panel__arrive {
+  display: grid;
+  flex: none;
+  padding-left: 4px;
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.panel__arrive small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* "Tap the map to set..." while choosing a point */
