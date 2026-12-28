@@ -65,7 +65,8 @@
   color: var(--warn-text);
 }
 
-.departure__more summary {
+.departure__more summary,
+.report__more summary {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -75,7 +76,8 @@
   cursor: pointer;
 }
 
-.departure__more summary::before {
+.departure__more summary::before,
+.report__more summary::before {
   content: "";
   width: 7px;
   height: 7px;
@@ -85,7 +87,8 @@
   transform: rotate(-45deg);
 }
 
-.departure__more[open] summary::before {
+.departure__more[open] summary::before,
+.report__more[open] summary::before {
   transform: rotate(45deg);
 }
 

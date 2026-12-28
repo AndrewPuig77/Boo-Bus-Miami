@@ -247,38 +247,99 @@ details[open] > .section__title::after {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-2);
+  margin: var(--space-2) 0 14px;
+  font-size: 20px;
+  line-height: 1.25;
 }
 
-.report__head .today__meta {
+.report__facts {
   margin: 0;
 }
 
-/* Small bar chart: on time by hour */
-.bars {
+.report__facts div {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 64px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  font-size: 17px;
 }
 
-.bars__bar {
+.report__facts dd {
+  margin: 0;
+}
+
+.report__facts b {
+  font-size: 20px;
+}
+
+.report__more {
+  border-top: 1px solid var(--border);
+}
+
+.report__more p {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+/* Bar chart: on time by hour */
+.hours {
+  container-type: inline-size;
+  margin: 14px 0 0;
+}
+
+.hours__bars {
+  display: flex;
+  gap: 2px;
+  height: 172px;
+  margin: 0;
+  padding: 24px 0;
+  list-style: none;
+}
+
+.hours__bars li {
+  position: relative;
   display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  height: 100%;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border-strong);
 }
 
-.bars__bar span {
+.hours__bar {
+  position: relative;
   width: 100%;
-  border-radius: 2px 2px 0 0;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--accent) 40%, var(--bg));
+}
+
+.hours__bar[data-marked="true"] {
   background: var(--accent);
 }
 
-.bars__bar small {
+.hours__bar b,
+.hours__bars small {
+  position: absolute;
+  left: 50%;
+  font-size: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.hours__bar b {
+  bottom: 100%;
+}
+
+.hours__bars small {
+  top: calc(100% + 4px);
   color: var(--muted);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
+}
+
+/* Small phones and large text: every other label, so they don't run together. */
+@container (max-width: 320px) {
+  .hours__bars small[data-extra="true"] {
+    display: none;
+  }
 }
