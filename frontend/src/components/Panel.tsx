@@ -185,9 +185,9 @@ export function Panel(props: Props) {
             {labels.Settings}
           </button>
         )}
-        {mobile && expanded && (
-          <button className="resize" onClick={() => snap(half ? 2 : 1)}>
-            {half ? tr("Expand", "Ampliar") : tr("Half screen", "Mitad")}
+        {mobile && expanded && half && (
+          <button className="resize" onClick={() => snap(2)}>
+            {tr("Expand", "Ampliar")}
           </button>
         )}
         <div
@@ -195,7 +195,7 @@ export function Panel(props: Props) {
           onFocusCapture={(e) => {
             if (mobile && half && e.target instanceof HTMLInputElement) snap(2);
           }}
-          className="panel__content"
+          className={`panel__content ${mobile && page === "Plan" ? "panel__content--plan" : ""}`}
           id="panel-content"
           inert={!expanded}
         >

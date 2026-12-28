@@ -2,7 +2,7 @@
 .stop-popup {
   min-width: 240px;
   max-width: 300px;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .departures {
@@ -37,7 +37,7 @@
 .departure__history {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .departure__history strong {
@@ -46,7 +46,7 @@
 
 .live {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -75,7 +75,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -121,9 +121,9 @@
 .fallback {
   position: absolute;
   top: 12px;
-  left: calc(50% + 170px);
+  left: calc(50% + 200px);
   z-index: 1000;
-  width: min(440px, calc(100% - 380px));
+  width: min(440px, calc(100% - 440px));
   padding: 10px 14px;
   transform: translateX(-50%);
   background: var(--warn-bg);
@@ -171,7 +171,7 @@
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .status-bar__key li {
@@ -303,7 +303,8 @@
   }
 
   .panel__content {
-    padding: 0 var(--space-3) var(--space-3);
+    --gutter: 12px;
+    padding: 0 var(--gutter) var(--space-3);
   }
 
   .legend ul {
@@ -363,7 +364,7 @@
   color: var(--text);
   box-shadow: var(--shadow);
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
