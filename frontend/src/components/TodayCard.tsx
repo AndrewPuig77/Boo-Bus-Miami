@@ -93,15 +93,12 @@ export function TodayCard({ onSelectRoute }: Props) {
         </div>
       </dl>
       <p className="today__help">
-        <strong>{tr("Never came", "«No llegaron»")}</strong>{" "}
+        <strong>{tr("Never came:", "No llegaron:")}</strong>{" "}
         {tr(
-          "means a trip that wasn't canceled, but we never saw its bus running the route. A GPS failure can also cause this.",
-          "incluye viajes que no se cancelaron, pero cuyo autobús nunca vimos recorrer la ruta. Puede que haya fallado el GPS.",
-        )}{" "}
-        {tr(
-          "On the map, a yellow caution sign marks a bus 30 minutes late or more. A red ✕ marks one that hasn't moved in 30 minutes, or had a problem and may not come.",
-          "En el mapa, una señal amarilla de precaución indica un autobús con 30 minutos o más de retraso. Una ✕ roja indica uno que lleva 30 minutos sin moverse, o que tuvo un problema y podría no pasar.",
-        )}{" "}
+          "not canceled, but we never saw the bus. Its GPS may have failed.",
+          "sin cancelar, pero nunca vimos el autobús. Puede que fallara su GPS.",
+        )}
+        <br />
         <strong>{tr("On time:", "A tiempo:")}</strong>{" "}
         {tr("from 1 min early to 5 min late.", "entre 1 min antes y 5 min después.")}
       </p>
@@ -109,7 +106,7 @@ export function TodayCard({ onSelectRoute }: Props) {
         <p className="today__meta">
           {today.bunching_events.toLocaleString()}{" "}
           {tr(
-            "times two buses bunched together, so riders waited longer and then two came at once",
+            "times two buses came together after a longer wait",
             "veces llegaron dos autobuses juntos tras una espera más larga",
           )}
         </p>
