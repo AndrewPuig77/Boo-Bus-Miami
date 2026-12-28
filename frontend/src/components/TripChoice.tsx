@@ -205,30 +205,6 @@ export function TripSummary({
                   : tr("Less reliable", "Menos fiable");
   return (
     <>
-      {view !== "faster" && !(view === "best" && recommended) && (
-        <span className="trip-verdict" data-risk={tier}>
-          <strong>{headline}</strong>
-          {view === "row" && <span className="trip-chevron" aria-hidden />}
-        </span>
-      )}
-      {pick && (
-        <strong className="trip-note">
-          ✓ {pick}
-          {first === "walk" && ` · ${walkMinutes(option)} min`}
-        </strong>
-      )}
-      {note && <span className="trip-note">{note}</span>}
-      <span className="trip-reasons">
-        {tier > 0 && tags.some((t) => reasonLabels[t][0] > 0) && <b>{tr("Why:", "Motivo:")}</b>}
-        {tags.map((reason) => {
-          const [riskLevel, label] = reasonLabels[reason];
-          return (
-            <span key={reason} data-risk={riskLevel}>
-              {label}
-            </span>
-          );
-        })}
-      </span>
       <span className="trip-clock">
         <span>
           {rides[0]?.on_board ? (
@@ -268,6 +244,30 @@ export function TripSummary({
         {option.walk_s === 0
           ? tr("No walking", "Sin caminar")
           : Math.ceil(option.walk_s / 60) + tr(" min walk", " min a pie")}
+      </span>
+      {view !== "faster" && !(view === "best" && recommended) && (
+        <span className="trip-verdict" data-risk={tier}>
+          <strong>{headline}</strong>
+          {view === "row" && <span className="trip-chevron" aria-hidden />}
+        </span>
+      )}
+      {pick && (
+        <strong className="trip-note">
+          ✓ {pick}
+          {first === "walk" && ` · ${walkMinutes(option)} min`}
+        </strong>
+      )}
+      {note && <span className="trip-note">{note}</span>}
+      <span className="trip-reasons">
+        {tier > 0 && tags.some((t) => reasonLabels[t][0] > 0) && <b>{tr("Why:", "Motivo:")}</b>}
+        {tags.map((reason) => {
+          const [riskLevel, label] = reasonLabels[reason];
+          return (
+            <span key={reason} data-risk={riskLevel}>
+              {label}
+            </span>
+          );
+        })}
       </span>
     </>
   );
