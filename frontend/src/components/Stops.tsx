@@ -30,7 +30,11 @@ function StationList({
               onClick={() => choose(open ? "" : s.stop_id)}
             >
               <strong>{stopName(s)}</strong>
-              {"distance_m" in s && <small>{minutesAway(Number(s.distance_m), pace)} min</small>}
+              {"distance_m" in s && (
+                <small>
+                  {minutesAway(Number(s.distance_m), pace)} {tr("min walk", "min a pie")}
+                </small>
+              )}
               <span aria-hidden>{open ? "−" : "+"}</span>
             </button>
             {open && <StopDepartures stop={s} />}
@@ -50,10 +54,7 @@ export function SavedStops() {
         <StationList stops={saved} />
       ) : (
         <p>
-          {tr(
-            "Tap a stop to save its departures here.",
-            "Toca una parada para guardar sus salidas aquí.",
-          )}
+          {tr("Open a stop, then tap “Save stop”.", "Abre una parada y toca «Guardar parada».")}
         </p>
       )}
     </>
