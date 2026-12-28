@@ -5,6 +5,7 @@ import {
   arrivalDelay,
   delay,
   liveDelay,
+  mainWarning,
   reliability,
   share,
   timing,
@@ -80,7 +81,6 @@ const reasonLabels = {
   congestion: [1, tr("Traffic reported nearby", "Tráfico cercano")],
   traffic: [1, tr("Other buses slowing down", "Otros buses van más lento")],
   missed: [2, tr("Often doesn't come", "A menudo no pasa")],
-  longWait: [2, tr("Long wait if missed", "Larga espera si lo pierdes")],
   soon: [0, tr("Another ride soon", "Otra salida pronto")],
   transferRisk: [2, tr("May miss connection", "Podrías perder la conexión")],
   tight: [1, tr("Tight connection", "Poco tiempo para cambiar")],
@@ -136,15 +136,16 @@ export function TripSummary({
   const incident = rides.find((leg) => leg.forecast?.incident)?.forecast?.incident;
   // Say why a trip with a problem nearby is still the one to take, in place of the bare tag.
   const note = recommended && incident ? incidentNotes[incident] : null;
-  // The faster trip's note already says what could go wrong.
+  // The open trip gives its reasons. In a list, each trip gets its main warning at most.
+  const warning = mainWarning(option.legs);
+  const listed = warning && !(note && warning === incident) ? [warning] : [];
   const tags =
-    view === "faster"
-      ? reasons.filter(
-          (reason) => !["missed", "longWait", "transferRisk", "tight"].includes(reason),
-        )
-      : note
-        ? reasons.filter((reason) => reason !== incident)
-        : reasons;
+    view === "open"
+      ? reasons.filter((reason) => !note || reason !== incident)
+      : // The faster trip's note already says what could go wrong.
+        view === "faster"
+        ? listed.filter((reason) => !["missed", "transferRisk", "tight"].includes(reason))
+        : listed;
   const historicalRisk = reasons.some((reason) =>
     ["missed", "late", "irregular", "early"].includes(reason),
   );
@@ -245,10 +246,9 @@ export function TripSummary({
           ? tr("No walking", "Sin caminar")
           : Math.ceil(option.walk_s / 60) + tr(" min walk", " min a pie")}
       </span>
-      {view !== "faster" && !(view === "best" && recommended) && (
+      {view === "open" && (
         <span className="trip-verdict" data-risk={tier}>
           <strong>{headline}</strong>
-          {view === "row" && <span className="trip-chevron" aria-hidden />}
         </span>
       )}
       {pick && (
@@ -259,7 +259,9 @@ export function TripSummary({
       )}
       {note && <span className="trip-note">{note}</span>}
       <span className="trip-reasons">
-        {tier > 0 && tags.some((t) => reasonLabels[t][0] > 0) && <b>{tr("Why:", "Motivo:")}</b>}
+        {view === "open" && tier > 0 && tags.some((t) => reasonLabels[t][0] > 0) && (
+          <b>{tr("Why:", "Motivo:")}</b>
+        )}
         {tags.map((reason) => {
           const [riskLevel, label] = reasonLabels[reason];
           return (
@@ -268,6 +270,11 @@ export function TripSummary({
             </span>
           );
         })}
+        {/* Nothing in particular to blame, but still worth a word. */}
+        {view !== "open" && view !== "faster" && !tags.length && !note && tier === 2 && (
+          <span data-risk={2}>{tr("Less reliable", "Menos fiable")}</span>
+        )}
+        {view === "row" && <i className="trip-chevron" aria-hidden />}
       </span>
     </>
   );

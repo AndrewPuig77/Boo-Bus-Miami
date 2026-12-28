@@ -207,7 +207,7 @@ export function reliability(legs: PlanOption["legs"]) {
 }
 
 // Use observed values only. The neutral defaults used for scoring aren't evidence.
-export function tripReasons(legs: PlanOption["legs"]) {
+function allReasons(legs: PlanOption["legs"]) {
   const rides = legs.filter((leg): leg is RideLeg => leg.type === "bus");
   const { factors, missing } = reliability(legs);
   const rows = rides.map(rideFactors);
@@ -228,7 +228,6 @@ export function tripReasons(legs: PlanOption["legs"]) {
     | "tracked"
     | "direct"
     | "easyTransfer"
-    | "longWait"
     | "soon"
     | "tight"
     | "irregular"
@@ -254,7 +253,6 @@ export function tripReasons(legs: PlanOption["legs"]) {
     )
   )
     tags.push("missed");
-  if (gaps.some((g) => g != null && g >= 1800)) tags.push("longWait");
   if (
     rides.length > 1 &&
     !missing.has("transfer") &&
@@ -279,7 +277,19 @@ export function tripReasons(legs: PlanOption["legs"]) {
   if (rides.length === 1) tags.push("direct");
   else if (!missing.has("transfer") && factors.transfer >= 90) tags.push("easyTransfer");
   if (gaps.length && gaps.every((g) => g != null && g > 0 && g <= 600)) tags.push("soon");
-  return tags.slice(0, 2);
+  return tags;
+}
+
+/** The two things most worth knowing about a trip, good or bad. */
+export const tripReasons = (legs: PlanOption["legs"]) => allReasons(legs).slice(0, 2);
+
+// What a rider can act on, the most serious first.
+const WARNINGS = ["crash", "blockage", "missed", "transferRisk", "early", "late", "tight"] as const;
+
+/** The one warning a trip gets in a list. More would only teach riders to skip them. */
+export function mainWarning(legs: PlanOption["legs"]) {
+  const reasons = allReasons(legs);
+  return WARNINGS.find((warning) => reasons.includes(warning));
 }
 
 export function risk(leg: RideLeg) {
