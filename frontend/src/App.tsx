@@ -640,11 +640,6 @@ export default function App() {
           saved={
             <SavedPage
               routes={routes}
-              nearbyStart={nearbyStart}
-              onNearbyStart={(on) => {
-                setNearbyStart(on);
-                save("nearbyStart", on);
-              }}
               onSelectRoute={(routeId) => {
                 selectRoute(routeId);
                 setPage("Map");
@@ -652,6 +647,11 @@ export default function App() {
               }}
             />
           }
+          nearbyStart={nearbyStart}
+          onNearbyStart={(on) => {
+            setNearbyStart(on);
+            save("nearbyStart", on);
+          }}
           routes={routes}
           activeByRoute={activeByRoute}
           selectedRouteId={selectedRouteId}

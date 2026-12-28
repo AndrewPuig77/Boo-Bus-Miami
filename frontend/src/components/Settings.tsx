@@ -53,7 +53,14 @@ const SIZE_LABELS: Record<TextSize, string> = {
 };
 
 /** Personal settings, kept on this device. */
-export function Settings() {
+export function Settings({
+  nearbyStart,
+  onNearbyStart,
+}: {
+  /** Phones only: a computer always opens on the map. */
+  nearbyStart?: boolean;
+  onNearbyStart?: (on: boolean) => void;
+}) {
   const [size, setSize] = useState(textSize);
   const [colors, setColors] = useState(theme);
   return (
@@ -77,7 +84,12 @@ export function Settings() {
         options={[
           { value: "light", label: tr("Light", "Claro") },
           { value: "dark", label: tr("Dark", "Oscuro") },
-          { value: "system", label: tr("Same as my phone", "Igual que mi teléfono") },
+          {
+            value: "system",
+            label: onNearbyStart
+              ? tr("Same as my phone", "Igual que mi teléfono")
+              : tr("Same as my computer", "Igual que mi computadora"),
+          },
         ]}
         onChange={(next) => {
           setTheme(next);
@@ -97,6 +109,17 @@ export function Settings() {
           window.location.reload();
         }}
       />
+      {onNearbyStart && (
+        <Choices<"map" | "stops">
+          label={tr("When I open the app, show", "Al abrir la app, mostrar")}
+          value={nearbyStart ? "stops" : "map"}
+          options={[
+            { value: "map", label: tr("The map", "El mapa") },
+            { value: "stops", label: tr("Stops near me", "Paradas cerca de mí") },
+          ]}
+          onChange={(next) => onNearbyStart(next === "stops")}
+        />
+      )}
       <p className="setting__note">
         {tr("Saved on this device only.", "Se guarda solo en este dispositivo.")}
       </p>

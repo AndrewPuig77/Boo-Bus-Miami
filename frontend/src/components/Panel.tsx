@@ -23,6 +23,9 @@ interface Props {
   navigate: (page: Page) => void;
   stops: ReactNode;
   saved: ReactNode;
+  /** Phones: open on nearby stops at launch. */
+  nearbyStart: boolean;
+  onNearbyStart: (on: boolean) => void;
   routes: Route[];
   activeByRoute: Map<string, number>;
   selectedRouteId: string;
@@ -326,7 +329,9 @@ export function Panel(props: Props) {
           <div hidden={mobile && page !== "Saved"}>
             <MyAlerts />
           </div>
-          {mobile && page === "Settings" && <Settings />}
+          {mobile && page === "Settings" && (
+            <Settings nearbyStart={props.nearbyStart} onNearbyStart={props.onNearbyStart} />
+          )}
           {!mobile && (
             <details className="section">
               <summary className="section__title">{labels.Settings}</summary>
