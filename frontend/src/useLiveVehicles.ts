@@ -10,6 +10,8 @@ interface LiveVehicles {
   connection: Connection;
   /** Server clock minus browser clock, in ms. Add to Date.now() for server time. */
   clockOffsetMs: number;
+  /** When the newest positions received were fetched, in server time. */
+  fetchedAt: number | null;
 }
 
 const MAX_RETRY_MS = 30_000;
@@ -31,6 +33,7 @@ export function useLiveVehicles(): LiveVehicles {
     vehicles: new Map(),
     connection: "connecting",
     clockOffsetMs: 0,
+    fetchedAt: null,
   });
 
   useEffect(() => {
@@ -66,7 +69,12 @@ export function useLiveVehicles(): LiveVehicles {
           }
           const cutoff = Date.now() + offset - FORGET_AFTER_MS;
           for (const [id, v] of next) if (Date.parse(v.gps_ts) < cutoff) next.delete(id);
-          return { vehicles: next, connection: "live", clockOffsetMs: offset };
+          return {
+            vehicles: next,
+            connection: "live",
+            clockOffsetMs: offset,
+            fetchedAt: msg.fetched_at ? Date.parse(msg.fetched_at) : prev.fetchedAt,
+          };
         });
       };
       ws.onclose = () => {

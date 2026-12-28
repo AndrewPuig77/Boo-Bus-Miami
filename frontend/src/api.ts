@@ -21,6 +21,8 @@ export interface Vehicle {
 export interface VehicleMessage {
   type: "snapshot" | "update";
   server_time: string;
+  /** Updates only: when the positions were fetched from the county's feed. */
+  fetched_at?: string;
   vehicles: Vehicle[];
 }
 

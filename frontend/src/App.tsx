@@ -63,7 +63,7 @@ function routeFromUrl(): string | null {
 }
 
 export default function App() {
-  const { vehicles, connection, clockOffsetMs } = useLiveVehicles();
+  const { vehicles, connection, clockOffsetMs, fetchedAt } = useLiveVehicles();
   const serverNow = useNow(5000) + clockOffsetMs;
   const service = useServiceStatus();
   const headings = useHeadings(vehicles);
@@ -758,6 +758,7 @@ export default function App() {
           service={service}
           connection={connection}
           clockOffsetMs={clockOffsetMs}
+          fetchedAt={fetchedAt}
           shown={shown.length}
           legend={legend}
           problems={marks.has("stopped") || marks.has("unconfirmed")}

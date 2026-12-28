@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { tr } from "../language";
+import { lastUpdate } from "../lastUpdate";
 import type { LegendItem } from "../legend";
 import type { Connection } from "../useLiveVehicles";
 import type { ServiceStatus } from "../useServiceStatus";
@@ -28,6 +29,8 @@ interface Props {
   service: ServiceStatus;
   connection: Connection;
   clockOffsetMs: number;
+  /** When the newest bus positions received were fetched. */
+  fetchedAt: number | null;
   shown: number;
   /** What the bus colors mean, shown under the status so first-time visitors can read the map. */
   legend: LegendItem[];
@@ -41,15 +44,14 @@ export function StatusBar({
   service,
   connection,
   clockOffsetMs,
+  fetchedAt,
   shown,
   legend,
   problems,
   veryLate,
 }: Props) {
   const { status, unreachable, mode } = service;
-  const lastOk = status?.feeds[POSITIONS_FEED]?.last_ok;
-  const parsed = lastOk ? Date.parse(lastOk) : NaN;
-  const updated = Number.isNaN(parsed) ? null : parsed;
+  const updated = lastUpdate(status?.feeds[POSITIONS_FEED]?.last_ok, fetchedAt);
   const online = useOnline();
   const updating = connection === "updating" || service.old;
   const healthy = online && !unreachable && !updating && connection === "live" && mode === "live";
