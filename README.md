@@ -18,31 +18,33 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Demo
 
-Recorded on December 22, 2026, with real Miami-Dade buses
+Recorded on December 28, 2026, with real Miami-Dade buses
 ([MP4 version](docs/demo/boo-bus-miami-demo.mp4), sharper):
 
 ![Boo Bus Miami demo](docs/demo/boo-bus-miami-demo.gif)
 
 1. The live map, each bus colored by how late it is, then one bus's details.
-2. A trip to Dadeland Mall: the most reliable one first, with why its timing is less certain.
-3. The trip guide: walk, bus 11, walk, Metrorail, walk. The rider's movement is simulated for the
+2. A trip to Dadeland Mall: the most reliable one first. A quicker one is listed below it, with a
+   warning that it often doesn't come.
+3. The trip guide: walk, bus 11, bus 87, walk. The rider's movement is simulated for the
    recording.
 4. Starting from a bus you're already on. The map zooms to it.
-5. A stop's next buses, with the range each usually arrives in.
-6. How the day's buses actually did, and every route's grade.
+5. A stop's buses, each with its next times, then the range each usually arrives in.
+6. Whether a route can be counted on, the numbers behind it, and every route's grade.
 7. Settings: text size, colors and language.
 
-| Trip guide | The bus you're on | Usual arrival times | How buses did | Spanish, dark, larger text |
+| Trip guide | The bus you're on | Usual arrival times | Route report card | Spanish, dark, larger text |
 |---|---|---|---|---|
-| ![One step of the trip guide, riding bus 11](docs/demo/trip-guide.png) | ![The map zoomed to the chosen bus, with a ring around it](docs/demo/your-bus.png) | ![Upcoming buses at a stop with arrival ranges](docs/demo/arrival-ranges.png) | ![The day's results: 91% showed up, 6% never came](docs/demo/reports.png) | ![The trip guide in Spanish with dark colors](docs/demo/spanish-dark.png) |
+| ![One step of the trip guide, riding bus 11](docs/demo/trip-guide.png) | ![The map zoomed to the chosen bus, with a ring around it](docs/demo/your-bus.png) | ![Upcoming buses at a stop with arrival ranges](docs/demo/arrival-ranges.png) | ![Route 11's report card: grade C, shows up, but often not on time](docs/demo/reports.png) | ![The trip guide in Spanish with dark colors](docs/demo/spanish-dark.png) |
 
 ## Features
 
 **Getting there**
 
 - **Trip planner.** Type where you're going, or tap the map. The most reliable trip comes first, with
-  up to three transfers, and each trip says why it's less certain: a tight transfer, a bus that isn't
-  on the road yet, a route that often doesn't show up. You can put the earliest arrival, less walking
+  up to three transfers, and each trip shows the one warning that matters most: a tight transfer, a
+  crash nearby, a route that often doesn't show up. When missing a bus would mean a long wait, the
+  directions say when the next one comes. You can put the earliest arrival, less walking
   or fewer transfers first instead, or ask for wheelchair-accessible trips
 - **Trip guide.** The whole trip, one step at a time: walk, get on, ride, get off. The map zooms to
   each step, and walks and each ride have their own color. With location on, it moves to the next step by
@@ -66,14 +68,16 @@ Recorded on December 22, 2026, with real Miami-Dade buses
   from saved history: after 10 minutes, nearly half were moving again within 5 more
 - **Bus details.** Tap a bus to see where it's going, its next stop, how late it is, and how often that
   trip shows up
-- **Near me.** The stops within a 10-minute walk, with their next buses
+- **Near me.** The stops within a 10-minute walk. Each bus is listed once with its next three times, and
+  a stop you use often can be saved
 - **Commute alerts.** A notification if your bus is canceled, no bus is tracking it, or it stops moving
 
 **How reliable it is**
 
 - **No-show detection.** Scheduled trips that were never canceled and never appeared
 - **Arrival ranges.** "Usually arrives 3:26–3:36", from how that bus has actually run
-- **Route report cards.** A letter grade per route, with lateness and bunching measured at every stop
+- **Route report cards.** A letter grade and a plain answer, such as "Shows up, but often not on time",
+  with the numbers behind it one tap away, including how it does at each hour of the day
 
 **Made for everyone**
 

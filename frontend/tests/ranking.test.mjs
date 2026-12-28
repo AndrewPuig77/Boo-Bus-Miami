@@ -43,7 +43,8 @@ test("keeps fast red trips and separates mixed journeys", () => {
   const green = option([ride("B", 55)]),
     red = option([ride("F", 30)]);
   const mixed = option([ride("A", 20), ride("D", 45, 0, 26)]);
-  assert.deepEqual(sorted([red, mixed, green]), [green, mixed, red]);
+  // Green and mixed are both reliable, so the one that arrives first leads.
+  assert.deepEqual(sorted([red, green, mixed]), [mixed, green, red]);
   assert.deepEqual(sorted([green, mixed, red], { priority: "earliest" }), [red, mixed, green]);
   assert.equal(timing(option([ride(null, 30)])).tier, 1);
 });
@@ -172,6 +173,24 @@ test("a list shows one warning, and none for thin data or a long gap to the next
   plain.record = { ...plain.record, judged: 30, ghost_pct: 45 };
   plain.live = { status: "scheduled" };
   assert.equal(mainWarning([plain]), "missed");
+});
+test("one trip with an unknown backup doesn't stop arrival times from counting", () => {
+  const gap = (leg, seconds) => ({ ...leg, next_departure_gap_s: seconds });
+  const soon = option([gap(ride("B", 60), 900)]);
+  // A slightly better score, 40 minutes later.
+  const later = option([gap(ride("A", 100, 0, 50), 900)]);
+  const unknown = option([gap(ride("B", 140, 0, 12), null)]);
+  assert.deepEqual(sorted([soon, later]), [soon, later]);
+  assert.deepEqual(sorted([unknown, later, soon]), [soon, later, unknown]);
+});
+test("an unknown backup counts against that trip, unless it's much quicker", () => {
+  const known = option([{ ...ride("B", 60), next_departure_gap_s: 900 }]);
+  const unknown = (arrival) => option([{ ...ride("B", arrival), next_departure_gap_s: null }]);
+  const [slightly, much] = [unknown(55), unknown(45)];
+  assert.deepEqual(sorted([slightly, known]), [known, slightly]);
+  assert.deepEqual(sorted([known, much]), [much, known]);
+  // With nothing known about any of them, the earliest arrival leads.
+  assert.deepEqual(sorted([slightly, much]), [much, slightly]);
 });
 test("sparse history and early arrivals never earn a late tag", () => {
   const sparse = ride("F", 30);
