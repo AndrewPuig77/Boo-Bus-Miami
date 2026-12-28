@@ -300,6 +300,10 @@
   cursor: pointer;
 }
 .map-exit {
+/* An open bus or stop has its own ×; these would cover it. */
+.app:has(.leaflet-popup) .map-actions {
+  display: none;
+}
   background: var(--bg);
   color: var(--text);
 }
