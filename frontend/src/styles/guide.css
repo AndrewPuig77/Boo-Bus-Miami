@@ -287,6 +287,15 @@
 .finding p {
   margin: 0;
 }
+.no-trips {
+  text-align: center;
+}
+.no-trips h3 {
+  margin-top: 10px;
+}
+.no-trips .big-button {
+  margin: 14px 0 0;
+}
 /* Most searches are quick: the bus appears only when there's a wait. */
 .finding .boo {
   animation: boo-show 0.3s 0.4s both;
