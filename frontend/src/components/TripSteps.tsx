@@ -34,6 +34,23 @@ function recordText(record: NonNullable<RideLeg["record"]>): string | null {
   return tr("Often not on time", "A menudo no es puntual");
 }
 
+// Below this, missing the bus costs little and needs no mention.
+const LONG_GAP_S = 20 * 60;
+
+/** When the next one comes, for a ride that would be a long wait to miss. */
+function NextOne({ leg }: { leg: RideLeg }) {
+  if (leg.on_board || (leg.next_departure_gap_s ?? 0) < LONG_GAP_S) return null;
+  const at = clockTime(Date.parse(leg.board.at) + leg.next_departure_gap_s! * 1000);
+  return (
+    <div className="steps__next">
+      {tr(
+        `If you miss it, the next one is at ${at}`,
+        `Si lo pierdes, el siguiente pasa a las ${at}`,
+      )}
+    </div>
+  );
+}
+
 /** A trip written out: each walk and ride in order. */
 export function Steps({
   option,
@@ -118,6 +135,7 @@ export function Steps({
                 </span>
               )}
             </div>
+            <NextOne leg={leg} />
             {leg.live.status === "untracked" && (
               <div className="steps__detail">
                 {tr("This route isn't tracked live", "Esta ruta no tiene seguimiento en vivo")}

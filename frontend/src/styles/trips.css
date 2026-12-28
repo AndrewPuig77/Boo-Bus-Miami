@@ -133,6 +133,9 @@
     color: var(--bad);
   }
 }
+.trip-reasons .trip-chevron {
+  margin-left: auto;
+}
 .trip-chevron {
   width: 10px;
   height: 10px;

@@ -14,38 +14,129 @@
 }
 
 .departure {
-  padding: 6px 0;
+  padding: 12px 0 4px;
   border-top: 1px solid var(--border);
 }
 
-.departure--canceled .departure__time {
-  text-decoration: line-through;
-}
-
-.departure__line {
+.departure__route {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  font-size: 17px;
 }
 
-.departure__time {
-  font-weight: 700;
+.departure__times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.departure__times li {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.departure__times b {
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
 
-.departure__headsign,
-.departure__history {
-  margin-top: 2px;
+.departure__times [data-off="true"] b {
   color: var(--muted);
-  font-size: 15px;
+  text-decoration: line-through;
 }
 
-.departure__history strong {
+.departure p {
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.departure__miss {
+  color: var(--bad);
+}
+
+.departure__stuck {
+  color: var(--warn-text);
+}
+
+.departure__more summary,
+.report__more summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.departure__more summary::before,
+.report__more summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 10px 0 2px;
+  border: solid;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.departure__more[open] summary::before,
+.report__more[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.departure__usual {
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.6;
+  list-style: none;
+}
+
+.departure__usual b {
   color: var(--text);
 }
 
+.alert-form {
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.alert-form p {
+  margin: 0;
+  font-weight: 400;
+}
+
+.alert-form label {
+  display: block;
+  margin-top: 10px;
+  font-weight: 600;
+}
+
+.alert-form select {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+
 .live {
-  margin-left: auto;
   font-size: 15px;
   font-weight: 600;
 }

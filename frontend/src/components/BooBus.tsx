@@ -62,6 +62,16 @@ export const RollingBus = () => (
   </svg>
 );
 
+/** Waiting at the stop, when there's nothing to find. */
+export const ParkedBus = () => (
+  <svg className="boo boo--parked" viewBox="0 0 300 64" aria-hidden="true">
+    <path className="boo__ground" d="M60 60H240" strokeWidth="3" strokeLinecap="round" />
+    <g transform="translate(119 19)">
+      <Bus />
+    </g>
+  </svg>
+);
+
 // Where each piece of confetti flies to, and its color.
 const CONFETTI: [number, number, string][] = [
   [-40, -5, "#15988b"],

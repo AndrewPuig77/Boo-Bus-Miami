@@ -1,24 +1,14 @@
 import { useEffect, useState } from "react";
 import { CircleMarker, Popup } from "react-leaflet";
 
-import { alertForDeparture, useAlertsAvailable } from "../alerts";
-import {
-  fetchDepartures,
-  fetchStops,
-  warnUnlessStopped,
-  type Departure,
-  type Departures,
-  type Stop,
-} from "../api";
-import { clockTime, destination, stopName } from "../format";
+import { useAlertsAvailable } from "../alerts";
+import { fetchDepartures, fetchStops, warnUnlessStopped, type Departures, type Stop } from "../api";
+import { clockTime, stopName } from "../format";
 import { tr } from "../language";
 import { load, save } from "../storage";
-import { ghostAdvice, GhostTag, notMovingAdvice, useGhosts } from "./GhostTag";
 import { CLEAR_OF_CONTROLS } from "./popups";
-import { RouteBadge } from "./RouteBadge";
+import { byRoute, RouteDepartures } from "./RouteDepartures";
 import { SaveStop } from "./SaveStop";
-
-const MIN_TRIPS_FOR_MISS_RATE = 5;
 
 interface Props {
   routeId: string;
@@ -138,10 +128,12 @@ export function StopDepartures({
       )}
       {data && data.departures.length > 0 && (
         <ul className="departures">
-          {data.departures.map((d) => (
-            <DepartureRow
-              key={d.trip_id}
-              departure={d}
+          {byRoute(data.departures).map((departures) => (
+            <RouteDepartures
+              key={
+                departures[0].route.route_id + departures[0].headsign + departures[0].direction_id
+              }
+              departures={departures}
               stopId={stop.stop_id}
               serverNow={Date.parse(data.server_time)}
               alertsAvailable={alertsAvailable && !offline}
@@ -150,144 +142,5 @@ export function StopDepartures({
         </ul>
       )}
     </div>
-  );
-}
-
-const LIVE_LABEL = {
-  canceled: tr("Canceled", "Cancelado"),
-  tracking: tr("Tracking live", "En vivo"),
-  not_tracking: tr("No GPS signal yet", "Aún sin señal GPS"),
-  unknown: tr("Live data unavailable", "Sin datos en vivo"),
-} as const;
-
-interface RowProps {
-  departure: Departure;
-  stopId: string;
-  serverNow: number;
-  alertsAvailable: boolean;
-}
-
-// The server only lists a bus this overdue while it's still on its way.
-const OVERDUE_MS = 10 * 60_000;
-
-function DepartureRow({ departure: d, stopId, serverNow, alertsAvailable }: RowProps) {
-  const h = d.history;
-  // Its GPS can still be on, so this outranks "Tracking live" and how it usually does.
-  const now = useGhosts();
-  const ghost = now.byTrip.get(d.trip_id);
-  const overdue =
-    d.live.status === "tracking" && serverNow - Date.parse(d.scheduled_at) > OVERDUE_MS;
-  const stuck = !ghost && now.notMoving.has(d.trip_id);
-  return (
-    <li
-      className={`departure ${ghost === "late" ? "departure--late" : ghost ? "departure--ghost" : d.live.status === "canceled" ? "departure--canceled" : ""}`}
-    >
-      <div className="departure__line">
-        <RouteBadge route={d.route} />
-        <span className="departure__time">{clockTime(d.scheduled_at)}</span>
-        {ghost ? (
-          <GhostTag reason={ghost} />
-        ) : stuck ? (
-          <strong className="stuck-tag">{tr("Not moving", "No se mueve")}</strong>
-        ) : (
-          <span className={overdue ? "live live--late" : `live live--${d.live.status}`}>
-            {overdue ? tr("Late, still coming", "Tarde, en camino") : LIVE_LABEL[d.live.status]}
-          </span>
-        )}
-      </div>
-      {d.headsign && <div className="departure__headsign">{destination(d.headsign)}</div>}
-      {ghost ? (
-        <p className="departure__ghost">{ghostAdvice(ghost)}</p>
-      ) : stuck ? (
-        <p className="departure__stuck">{notMovingAdvice()}</p>
-      ) : (
-        <div className="departure__history">
-          {h.early && h.late && (
-            <>
-              {tr("Usually arrives", "Llegada habitual")}{" "}
-              <strong>
-                {clockTime(h.early)}–{clockTime(h.late)}
-              </strong>
-            </>
-          )}
-          {h.trips_judged >= MIN_TRIPS_FOR_MISS_RATE &&
-            h.missed_pct != null &&
-            h.missed_pct > 0 && (
-              <span className="departure__miss">
-                {" "}
-                {h.early && h.late && "· "}
-                {Math.round(h.missed_pct)}
-                {tr(
-                  "% of trips at this time were canceled or never came",
-                  "% de los viajes a esta hora se cancelaron o no llegaron",
-                )}
-              </span>
-            )}
-        </div>
-      )}
-      {alertsAvailable && <AlertButton departure={d} stopId={stopId} />}
-    </li>
-  );
-}
-
-type AlertState =
-  { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "error"; message: string };
-
-/** One tap: get a notification if this bus is canceled or isn't tracking on future days. */
-function AlertButton({ departure, stopId }: { departure: Departure; stopId: string }) {
-  const [state, setState] = useState<AlertState>({ kind: "idle" });
-
-  const [days, setDays] = useState<"usual" | "daily" | "oncePerWeek">("usual");
-  const save = () => {
-    setState({ kind: "saving" });
-    alertForDeparture(departure, stopId, days)
-      .then(() => setState({ kind: "saved" }))
-      .catch((e: unknown) =>
-        setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }),
-      );
-  };
-
-  if (state.kind === "saved") {
-    return (
-      <div className="alert-note">
-        {tr(
-          'Alert saved. See "My alerts" in the panel.',
-          "Alerta guardada. Consulta «Mis alertas» en el panel.",
-        )}
-      </div>
-    );
-  }
-  return (
-    <details className="alert-options">
-      <summary>{tr("Alert me about this bus", "Avisarme sobre este autobús")}</summary>
-      <p>
-        {tr(
-          "Notify me if a bus within 15 minutes of this time is canceled, has no GPS signal or stops moving.",
-          "Avisarme si un autobús 15 minutos antes o después de esta hora se cancela, no tiene señal o deja de moverse.",
-        )}
-      </p>
-      <select
-        aria-label={tr("Alert days", "Días de alerta")}
-        value={days}
-        onChange={(e) => setDays(e.target.value as typeof days)}
-      >
-        <option value="usual">
-          {tr("Weekdays or this weekend day", "Lunes a viernes o este día del fin de semana")}
-        </option>
-        <option value="oncePerWeek">{tr("This day each week", "Este día cada semana")}</option>
-        <option value="daily">{tr("Every day", "Todos los días")}</option>
-      </select>
-      <button
-        type="button"
-        className="link-button"
-        onClick={save}
-        disabled={state.kind === "saving"}
-      >
-        {state.kind === "saving" ? tr("Saving…", "Guardando…") : tr("Save alert", "Guardar alerta")}
-      </button>
-      {state.kind === "error" && (
-        <div className="alert-note alert-note--error">{state.message}</div>
-      )}
-    </details>
   );
 }

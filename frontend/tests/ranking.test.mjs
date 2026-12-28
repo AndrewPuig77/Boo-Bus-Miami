@@ -5,6 +5,7 @@ import {
   recommendation,
   settle,
   share,
+  mainWarning,
   tripReasons,
 } from "../src/ranking.ts";
 import { ghostsNow } from "../src/ghosts.ts";
@@ -156,9 +157,21 @@ test("prioritize current tracking and a usable backup over generic route labels"
   const early = ride("F", 30, -1);
   early.record.ghost_pct = 45;
   early.next_departure_gap_s = 3600;
-  assert.deepEqual(tripReasons([early]), ["longWait", "late"]);
+  assert.deepEqual(tripReasons([early]), ["late", "tracked"]);
   early.live.gps_age_s = 240;
-  assert.deepEqual(tripReasons([early]), ["missed", "longWait"]);
+  assert.deepEqual(tripReasons([early]), ["missed", "late"]);
+});
+test("a list shows one warning, and none for thin data or a long gap to the next bus", () => {
+  const plain = ride("F", 30);
+  plain.record.judged = 19;
+  plain.board.delays_s = [];
+  plain.next_departure_gap_s = 3600;
+  assert.equal(mainWarning([plain]), undefined);
+  plain.board.delays_s = Array(5).fill(-120);
+  assert.equal(mainWarning([plain]), "early");
+  plain.record = { ...plain.record, judged: 30, ghost_pct: 45 };
+  plain.live = { status: "scheduled" };
+  assert.equal(mainWarning([plain]), "missed");
 });
 test("sparse history and early arrivals never earn a late tag", () => {
   const sparse = ride("F", 30);
@@ -192,7 +205,7 @@ test("missed connection costs the wait for the next departure", () => {
   a.next_departure_gap_s = 600;
   b.next_departure_gap_s = 1800;
   assert.ok(Math.abs(reliability([a, b]).lossSeconds - 360) < 0.01);
-  assert.deepEqual(tripReasons([a, b]), ["longWait", "tight"]);
+  assert.deepEqual(tripReasons([a, b]), ["tight", "tracked"]);
 });
 
 test("a possible ghost overrides excellent history even on a transfer and earliest sort", () => {

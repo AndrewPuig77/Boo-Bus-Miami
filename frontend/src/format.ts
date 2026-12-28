@@ -134,7 +134,8 @@ export function minutes(seconds: number): string {
 
 /** "to Aventura" or "Northbound": one way along a route. */
 export function directionName(d: RouteDirection): string {
-  if (d.headsign) return tr("to ", "hacia ") + destination(d.headsign).replace(/ via .*$/i, "");
+  if (d.headsign)
+    return tr("to\u00a0", "a\u00a0") + destination(d.headsign).replace(/ via .*$/i, "");
   const ways = {
     north: tr("Northbound", "Hacia el norte"),
     south: tr("Southbound", "Hacia el sur"),

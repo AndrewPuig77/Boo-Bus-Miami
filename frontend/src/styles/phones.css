@@ -222,14 +222,8 @@
     background: var(--surface);
   }
   .panel .field__label,
-  .panel .section__hint,
-  .app .departure__history,
-  .app .departure__headsign,
-  .app .departure__time {
+  .panel .section__hint {
     font-size: 17px;
-  }
-  .app .departure__line {
-    flex-wrap: wrap;
   }
   .app .leaflet-popup-content {
     max-height: 42dvh;
@@ -355,28 +349,6 @@
   }
 }
 
-.alert-options {
-  margin-top: 6px;
-  color: var(--text);
-  font-size: 16px;
-}
-.alert-options summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-weight: 600;
-}
-.alert-options select {
-  width: 100%;
-  min-height: 44px;
-  font-size: 16px;
-  color: var(--text);
-  background: var(--bg);
-}
-.departure__miss {
-  font-weight: 650;
-  color: var(--bad);
-}
-
 .panel .stop-popup > .bus-popup__title {
   display: none;
 }
@@ -385,13 +357,6 @@
   max-height: none;
   overflow: visible;
 }
-.panel .stop-popup .departure__line {
-  gap: 8px;
-}
-.panel .stop-popup .departure__history {
-  line-height: 1.5;
-}
-.panel .stop-popup .live,
 .panel .stop-popup .link-button {
   font-size: 16px;
 }

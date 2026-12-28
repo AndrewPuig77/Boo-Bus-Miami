@@ -3,13 +3,23 @@ import { useEffect, useState } from "react";
 import { fetchRouteReport, type RouteReport } from "../api";
 import { delayText } from "../format";
 import { tr } from "../language";
+import { extremes, verdict } from "../reportSummary";
 import { GradeBadge } from "./GradeBadge";
+import { HourChart, hourName } from "./HourChart";
 
 function pct(value: number | null | undefined): string {
   return value == null ? "–" : `${Math.round(value)}%`;
 }
 
-/** The selected route's report card: grade, rates, and on-time by day. */
+const verdictText = {
+  unknown: tr("Not enough trips checked yet", "Aún faltan viajes por verificar"),
+  misses: tr("Often doesn't show up", "A menudo no llega"),
+  good: tr("You can usually count on it", "Casi siempre puedes contar con él"),
+  mixed: tr("Shows up, but sometimes not on time", "Llega, pero a veces no es puntual"),
+  late: tr("Shows up, but often not on time", "Llega, pero a menudo no es puntual"),
+};
+
+/** The selected route's report card: can I count on it? The rest is one tap away. */
 export function RouteReportCard({ routeId }: { routeId: string }) {
   const [report, setReport] = useState<RouteReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -51,76 +61,68 @@ export function RouteReportCard({ routeId }: { routeId: string }) {
     );
   }
 
-  return (
-    <div className="report">
-      <div className="report__head">
-        <GradeBadge grade={report.grade} size="large" />
+  const kind = verdict(report);
+  if (kind === "unknown") {
+    return (
+      <div className="report">
+        <p className="report__head">
+          <GradeBadge grade={null} size="large" />
+          <strong>{verdictText.unknown}</strong>
+        </p>
         <p className="today__meta">
-          {report.judged.toLocaleString()} {tr("trips over", "viajes en")} {report.days}{" "}
-          {tr("day", "día")}
-          {report.days === 1 ? "" : "s"}
-          <br />
-          {tr("Typical delay:", "Retraso habitual:")}{" "}
-          {report.typical_delay_s == null ? "–" : delayText(report.typical_delay_s)}
+          {tr("Trips checked so far:", "Viajes verificados hasta ahora:")}{" "}
+          {report.judged.toLocaleString()}
         </p>
       </div>
-      <dl className="stats">
+    );
+  }
+  const worst = extremes(report.by_hour)?.worst;
+  return (
+    <div className="report">
+      <p className="report__head">
+        <GradeBadge grade={report.grade} size="large" />
+        <strong>{verdictText[kind]}</strong>
+      </p>
+      <dl className="report__facts">
         <div>
-          <dt>{tr("Showed up", "Llegaron")}</dt>
-          <dd>{pct(report.showed_up_pct)}</dd>
-        </div>
-        <div className="stats--bad">
-          <dt>{tr("Never came", "No llegaron")}</dt>
-          <dd>{pct(report.ghost_pct)}</dd>
-        </div>
-        <div>
-          <dt>{tr("Canceled", "Cancelado")}</dt>
-          <dd>{pct(report.canceled_pct)}</dd>
+          <dt>{tr("Showed up", "Llegó")}</dt>
+          <dd>
+            <b>{Math.round(report.showed_up_pct!)}</b> {tr("of 100 trips", "de 100 viajes")}
+          </dd>
         </div>
         <div>
           <dt>{tr("On time", "A tiempo")}</dt>
-          <dd>{pct(report.on_time_pct)}</dd>
+          <dd>
+            <b>{Math.round(report.on_time_pct!)}</b> {tr("of 100 stops", "de 100 paradas")}
+          </dd>
         </div>
-      </dl>
-      {report.bunching_per_100_trips != null && report.bunching_per_100_trips > 0 && (
-        <p className="today__meta">
-          {tr("Buses bunched together", "Autobuses agrupados")}{" "}
-          {Math.round(report.bunching_per_100_trips)}{" "}
-          {tr("times per 100 trips", "veces por cada 100 viajes")}
-        </p>
-      )}
-      {report.by_hour.length > 1 && (
-        <>
-          <span className="field__label">{tr("On time by hour", "Puntualidad por hora")}</span>
-          <div
-            className="bars"
-            role="img"
-            aria-label={tr(
-              "Share of stops reached on time, by hour",
-              "Porcentaje de paradas a tiempo por hora",
-            )}
-          >
-            {report.by_hour.map((h) => (
-              <div
-                key={h.hour}
-                className="bars__bar"
-                title={`${h.hour}:00 · ${pct(h.on_time_pct)} ${tr("on time", "a tiempo")} · ${h.judged} ${tr("trips", "viajes")}`}
-              >
-                <span style={{ height: `${Math.max(h.on_time_pct ?? 0, 2)}%` }} />
-                <small>{h.hour}</small>
-              </div>
-            ))}
+        {worst && (
+          <div>
+            <dt>{tr("Least on time", "Menos puntual")}</dt>
+            <dd>
+              {tr("around", worst.hour % 12 === 1 ? "cerca de la" : "cerca de las")}{" "}
+              <b>{hourName(worst.hour)}</b>
+            </dd>
           </div>
-        </>
-      )}
-      {report.grade == null && (
-        <p className="today__meta">
-          {tr(
-            "A grade needs at least 20 checked trips.",
-            "Se necesitan 20 viajes verificados para calificar.",
-          )}
+        )}
+      </dl>
+      <details className="report__more">
+        <summary>{tr("More numbers", "Más datos")}</summary>
+        <p>
+          {report.judged.toLocaleString()} {tr("trips over", "viajes en")} {report.days}{" "}
+          {tr("day", "día")}
+          {report.days === 1 ? "" : "s"}
         </p>
-      )}
+        <p>
+          {tr("Typical delay:", "Retraso habitual:")}{" "}
+          {report.typical_delay_s == null ? "–" : delayText(report.typical_delay_s)}
+        </p>
+        <p>
+          {tr("Canceled", "Cancelados")} {pct(report.canceled_pct)},{" "}
+          {tr("never came", "no llegaron")} {pct(report.ghost_pct)}
+        </p>
+        <HourChart hours={report.by_hour} />
+      </details>
     </div>
   );
 }

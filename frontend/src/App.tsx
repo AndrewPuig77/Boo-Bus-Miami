@@ -63,7 +63,7 @@ function routeFromUrl(): string | null {
 }
 
 export default function App() {
-  const { vehicles, connection, clockOffsetMs } = useLiveVehicles();
+  const { vehicles, connection, clockOffsetMs, fetchedAt } = useLiveVehicles();
   const serverNow = useNow(5000) + clockOffsetMs;
   const service = useServiceStatus();
   const headings = useHeadings(vehicles);
@@ -521,23 +521,6 @@ export default function App() {
                   : tr("Exit route", "Salir de la ruta")}
               </button>
             )}
-            {selectedRoute && directions.length > 1 && (
-              <div
-                className="ways"
-                role="group"
-                aria-label={tr("Which direction?", "¿En qué dirección?")}
-              >
-                {directions.map((d) => (
-                  <button
-                    key={d.id}
-                    aria-pressed={direction === d.id}
-                    onClick={() => setDirection(direction === d.id ? null : d.id)}
-                  >
-                    {directionName(d)}
-                  </button>
-                ))}
-              </div>
-            )}
             {following && (
               <button className="follow" onClick={() => follow(false)}>
                 {tracked
@@ -692,6 +675,26 @@ export default function App() {
               }}
             />
           }
+          ways={
+            selectedRoute && directions.length > 1 ? (
+              <div
+                className="ways"
+                role="group"
+                aria-label={tr("Which direction?", "¿En qué dirección?")}
+              >
+                {directions.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    aria-pressed={direction === d.id}
+                    onClick={() => setDirection(direction === d.id ? null : d.id)}
+                  >
+                    <span>{directionName(d)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : undefined
+          }
           summary={
             planOption ? (
               countdown && !guideStep ? (
@@ -755,6 +758,7 @@ export default function App() {
           service={service}
           connection={connection}
           clockOffsetMs={clockOffsetMs}
+          fetchedAt={fetchedAt}
           shown={shown.length}
           legend={legend}
           problems={marks.has("stopped") || marks.has("unconfirmed")}

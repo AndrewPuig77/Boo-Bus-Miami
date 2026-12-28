@@ -43,6 +43,8 @@ interface Props {
   onExpanded: (expanded: boolean) => void;
   /** The trip planner, first in the panel. */
   planner: ReactNode;
+  /** Buttons for the chosen route's two directions. */
+  ways?: ReactNode;
   /** Shown in the minimized bar instead of the route, e.g. the chosen trip. */
   summary?: ReactNode;
 }
@@ -78,6 +80,7 @@ export function Panel(props: Props) {
     onExpanded,
     planner,
     summary,
+    ways,
   } = props;
   const selected = routes.find((r) => r.route_id === selectedRouteId);
 
@@ -96,6 +99,7 @@ export function Panel(props: Props) {
     if (content.current) content.current.scrollTop = 0;
   }, [page]);
   const level = !expanded ? 0 : half ? 1 : 2;
+  const waysInBar = mobile && !expanded && !summary && !!ways;
   const snap = (size: number) => {
     setHalf(size === 1);
     onExpanded(size > 0);
@@ -118,7 +122,11 @@ export function Panel(props: Props) {
   ];
   return (
     <>
-      <aside data-level={level} className={`panel ${expanded ? "" : "panel--minimized"}`}>
+      <aside
+        data-level={level}
+        data-long-name={waysInBar && !!selected && routeLabel(selected).length > 4}
+        className={`panel ${expanded ? "" : "panel--minimized"} ${waysInBar ? "panel--ways" : ""}`}
+      >
         {/* The whole bar is the toggle, so it's an easy target on a phone. */}
         <h1 className="panel__heading">
           <button
@@ -173,6 +181,7 @@ export function Panel(props: Props) {
             <span className={`panel__arrow ${expanded ? "panel__arrow--up" : ""}`} aria-hidden />
           </button>
         </h1>
+        {waysInBar && ways}
 
         {mobile && expanded && page !== "Settings" && (
           <button
@@ -222,6 +231,7 @@ export function Panel(props: Props) {
               selectedRouteId={selectedRouteId}
               onSelectRoute={onSelectRoute}
             />
+            {!waysInBar && ways}
             {selectedRouteId && <RouteGhostWarning routeId={selectedRouteId} />}
             {selectedRouteId && (
               <details className="section" open>

@@ -4,7 +4,7 @@ import type { PlanNote } from "../api";
 import { clockTime, minutes } from "../format";
 import { tr } from "../language";
 import type { Planner } from "../usePlanner";
-import { RollingBus } from "./BooBus";
+import { ParkedBus, RollingBus } from "./BooBus";
 
 const NOTES: Record<PlanNote, string> = {
   walk: "",
@@ -93,22 +93,29 @@ export function SearchStatus({
         !state.plan.possibleNoShows?.length &&
         !state.plan.options.length &&
         (!state.plan.note || state.plan.note === "no_buses") && (
-          <p role="status" className="planner__status">
-            {state.plan.bus
-              ? state.plan.bus.get_off != null
-                ? tr(
-                    "No trip works from that stop. Try “Best stop for this trip”.",
-                    "No hay viaje desde esa parada. Prueba “La mejor parada”.",
-                  )
+          <section role="status" className="card no-trips">
+            <ParkedBus />
+            <h3>{tr("No trips right now", "No hay viajes ahora")}</h3>
+            <p>
+              {state.plan.bus
+                ? state.plan.bus.get_off != null
+                  ? tr(
+                      "No trip works from that stop. Try “Best stop for this trip”.",
+                      "No hay viaje desde esa parada. Prueba “La mejor parada”.",
+                    )
+                  : tr(
+                      "No trip found from the stops your bus has left.",
+                      "No hay viaje desde las paradas que le quedan a tu autobús.",
+                    )
                 : tr(
-                    "No trip found from the stops your bus has left.",
-                    "No hay viaje desde las paradas que le quedan a tu autobús.",
-                  )
-              : tr(
-                  "No trips leave in the next 90 minutes from stops a short walk away.",
-                  "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
-                )}
-          </p>
+                    "No trips leave in the next 90 minutes from stops a short walk away.",
+                    "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
+                  )}
+            </p>
+            <button type="button" className="big-button" onClick={refresh}>
+              {tr("Check again", "Volver a comprobar")}
+            </button>
+          </section>
         )}
       {state.status === "done" && state.plan.note === "walk" && (
         <p className="planner__status">
