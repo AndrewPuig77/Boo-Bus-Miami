@@ -101,6 +101,7 @@
 .panel__cta + .panel__arrow {
   margin-left: var(--space-2);
 }
+  border: 1px solid transparent; /* shows in high contrast mode */
 
 .panel__tagline {
   margin: 0 0 var(--space-3);

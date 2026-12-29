@@ -7,6 +7,7 @@
     --muted: #94a3b8; /* 6.9:1 on --bg */
     --border: #1e293b;
     --border-strong: #334155;
+    --field: #64748b; /* 3.7:1 on --bg, 3.1:1 on --surface */
     --accent: #2dd4bf;
     --good: #4ade80;
     --bad: #f87171;
