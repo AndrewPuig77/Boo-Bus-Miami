@@ -20,6 +20,7 @@ import {
   routeName,
   tidyName,
 } from "../format";
+import { dotRadius } from "../dots";
 import { FRESHNESS, freshnessOf } from "../freshness";
 import { tr } from "../language";
 import { compass, LATENESS, latenessOf, pathBearing, type ColorMode } from "../lateness";
@@ -228,10 +229,10 @@ export function BusLayer(props: Props) {
         const ghost = issue && issue.trip_id === v.trip_id ? issue.reason : null;
         const freshness = freshnessOf(ageS);
         const lateness = latenessOf(delays[v.vehicle_id]);
-        const color =
+        const { color, shape } =
           colorMode === "lateness" && v.trip_id !== null
-            ? LATENESS[lateness].color
-            : FRESHNESS[freshness].color;
+            ? LATENESS[lateness]
+            : FRESHNESS[freshness];
         // In lateness mode an old position fades, so stale buses still stand out.
         const faded = colorMode === "lateness" && (freshness === "stale" || freshness === "lost");
         const inService = v.trip_id !== null;
@@ -267,7 +268,7 @@ export function BusLayer(props: Props) {
               </div>
               {!ghost && inService && delays[v.vehicle_id] !== undefined && (
                 <div className="bus-popup__row bus-popup__delay">
-                  <span className="dot" style={{ background: color }} />
+                  <span className="dot" data-shape={shape} style={{ background: color }} />
                   {capital(delayText(delays[v.vehicle_id]))}
                 </div>
               )}
@@ -395,13 +396,15 @@ export function BusLayer(props: Props) {
               {popup}
             </Marker>
           );
+        const dot = cross ? undefined : shape;
         return (
           <CircleMarker
             key={v.vehicle_id + (cross ? "-ghost" : "-regular")}
             center={[v.lat, v.lon]}
-            radius={cross ? 12 : inService && !other ? 6 : 4}
+            radius={cross ? 12 : dotRadius(inService && !other ? 6 : 4, dot)}
             bubblingMouseEvents={false}
             pathOptions={{
+              shape: dot,
               color: "#ffffff",
               weight: 1.5,
               fillColor: cross ? "#fff" : color,

@@ -1,4 +1,4 @@
-import { canvas, type Map as LeafletMap } from "leaflet";
+import type { Map as LeafletMap } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
@@ -32,6 +32,7 @@ import { Stops } from "./components/Stops";
 import { atTime, RideIcon } from "./components/TripChoice";
 import { TripFinished } from "./components/TripFinished";
 import { TripPlanner } from "./components/TripPlanner";
+import { dotCanvas } from "./dots";
 import { clockTime, directionName, stopName, toward } from "./format";
 import { ghostsNow } from "./ghosts";
 import { finished, guideSteps, vehicleOn, withDelays } from "./guide";
@@ -54,7 +55,7 @@ import { useShare } from "./useShare";
 const MIAMI: [number, number] = [25.77, -80.25];
 const START_ZOOM = 11;
 // Bus dots are small; a canvas tolerance widens their click area so they're easy to tap.
-const RENDERER = canvas({ tolerance: 8 });
+const RENDERER = dotCanvas({ tolerance: 8 });
 // Narrow screens, and phones held sideways (short screens).
 const PHONE = "(max-width: 600px), (max-height: 500px)";
 

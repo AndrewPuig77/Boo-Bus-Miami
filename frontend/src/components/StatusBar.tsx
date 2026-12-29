@@ -91,7 +91,12 @@ export function StatusBar({
             .filter((item) => item.count > 0)
             .map((item) => (
               <li key={item.key}>
-                <span className="dot" style={{ background: item.color }} aria-hidden />
+                <span
+                  className="dot"
+                  data-shape={item.shape}
+                  style={{ background: item.color }}
+                  aria-hidden
+                />
                 {item.short}
               </li>
             ))}

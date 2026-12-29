@@ -1,6 +1,7 @@
 // The key to the bus colors, with how many buses are in each.
 
 import type { Vehicle } from "./api";
+import type { DotShape } from "./dots";
 import { FRESHNESS, FRESHNESS_ORDER, freshnessOf } from "./freshness";
 import { LATENESS, LATENESS_ORDER, latenessOf, type ColorMode } from "./lateness";
 
@@ -10,6 +11,7 @@ export interface LegendItem {
   /** Shorter label for the key on the map. */
   short: string;
   color: string;
+  shape?: DotShape;
   count: number;
 }
 
@@ -31,6 +33,7 @@ export function legendFor(
     label: FRESHNESS[k].label,
     short: FRESHNESS[k].label,
     color: FRESHNESS[k].color,
+    shape: FRESHNESS[k].shape,
     count: c[k],
   }));
 }

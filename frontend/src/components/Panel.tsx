@@ -299,7 +299,11 @@ export function Panel(props: Props) {
                 <ul>
                   {legend.map((item) => (
                     <li key={item.key}>
-                      <span className="dot" style={{ background: item.color }} />
+                      <span
+                        className="dot"
+                        data-shape={item.shape}
+                        style={{ background: item.color }}
+                      />
                       <span>{item.label}</span>
                       <span className="legend__count">{item.count}</span>
                     </li>
