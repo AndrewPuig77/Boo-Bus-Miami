@@ -1,11 +1,14 @@
-"""Staying reachable: people who leave are noticed."""
+"""Staying reachable: people who leave are noticed, and the worker is back soon after an outage."""
 
 import asyncio
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from app.api import live
+from app.worker import main as worker
+from app.worker.swiftly import SwiftlyError
 
 
 class NoVehicles:
@@ -80,3 +83,39 @@ async def test_a_browser_that_falls_behind_is_told_to_reconnect():
     await asyncio.wait_for(task, 1)
     assert browser.closed == 1013
     assert not broadcaster.clients
+
+
+async def waits(monkeypatch, error, polls=8):
+    """How long the worker waits after each of several failures in a row."""
+    slept = []
+
+    async def sleep(seconds):
+        slept.append(round(seconds))
+        if len(slept) == polls:
+            raise asyncio.CancelledError
+
+    async def poll():
+        raise error
+
+    async def ignore(*args):
+        return 0
+
+    monkeypatch.setattr(worker, "asyncio", SimpleNamespace(sleep=sleep))
+    ingestor = object.__new__(worker.Ingestor)
+    ingestor.store = SimpleNamespace(record_run=ignore)
+    ingestor.cache = SimpleNamespace(set_feed_status=ignore)
+    with pytest.raises(asyncio.CancelledError):
+        await ingestor.run_every("feed", 15, poll)
+    return slept
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", [httpx.ConnectError("no route"), httpx.ConnectTimeout("")])
+async def test_without_a_connection_the_worker_keeps_trying(monkeypatch, error):
+    assert await waits(monkeypatch, error) == [30] * 8
+
+
+@pytest.mark.anyio
+async def test_a_failing_provider_is_given_time(monkeypatch):
+    slept = await waits(monkeypatch, SwiftlyError(500, "broken"))
+    assert slept == [30, 60, 120, 240, 300, 300, 300, 300]

@@ -37,6 +37,8 @@ log = logging.getLogger("worker")
 
 TRIP_UPDATES_FEED = "gtfs-rt-trip-updates"
 MAX_BACKOFF_S = 300
+# Our own connection is down, so there is no one to go easy on: be back soon after it returns.
+OFFLINE_RETRY_S = 30
 PRUNE_EVERY_S = 3600
 
 
@@ -98,6 +100,7 @@ class Ingestor:
             started = time.monotonic()
             started_at = utcnow()
             ok, http_status, entities, error = False, None, None, None
+            longest = MAX_BACKOFF_S
             try:
                 entities, note = await poll()
                 ok, http_status, failures = True, 200, 0
@@ -106,6 +109,11 @@ class Ingestor:
                 http_status, error = exc.status, str(exc)
                 failures += 1
                 log.warning("%s: %s", feed, error)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                error = repr(exc)[:500]
+                failures += 1
+                longest = OFFLINE_RETRY_S
+                log.warning("%s: no connection: %s", feed, error)
             except Exception as exc:
                 error = repr(exc)[:500]
                 failures += 1
@@ -120,8 +128,9 @@ class Ingestor:
                 log.exception("could not record ingest run")
             await self._cache_safely(self.cache.set_feed_status(feed, ok, started_at, error))
 
-            # Back off exponentially while failing: 30s, 60s, 120s ... capped at 5 minutes.
-            delay = interval_s if ok else min(interval_s * 2**failures, MAX_BACKOFF_S)
+            # Back off exponentially while failing: 30s, 60s, 120s ... capped at 5 minutes, or at
+            # 30 seconds without a connection.
+            delay = interval_s if ok else min(interval_s * 2**failures, longest)
             await asyncio.sleep(max(0.0, delay - (time.monotonic() - started)))
 
     async def refresh_gtfs_forever(self) -> None:
