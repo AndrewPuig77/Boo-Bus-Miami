@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
 import type { Route } from "../api";
 import { routeLabel } from "../format";
 import { tr } from "../language";
-import type { ColorMode } from "../lateness";
-import type { LegendItem } from "../legend";
-import { Caution } from "./Caution";
+import { Dock, PAGE_NAMES, type Page } from "./Dock";
 import { RouteGhostWarning } from "./GhostTag";
+import { MapKey, type MapKeyProps } from "./MapKey";
 import { MyAlerts } from "./MyAlerts";
 import { ReportCardList } from "./ReportCardList";
 import { RouteBadge } from "./RouteBadge";
@@ -14,8 +13,6 @@ import { RoutePicker } from "./RoutePicker";
 import { RouteReportCard } from "./RouteReportCard";
 import { Settings } from "./Settings";
 import { TodayCard } from "./TodayCard";
-
-export type Page = "Map" | "Plan" | "Stops" | "Saved" | "Reports" | "Settings";
 
 interface Props {
   mobile: boolean;
@@ -30,13 +27,7 @@ interface Props {
   activeByRoute: Map<string, number>;
   selectedRouteId: string;
   onSelectRoute: (routeId: string) => void;
-  showOutOfService: boolean;
-  onShowOutOfService: (show: boolean) => void;
-  incidents: boolean;
-  onIncidents: (enabled: boolean) => void;
-  colorMode: ColorMode;
-  onColorMode: (mode: ColorMode) => void;
-  legend: LegendItem[];
+  mapKey: MapKeyProps;
   expanded: boolean;
   /** Bumped to open the panel over only half a phone's screen. */
   halfSignal: number;
@@ -49,21 +40,44 @@ interface Props {
   summary?: ReactNode;
 }
 
-const COLOR_MODES: { mode: ColorMode; label: string; caption: string }[] = [
-  {
-    mode: "lateness",
-    label: tr("How late", "Retraso"),
-    caption: tr("Estimated from each bus's next stop", "Estimación para la próxima parada"),
-  },
-  {
-    mode: "freshness",
-    label: tr("Last update", "Actualización"),
-    caption: tr(
-      "When each bus last sent its position",
-      "Última ubicación enviada por cada autobús",
-    ),
-  },
-];
+/** How much of a phone's screen the panel covers. */
+const BAR = 0;
+const HALF = 1;
+const FULL = 2;
+/** On a phone held sideways, half the screen is too little for the panel. */
+const roomForHalf = () => window.innerHeight > 600;
+
+// How far a finger has to pull the bar to move the panel one size, and two.
+const DRAG_PX = 28;
+const LONG_DRAG_PX = 160;
+
+/** Pulling the panel's bar up or down. A drag also ends in a click, which `dragged` tells apart. */
+function useBarDrag(enabled: boolean, onDrag: (sizes: number) => void) {
+  const start = useRef<number | null>(null);
+  const dragged = useRef(false);
+  return {
+    dragged,
+    handlers: {
+      onPointerDown: (e: PointerEvent<HTMLElement>) => {
+        if (!enabled) return;
+        dragged.current = false;
+        start.current = e.clientY;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      },
+      onPointerCancel: () => {
+        start.current = null;
+      },
+      onPointerUp: (e: PointerEvent<HTMLElement>) => {
+        if (start.current === null) return;
+        const up = start.current - e.clientY;
+        start.current = null;
+        if (Math.abs(up) < DRAG_PX) return;
+        dragged.current = true;
+        onDrag(Math.sign(up) * (Math.abs(up) > LONG_DRAG_PX ? 2 : 1));
+      },
+    },
+  };
+}
 
 export function Panel(props: Props) {
   const {
@@ -71,11 +85,6 @@ export function Panel(props: Props) {
     activeByRoute,
     selectedRouteId,
     onSelectRoute,
-    showOutOfService,
-    onShowOutOfService,
-    colorMode,
-    onColorMode,
-    legend,
     expanded,
     onExpanded,
     planner,
@@ -92,34 +101,29 @@ export function Panel(props: Props) {
     setHalf(true);
     if (content.current) content.current.scrollTop = 0;
   }, [props.halfSignal]);
-  const start = useRef<number | null>(null);
-  const dragged = useRef(false);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [page]);
-  const level = !expanded ? 0 : half ? 1 : 2;
+  const level = !expanded ? BAR : half ? HALF : FULL;
   const waysInBar = mobile && !expanded && !summary && !!ways;
   const snap = (size: number) => {
-    setHalf(size === 1);
-    onExpanded(size > 0);
+    setHalf(size === HALF);
+    onExpanded(size > BAR);
   };
-  const pages: Page[] = ["Map", "Plan", "Stops", "Saved", "Reports"];
-  const labels: Record<Page, string> = {
-    Map: tr("Map", "Mapa"),
-    Plan: tr("Plan", "Viaje"),
-    Stops: tr("Stops", "Paradas"),
-    Saved: tr("Saved", "Guardados"),
-    Reports: tr("Reports", "Informes"),
-    Settings: tr("Settings", "Ajustes"),
+  const { dragged, handlers } = useBarDrag(mobile, (sizes) => snap(level + sizes));
+  const tapBar = () => {
+    if (expanded) return snap(BAR);
+    const empty = mobile && !selected && !summary;
+    if (empty && page === "Map") navigate("Plan");
+    snap(empty && roomForHalf() ? HALF : FULL);
   };
-  const icons = [
-    "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16",
-    "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6",
-    "M5 17V6q0-3 7-3t7 3v11q0 2-2 2H7q-2 0-2-2 M5 12h14 M8 15h1 M15 15h1 M7 19v2 M17 19v2",
-    "M6 3h12v18l-6-4-6 4z",
-    "M4 3v17h17 M9 15v-4 M14 15V5 M19 15V8",
-  ];
+  const openPage = (next: Page) => {
+    navigate(next);
+    // The map's own button uncovers it; pressed again, it opens the key.
+    if (next === "Map") snap(page === "Map" && !expanded ? HALF : BAR);
+    else snap(next === "Plan" && roomForHalf() ? HALF : FULL);
+  };
   return (
     <>
       <aside
@@ -134,34 +138,14 @@ export function Panel(props: Props) {
             className="panel__bar"
             aria-expanded={expanded}
             aria-controls="panel-content"
-            onPointerDown={(e) => {
-              if (!mobile) return;
-              dragged.current = false;
-              start.current = e.clientY;
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerCancel={() => {
-              start.current = null;
-            }}
-            onPointerUp={(e) => {
-              if (start.current === null) return;
-              const dy = start.current - e.clientY;
-              start.current = null;
-              if (Math.abs(dy) < 28) return;
-              dragged.current = true;
-              snap(level + Math.sign(dy) * (Math.abs(dy) > 160 ? 2 : 1));
-            }}
+            {...handlers}
             onClick={(e) => {
-              if (e.detail && dragged.current) return;
-              if (mobile && !expanded && page === "Map" && !selected && !summary) navigate("Plan");
-              snap(
-                expanded ? 0 : mobile && !selected && !summary && window.innerHeight > 600 ? 1 : 2,
-              );
+              if (!(e.detail && dragged.current)) tapBar();
             }}
           >
             <span className="panel__title">
               {mobile && page !== "Map" && (expanded || (!summary && !selected))
-                ? labels[page]
+                ? PAGE_NAMES[page]
                 : "Ya Viene Miami"}
             </span>
             {!expanded &&
@@ -188,21 +172,21 @@ export function Panel(props: Props) {
             className="settings-link"
             onClick={() => {
               navigate("Settings");
-              snap(2);
+              snap(FULL);
             }}
           >
-            {labels.Settings}
+            {PAGE_NAMES.Settings}
           </button>
         )}
         {mobile && expanded && half && (
-          <button className="resize" onClick={() => snap(2)}>
+          <button className="resize" onClick={() => snap(FULL)}>
             {tr("Expand", "Ampliar")}
           </button>
         )}
         <div
           ref={content}
           onFocusCapture={(e) => {
-            if (mobile && half && e.target instanceof HTMLInputElement) snap(2);
+            if (mobile && half && e.target instanceof HTMLInputElement) snap(FULL);
           }}
           className={`panel__content ${mobile && page === "Plan" ? "panel__content--plan" : ""}`}
           id="panel-content"
@@ -220,7 +204,7 @@ export function Panel(props: Props) {
           {mobile && page === "Saved" && props.saved}
           {!mobile && (
             <details className="section">
-              <summary className="section__title">{labels.Saved}</summary>
+              <summary className="section__title">{PAGE_NAMES.Saved}</summary>
               {props.saved}
             </details>
           )}
@@ -264,80 +248,7 @@ export function Panel(props: Props) {
             </details>
           </div>
           <div hidden={mobile && page !== "Map"}>
-            <details className="section" open>
-              <summary className="section__title">{tr("Map key", "Leyenda")}</summary>
-              <div
-                className="segmented"
-                role="group"
-                aria-label={tr("Color buses by", "Colorear autobuses por")}
-              >
-                {COLOR_MODES.map((m) => (
-                  <button
-                    key={m.mode}
-                    type="button"
-                    aria-pressed={colorMode === m.mode}
-                    className="segmented__option"
-                    onClick={() => onColorMode(m.mode)}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-              <label className="incident-toggle">
-                <input
-                  type="checkbox"
-                  checked={props.incidents}
-                  onChange={(e) => props.onIncidents(e.target.checked)}
-                />
-                {tr("Show crashes and roadblocks", "Mostrar choques y bloqueos")}
-              </label>
-              <div className="legend">
-                <span className="field__label">
-                  {COLOR_MODES.find((m) => m.mode === colorMode)?.caption}
-                </span>
-                <ul>
-                  {legend.map((item) => (
-                    <li key={item.key}>
-                      <span
-                        className="dot"
-                        data-shape={item.shape}
-                        style={{ background: item.color }}
-                      />
-                      <span>{item.label}</span>
-                      <span className="legend__count">{item.count}</span>
-                    </li>
-                  ))}
-                  <li>
-                    <Caution size={16} />
-                    <span>
-                      {tr(
-                        "30 minutes late or more. The next bus may come first.",
-                        "30 minutos o más de retraso. El siguiente podría llegar antes.",
-                      )}
-                    </span>
-                  </li>
-                  <li>
-                    <span className="key-cross" aria-hidden>
-                      ✕
-                    </span>
-                    <span>
-                      {tr(
-                        "Bus with a problem. Don't wait for it.",
-                        "Autobús con problemas. No lo esperes.",
-                      )}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={showOutOfService}
-                  onChange={(e) => onShowOutOfService(e.target.checked)}
-                />
-                {tr("Show buses not in service", "Mostrar autobuses fuera de servicio")}
-              </label>
-            </details>
+            <MapKey {...props.mapKey} />
           </div>
           <div hidden={mobile && page !== "Saved"}>
             <MyAlerts />
@@ -347,49 +258,13 @@ export function Panel(props: Props) {
           )}
           {!mobile && (
             <details className="section">
-              <summary className="section__title">{labels.Settings}</summary>
+              <summary className="section__title">{PAGE_NAMES.Settings}</summary>
               <Settings />
             </details>
           )}
         </div>
       </aside>
-      {mobile && (
-        <nav className="dock" aria-label={tr("Navigation", "Navegación")}>
-          {pages.map((item, i) => (
-            <button
-              key={item}
-              aria-current={item === page ? "page" : undefined}
-              onClick={() => {
-                navigate(item);
-                snap(
-                  item === "Map"
-                    ? page === "Map" && !expanded
-                      ? 1
-                      : 0
-                    : item === "Plan" && window.innerHeight > 600
-                      ? 1
-                      : 2,
-                );
-              }}
-            >
-              <svg
-                width="23"
-                height="23"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <path d={icons[i]} />
-              </svg>
-              {labels[item]}
-            </button>
-          ))}
-        </nav>
-      )}
+      {mobile && <Dock page={page} onOpen={openPage} />}
     </>
   );
 }
