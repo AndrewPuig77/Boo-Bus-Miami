@@ -110,7 +110,7 @@ async function notify(data) {
       ?.replace(/^Route (.+) at (.+) is canceled$/, "Ruta $1 de las $2 cancelada")
       .replace(/^Route (.+) at (.+) may not come$/, "La ruta $1 de las $2 podría no llegar")
       .replace(/^Route (.+) at (.+) has stopped moving$/, "La ruta $1 de las $2 no se mueve")
-      .replace("Boo Bus Miami alerts are on", "Alertas de Boo Bus Miami activadas");
+      .replace("Ya Viene Miami alerts are on", "Alertas de Ya Viene Miami activadas");
     data.body = data.body
       ?.replace(
         "You'll hear from us if your bus is canceled, has no GPS signal or stops moving.",
@@ -127,7 +127,7 @@ async function notify(data) {
       .replace(/(^|\. )At /, "$1Parada: ")
       .replace(" Next: ", " Próximo: ");
   }
-  return self.registration.showNotification(data.title || "Boo Bus Miami", {
+  return self.registration.showNotification(data.title || "Ya Viene Miami", {
     body: data.body || "",
     tag: data.tag,
     icon: "/favicon.svg",

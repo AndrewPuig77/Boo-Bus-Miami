@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { tidyName } from "../format";
 import { tr } from "../language";
-import { ArrivedBus } from "./BooBus";
+import { ArrivedBus } from "./BusArt";
 
 /** The rider is there. The trip stays until they close it, in case the GPS was wrong. */
 export function TripFinished({

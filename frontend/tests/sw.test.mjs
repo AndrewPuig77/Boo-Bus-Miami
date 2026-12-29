@@ -42,9 +42,9 @@ test("every alert the server sends has a Spanish version", async () => {
       "La ruta 11 de las 8:05 AM no se mueve",
     ],
     [
-      "Boo Bus Miami alerts are on",
+      "Ya Viene Miami alerts are on",
       "You'll hear from us if your bus is canceled, has no GPS signal or stops moving.",
-      "Alertas de Boo Bus Miami activadas",
+      "Alertas de Ya Viene Miami activadas",
     ],
   ];
   const server =

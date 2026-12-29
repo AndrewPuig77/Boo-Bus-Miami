@@ -1,9 +1,11 @@
-# Boo Bus Miami
+# Ya Viene Miami
 
-[![CI](https://github.com/AndrewPuig77/Boo-Bus-Miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/Boo-Bus-Miami/actions/workflows/ci.yml)
+[![CI](https://github.com/AndrewPuig77/Ya-Viene-Miami/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewPuig77/Ya-Viene-Miami/actions/workflows/ci.yml)
 
 > See where your bus is, how late it is, and how often it actually shows up. Then follow your
 > trip step by step, from your door to where you're going.
+
+"Ya viene" is Spanish for "it's coming".
 
 A live map of Miami-Dade's buses and trains, made for phones, that also keeps a record of what
 actually happened. Every GPS ping is stored, and that history is used to measure reliability:
@@ -19,14 +21,14 @@ See [docs/self-hosting.md](docs/self-hosting.md).
 ## Demo
 
 Recorded on December 28, 2026, with real Miami-Dade buses
-([MP4 version](docs/demo/boo-bus-miami-demo.mp4), sharper):
+([MP4 version](docs/demo/ya-viene-miami-demo.mp4), sharper):
 
-![Boo Bus Miami demo](docs/demo/boo-bus-miami-demo.gif)
+![Ya Viene Miami demo](docs/demo/ya-viene-miami-demo.gif)
 
 1. The live map, each bus colored by how late it is, then one bus's details.
-2. A trip to Dadeland Mall: the most reliable one first. A quicker one is listed below it, with a
-   warning that it often doesn't come.
-3. The trip guide: walk, bus 11, bus 87, walk. The rider's movement is simulated for the
+2. A trip to Dadeland Mall: the most reliable one first. Another one below it has a warning that
+   it often doesn't come.
+3. The trip guide: walk, bus 11, Metrorail, walk. The rider's movement is simulated for the
    recording.
 4. Starting from a bus you're already on. The map zooms to it.
 5. A stop's buses, each with its next times, then the range each usually arrives in.
@@ -239,6 +241,17 @@ traffic, missed transfers, and the walk to the destination.
 Any license or permission given for this repository covers only its own code, not Swiftly's data.
 That data belongs to Swiftly, is subject to its terms, and isn't included here. Running the project
 needs your own Swiftly API key. Tests use made-up data.
+
+## Copyright
+
+© 2026 Andrew Puig. All rights reserved. This code is public to read, but it is not open source:
+copying, reusing or hosting it needs written permission. See [LICENSE](LICENSE).
+
+Outside software and data keep their own licenses. The notices for the parts included in the website
+are in [third-party-licenses.txt](frontend/public/third-party-licenses.txt).
+
+To ask for permission, or if you think something here uses your work without permission,
+[open an issue](https://github.com/AndrewPuig77/Ya-Viene-Miami/issues).
 
 This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
 Miami-Dade Transit, or Swiftly.

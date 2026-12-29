@@ -27,7 +27,7 @@ import {
   type SharedView,
 } from "../share";
 import { useNow } from "../useLiveVehicles";
-import { ArrivedBus } from "./BooBus";
+import { ArrivedBus } from "./BusArt";
 import { isTrain, markerHtml } from "./ModeIcon";
 import { RideIcon } from "./TripChoice";
 
@@ -419,7 +419,7 @@ function Card({ seen, failed, now }: { seen: Seen; failed: boolean; now: number 
 
 const Home = () => (
   <a className="shared__home" href="/">
-    {tr("Plan your own trip with Boo Bus Miami", "Planea tu viaje con Boo Bus Miami")}
+    {tr("Plan your own trip with Ya Viene Miami", "Planea tu viaje con Ya Viene Miami")}
   </a>
 );
 
@@ -445,7 +445,7 @@ export function SharedRide() {
   return (
     <main className="shared">
       <header className="shared__top">
-        <strong>Boo Bus Miami</strong>
+        <strong>Ya Viene Miami</strong>
         <span>{tr("Shared ride", "Viaje compartido")}</span>
       </header>
       {over ? (

@@ -35,7 +35,7 @@ export function InstallApp() {
               setInstall(null);
             }}
           >
-            {tr("Install Boo Bus Miami", "Instalar Boo Bus Miami")}
+            {tr("Install Ya Viene Miami", "Instalar Ya Viene Miami")}
           </button>
         ) : (
           <details>
