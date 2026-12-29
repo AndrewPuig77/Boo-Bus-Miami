@@ -1,0 +1,23 @@
+Copyright (c) 2026 Andrew Puig. All rights reserved.
+
+This repository is public so that people can read it. It is not open source.
+
+You may view it and fork it on GitHub, as GitHub's Terms of Service allow. Without
+written permission from the copyright holder you may not otherwise copy, modify,
+publish, distribute, host, sell or sublicense this code, its design, its text or its
+images, in whole or in part, or present them as your own work.
+
+This covers only the work of the copyright holder. It does not cover, and gives no
+rights to:
+
+- Real-time transit data from Swiftly, which belongs to Swiftly and is subject to its
+  terms.
+- Miami-Dade Transit's schedule data.
+- OpenStreetMap data and map images, (c) OpenStreetMap contributors, under the Open
+  Database License. This includes the place list in frontend/public/places.json, which
+  stays under that license.
+- Other software this project uses, which keeps its own license. The notices for the
+  parts included in the website are in frontend/public/third-party-licenses.txt.
+
+The software is provided "as is", without warranty of any kind. The copyright holder is
+not liable for any claim, damages or other liability arising from it or its use.

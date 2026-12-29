@@ -240,5 +240,16 @@ Any license or permission given for this repository covers only its own code, no
 That data belongs to Swiftly, is subject to its terms, and isn't included here. Running the project
 needs your own Swiftly API key. Tests use made-up data.
 
+## Copyright
+
+© 2026 Andrew Puig. All rights reserved. This code is public to read, but it is not open source:
+copying, reusing or hosting it needs written permission. See [LICENSE](LICENSE).
+
+Outside software and data keep their own licenses. The notices for the parts included in the website
+are in [third-party-licenses.txt](frontend/public/third-party-licenses.txt).
+
+To ask for permission, or if you think something here uses your work without permission,
+[open an issue](https://github.com/AndrewPuig77/Boo-Bus-Miami/issues).
+
 This is an independent project. It is not affiliated with or endorsed by Miami-Dade County,
 Miami-Dade Transit, or Swiftly.
