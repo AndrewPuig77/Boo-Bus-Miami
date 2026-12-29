@@ -19,6 +19,7 @@ const MAX_RETRY_MS = 30_000;
 const QUIET_MS = 60_000;
 const OLD_AFTER_MS = 120_000; // by now the buses on screen are too old to call live
 const GIVE_UP_MS = 10_000; // how long a new connection gets to deliver
+const OPEN_MS = 15_000; // and how long one gets to open at all
 // Updates only carry buses that moved, so buses that go quiet are dropped here.
 const FORGET_AFTER_MS = 30 * 60_000;
 
@@ -91,7 +92,9 @@ export function useLiveVehicles(): LiveVehicles {
         setState((prev) =>
           prev.connection === "live" ? { ...prev, connection: "updating" } : prev,
         );
-      if (now - heard > QUIET_MS && now - tried > Math.max(GIVE_UP_MS, retryMs)) connect();
+      const stuck = ws?.readyState === WebSocket.CONNECTING && now - tried > OPEN_MS;
+      if (stuck || (now - heard > QUIET_MS && now - tried > Math.max(GIVE_UP_MS, retryMs)))
+        connect();
     });
     return () => {
       stop();
