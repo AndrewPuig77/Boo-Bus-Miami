@@ -34,14 +34,19 @@
 .setting button.setting--largest {
   font-size: 27px;
 }
+.settings details > summary {
+  padding-block: 12px;
+  cursor: pointer;
+}
 .setting__note {
   color: var(--muted);
   font-size: 16px;
 }
-@media (max-width: 760px) {
+/* The phone layout, upright or sideways, as in App.tsx */
+@media (max-width: 600px), (max-height: 500px) {
   .settings-link {
     position: absolute;
-    right: 122px;
+    right: calc(48px + 74px * var(--bar-zoom));
     top: 14px;
     border: 0;
     background: none;
@@ -57,12 +62,30 @@
 /* Text size enlarges everything in the panel; maps keep their own scale. */
 :root {
   --text-zoom: 1;
+  /* Around the map there's less room: these grow too, but not as much. */
+  --bar-zoom: 1;
 }
 :root[data-text="large"] {
   --text-zoom: 1.25;
+  --bar-zoom: 1.12;
 }
 :root[data-text="largest"] {
   --text-zoom: 1.5;
+  --bar-zoom: 1.25;
+}
+.status-bar > *,
+.near-me__button,
+.guide__buttons,
+.leaflet-popup .bus-popup,
+.leaflet-popup .stop-popup {
+  zoom: var(--bar-zoom);
+}
+.panel .panel__title {
+  font-size: calc(clamp(16px, 4.6vw, 20px) * var(--bar-zoom));
+}
+.panel .settings-link,
+.panel .resize {
+  font-size: calc(16px * var(--bar-zoom));
 }
 .panel__content > * {
   zoom: var(--text-zoom);
@@ -74,7 +97,9 @@
   font-size: 14px;
 }
 :root[data-text="largest"] .dock button {
-  font-size: 15px;
+  /* As wide as its word, or the longer Spanish ones run into each other. */
+  flex: 1 1 auto;
+  font-size: min(16px, 4.2vw);
 }
 :root[data-text="largest"] .trip-clock {
   flex-direction: column;
