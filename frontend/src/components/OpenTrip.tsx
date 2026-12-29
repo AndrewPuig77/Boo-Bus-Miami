@@ -5,7 +5,7 @@ import { minutes, toward } from "../format";
 import { tr } from "../language";
 import { journeyKey, timing } from "../ranking";
 import { tripAlerts } from "../tripWarnings";
-import type { Planner } from "../usePlanner";
+import type { DonePlan, Planner } from "../usePlanner";
 import { ScoreDetails, TripSummary } from "./TripChoice";
 import { Steps } from "./TripSteps";
 
@@ -23,7 +23,7 @@ export function OpenTrip({
   onFollow,
 }: {
   planner: Planner;
-  state: Extract<Planner["state"], { status: "done" }>;
+  state: DonePlan;
   option: PlanOption;
   best: Summary["best"];
   lost: Summary["lost"];

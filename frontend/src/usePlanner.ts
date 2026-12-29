@@ -2,7 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { fetchPlan, type LatLon, type Place, type Plan, type Route, type Start } from "./api";
+import {
+  fetchPlan,
+  type LatLon,
+  type Place,
+  type Plan,
+  type Route,
+  type Start,
+  type VehicleDelays,
+} from "./api";
 import { rideName } from "./format";
 import { tr } from "./language";
 import { defaults, journeyKey, rank, settle, type Lost, type Preferences } from "./ranking";
@@ -30,6 +38,8 @@ export type PlanState =
   // savedAt: shown from this phone's copy because the network failed (ms since epoch).
   | { status: "done"; plan: Plan; from: Start; to: LatLon; savedAt?: number }
   | { status: "error"; message: string };
+/** A search that found an answer, even if it's that there are no trips. */
+export type DonePlan = Extract<PlanState, { status: "done" }>;
 
 type PickTarget = "from" | "to";
 
@@ -342,8 +352,8 @@ export function usePlanner(): Planner {
     },
     farther,
     walkFarther,
-    // A longer walk is agreed to for one trip, not every trip after it.
     from,
+    // A longer walk is agreed to for one trip, not every trip after it.
     setFrom: (e) => {
       walkFarther(0);
       setFrom(e);
@@ -370,4 +380,27 @@ export function usePlanner(): Planner {
     lost,
     updating,
   };
+}
+
+/** Look again when a bus of a trip on screen runs into trouble. */
+export function useRecheck(
+  planner: Planner,
+  plan: DonePlan | null,
+  snapshot: VehicleDelays | null,
+) {
+  const checked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!snapshot || !plan || plan.savedAt || checked.current === snapshot.server_time) return;
+    checked.current = snapshot.server_time;
+    const affected = new Set(Object.values(snapshot.issues ?? {}).map((issue) => issue.trip_id));
+    const stuck = new Set(Object.values(snapshot.not_moving ?? {}));
+    const inTrouble = plan.plan.options.some((o) =>
+      o.legs.some(
+        (l) =>
+          l.type === "bus" &&
+          (affected.has(l.trip_id) || (stuck.has(l.trip_id) && !l.live.not_moving)),
+      ),
+    );
+    if (inTrouble) planner.check();
+  }, [snapshot, plan, planner]);
 }
