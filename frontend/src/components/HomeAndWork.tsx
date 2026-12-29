@@ -113,7 +113,7 @@ export function SavedPlaces() {
   const [editing, edit] = useState<(typeof LABELS)[number] | null>(null);
   return (
     <>
-      <h3>{tr("Home and Work", "Casa y trabajo")}</h3>
+      <h2>{tr("Home and Work", "Casa y trabajo")}</h2>
       {LABELS.map((label) => {
         const place = places[label];
         if (editing === label)

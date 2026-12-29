@@ -73,7 +73,7 @@ export function LongerWalk({ planner, state }: { planner: Planner; state: Done }
       )}
       {found.kind === "found" && (
         <>
-          <h3>{tr("Willing to walk more?", "¿Puedes caminar más?")}</h3>
+          <h2>{tr("Willing to walk more?", "¿Puedes caminar más?")}</h2>
           <p>
             {tr("With about", "Con unos")}{" "}
             <strong>

@@ -138,7 +138,7 @@ export function BusPicker({
       className="bus-picker"
       aria-label={tr("Which bus are you on?", "¿En qué autobús vas?")}
     >
-      <h4>{tr("Which bus or train are you on?", "¿En qué autobús o tren vas?")}</h4>
+      <h3>{tr("Which bus or train are you on?", "¿En qué autobús o tren vas?")}</h3>
       <button
         type="button"
         className="big-button"

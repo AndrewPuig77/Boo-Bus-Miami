@@ -37,7 +37,7 @@ function Fold({ title, note, children }: { title: string; note: string; children
     <details className="card fold">
       <summary>
         <span>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           <small>{note}</small>
         </span>
         <span className="fold__toggle" aria-hidden>
@@ -136,10 +136,10 @@ export function TripPlanner({
   );
   const busProblems = leftOut.length > 0 && (
     <section className="card" role="status">
-      <h3 className="card__problem">
+      <h2 className="card__problem">
         {leftOut.every(isVeryLate) ? <Caution /> : "✕"}{" "}
         {tr("Bus problems", "Problemas de autobuses")}
-      </h3>
+      </h2>
       {leftOut.map((leg) => (
         <p key={leg.trip_id}>
           <strong>{ghostHeadline(leg)}</strong>{" "}
@@ -195,10 +195,10 @@ export function TripPlanner({
     <section className="planner" aria-label={tr("Plan a trip", "Planear viaje")}>
       {!opened && (
         <section className="card">
-          <h3>
+          <h2>
             {tr("Your trip", "Tu viaje")}
             {updating && <small role="status"> {tr("Updating…", "Actualizando…")}</small>}
-          </h3>
+          </h2>
           {to && !editing && state.status !== "error" ? (
             <div className="your-trip">
               <span>
@@ -291,18 +291,18 @@ export function TripPlanner({
             {shownLost ? (
               <div className="card card--problem trip-trouble">
                 {problems(shown).map((leg) => (
-                  <h3 key={leg.trip_id} className="card__problem">
+                  <h2 key={leg.trip_id} className="card__problem">
                     {isVeryLate(leg) ? <Caution /> : "✕"} {ghostHeadline(leg)}
-                  </h3>
+                  </h2>
                 ))}
                 {shownLost === "problem" ? (
                   <p>
                     {tr("This trip may not work now.", "Este viaje podría no funcionar ahora.")}
                   </p>
                 ) : (
-                  <h3>
+                  <h2>
                     {tr("This trip is no longer available", "Este viaje ya no está disponible")}
-                  </h3>
+                  </h2>
                 )}
                 <button type="button" className="big-button big-button--main" onClick={showNewer}>
                   {working.length
@@ -333,9 +333,9 @@ export function TripPlanner({
             <>
               {listed.length > 0 && (
                 <section className="card card--trips">
-                  <h3>
+                  <h2>
                     {tr("Trips", "Viajes")} <small>({listed.length})</small>
-                  </h3>
+                  </h2>
                   {options.length > 1 && (
                     <div
                       className="show-first"
@@ -374,11 +374,11 @@ export function TripPlanner({
                             data-key={key}
                             className={`card card--best ${reference.tier ? "card--unsure" : ""}`}
                           >
-                            <h3>
+                            <h2>
                               {paired && lessReliable
                                 ? tr("Best trip: most reliable", "Mejor viaje: más confiable")
                                 : tr("Best trip", "Mejor viaje")}
-                            </h3>
+                            </h2>
                             <TripSummary option={best} best={reference} view="best" />
                             {directions(best, true)}
                           </li>
@@ -387,18 +387,18 @@ export function TripPlanner({
                         return (
                           <li key={key} data-key={key} className="card card--faster">
                             {!paired && !lost[journeyKey(faster)] && (
-                              <h3>{tr("Another trip", "Otro viaje")}</h3>
+                              <h2>{tr("Another trip", "Otro viaje")}</h2>
                             )}
                             {paired && (
                               <>
-                                <h3>
+                                <h2>
                                   {lessReliable
                                     ? tr(
                                         "Faster, but less reliable",
                                         "Más rápido, pero menos confiable",
                                       )
                                     : tr("Faster trip", "Viaje más rápido")}
-                                </h3>
+                                </h2>
                                 <strong className="card__saves">
                                   {tr("Saves", "Ahorra")} {saves} min
                                 </strong>
@@ -444,7 +444,7 @@ export function TripPlanner({
           <TripControls planner={planner} />
           {to && (
             <>
-              <h4>{tr("Save this place", "Guardar este lugar")}</h4>
+              <h3>{tr("Save this place", "Guardar este lugar")}</h3>
               <Shortcuts planner={planner} />
             </>
           )}

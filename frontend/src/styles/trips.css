@@ -513,7 +513,7 @@
   background: var(--bg);
   overflow-wrap: anywhere;
 }
-.card h3 {
+.card h2 {
   margin: 0;
   font-size: 20px;
   line-height: 1.3;
@@ -521,13 +521,13 @@
 .card .place {
   margin-top: 14px;
 }
-.card h3 small,
+.card h2 small,
 .card__quiet {
   font-size: 15px;
   font-weight: 400;
   color: var(--muted);
 }
-.card h4 {
+.card h3 {
   margin: 16px 0 6px;
   font-size: 17px;
 }
@@ -539,7 +539,7 @@
 .card--trips {
   padding: 14px 10px 10px;
 }
-.card--trips > h3 {
+.card--trips > h2 {
   padding: 0 4px 8px;
 }
 .card--trips .trips {
@@ -569,7 +569,7 @@
 .card--problem {
   border: 3px solid var(--bad);
 }
-.card h3.card__problem {
+.card h2.card__problem {
   color: var(--bad);
 }
 .card--best,

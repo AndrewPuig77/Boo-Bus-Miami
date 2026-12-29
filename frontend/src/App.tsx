@@ -413,7 +413,7 @@ export default function App() {
 
   return (
     <GhostContext.Provider value={ghosts}>
-      <div
+      <main
         className={`app ${planner.picking ? "app--picking" : ""} ${planOption ? "app--trip" : ""}`}
       >
         <MapContainer
@@ -765,7 +765,7 @@ export default function App() {
           problems={marks.has("stopped") || marks.has("unconfirmed")}
           veryLate={marks.has("late")}
         />
-      </div>
+      </main>
     </GhostContext.Provider>
   );
 }

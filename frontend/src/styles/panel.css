@@ -19,6 +19,16 @@
   font-size: inherit;
 }
 
+/* Under the app's name, section titles are level 2 but not much bigger than the text. */
+.panel h2 {
+  margin: 1em 0;
+  font-size: 1.17em;
+}
+.panel h3 {
+  margin: 1.33em 0;
+  font-size: 1em;
+}
+
 .panel__bar {
   display: flex;
   align-items: center;
@@ -91,6 +101,7 @@
 .panel__cta {
   margin-left: auto;
   padding: 6px 12px;
+  border: 1px solid transparent; /* shows in high contrast mode */
   border-radius: 999px;
   background: var(--accent);
   color: var(--bg);
@@ -101,7 +112,6 @@
 .panel__cta + .panel__arrow {
   margin-left: var(--space-2);
 }
-  border: 1px solid transparent; /* shows in high contrast mode */
 
 .panel__tagline {
   margin: 0 0 var(--space-3);
