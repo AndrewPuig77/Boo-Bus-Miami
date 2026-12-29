@@ -4,6 +4,7 @@ Direct rides and one transfer come from SQL here; longer trips from app.api.conn
 How the buses are really doing is added afterwards (app.api.trip_record).
 """
 
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import partial
 
@@ -11,7 +12,7 @@ from fastapi import HTTPException
 from psycopg import sql
 
 from app.api import walking
-from app.api.connections import NEIGHBORS, longer_paths
+from app.api.connections import NEIGHBORS, Ride, Walks, longer_paths, ride_from
 from app.api.schedule import fetch_all, version_for_day
 from app.api.walking import WALK_DETOUR, path_seconds, walk_seconds
 from app.detection.geometry import metres_between
@@ -286,6 +287,19 @@ ORDER BY r.i, st.stop_sequence
 """
 
 
+@dataclass(frozen=True)
+class Wishes:
+    """What the rider asked for, besides where to go."""
+
+    max_walk_s: int
+    mode: str  # all, bus or metro
+    accessible: bool
+    far: bool  # look for stops beyond a short walk
+    speed: float  # on foot, in metres a second
+    min_transfer_s: int
+    get_off: int | None = None  # the stop to leave the bus they're on, by its place in the trip
+
+
 async def near_stops(
     pool,
     version: int,
@@ -317,14 +331,27 @@ async def near_stops(
     return rows
 
 
-def ride_rows(rows: list[dict], legs: int) -> list[list[tuple]]:
-    """Each option's rides as (trip, board stop, board seq, dep, alight stop, alight seq, arr)."""
-    fields = ("trip", "board", "board_seq", "dep", "alight", "alight_seq", "arr")
+def ride_rows(rows: list[dict], count: int) -> list[list[Ride]]:
+    """Each option's rides, from columns numbered like board1 and board1_seq."""
 
-    def ride(r: dict, n: int) -> tuple:
-        return tuple(r[f"{f[:-4]}{n}_seq" if f.endswith("_seq") else f"{f}{n}"] for f in fields)
+    def ride(r: dict, n: int) -> Ride:
+        return Ride(
+            trip_id=r[f"trip{n}"],
+            board=r[f"board{n}"],
+            board_seq=r[f"board{n}_seq"],
+            dep=r[f"dep{n}"],
+            alight=r[f"alight{n}"],
+            alight_seq=r[f"alight{n}_seq"],
+            arr=r[f"arr{n}"],
+        )
 
-    return [[ride(r, n) for n in range(1, legs + 1)] for r in rows]
+    return [[ride(r, n) for n in range(1, count + 1)] for r in rows]
+
+
+def arrival(trip: tuple[list[Ride], Walks]) -> int:
+    """When a trip reaches the destination, the last walk included."""
+    rides, walks = trip
+    return rides[-1].arr + walks.from_last
 
 
 async def measure_walks(
@@ -394,12 +421,9 @@ async def after_getting_off(request, pool, services, params, riding) -> list[tup
         _, _, metres, off = min(
             (w for w in ways[row["board1"]] if w[0] <= row["dep1"]), key=lambda w: (w[1], -w[0])
         )
-        first = tuple(
-            off[k] for k in ("trip_id", "board", "seq", "dep", "alight", "last_seq", "arr")
-        )
         changes = (metres, row["xfer_m"]) if len(rides) > 1 else (metres,)
-        trips_found.append(([first, *rides], (0, row["walk_from"], changes)))
-    trips_found.sort(key=lambda t: t[0][-1][6] + t[1][1])
+        trips_found.append(([ride_from(off), *rides], Walks(0, row["walk_from"], changes)))
+    trips_found.sort(key=arrival)
     return await check_changes(request, pool, params, trips_found[:MAX_TRANSFER])
 
 
@@ -407,24 +431,25 @@ async def check_changes(request, pool, params: dict, options: list[tuple]) -> li
     """Measure the walk between a first and second ride, and drop trips it would miss."""
     if not options:
         return []
-    offs = sorted({ride[0][4] for ride, _ in options})
-    ons = sorted({ride[1][1] for ride, _ in options})
+    offs = sorted({rides[0].alight for rides, _ in options})
+    ons = sorted({rides[1].board for rides, _ in options})
     at = {
         s["stop_id"]: (s["lat"], s["lon"])
         for s in await fetch_all(pool, STOPS_BY_ID, (params["v"], [*offs, *ons]))
     }
     found = await walking.distances(request, [at[s] for s in offs], [at[s] for s in ons])
     kept = []
-    for ride, walk in options:
-        _, last, changes = walk
+    for rides, walks in options:
+        first, second = rides[:2]
+        changes = walks.changes
         # Walks between rides are kept as straight lines, so undo the allowance for corners.
-        if (metres := found[offs.index(ride[0][4])][ons.index(ride[1][1])]) is not None:
+        if (metres := found[offs.index(first.alight)][ons.index(second.board)]) is not None:
             changes = (metres / WALK_DETOUR, *changes[1:])
-        ready = ride[0][6] + params["late"] + params["min_xfer"]
+        ready = first.arr + params["late"] + params["min_xfer"]
         ready += walk_seconds(changes[0], params["speed"])
-        on_foot = last + sum(walk_seconds(m, params["speed"]) for m in changes)
-        if ready <= ride[1][3] and on_foot <= params["max_walk"]:
-            kept.append((ride, (0, last, changes)))
+        on_foot = walks.from_last + sum(walk_seconds(m, params["speed"]) for m in changes)
+        if ready <= second.dep and on_foot <= params["max_walk"]:
+            kept.append((rides, Walks(0, walks.from_last, changes)))
     return kept
 
 
@@ -432,24 +457,22 @@ def bus_stop_near(
     bus: dict,
     end: tuple,
     known: list,
-    get_off: int | None,
-    max_walk_s: int,
-    accessible: bool,
-    speed: float,
+    wishes: Wishes,
 ) -> list[dict]:
     """The rider's own bus's closest stop to the destination, or the one they chose.
 
     Busy areas have so many stops that it may not be among the nearest few.
     """
+    speed, get_off = wishes.speed, wishes.get_off
+    short_walk_s = walk_seconds(WALK_RADIUS_M, speed)
     stops = []
     for s in bus["ahead"]:
+        if get_off not in (None, s["sequence"]):
+            continue
+        if wishes.accessible and s["wheelchair"] is not True:
+            continue
         on_foot = walk_seconds(metres_between(s["lat"], s["lon"], *end), speed)
-        limit = max_walk_s if s["sequence"] == get_off else walk_seconds(WALK_RADIUS_M, speed)
-        if (
-            get_off in (None, s["sequence"])
-            and on_foot <= limit
-            and (s["wheelchair"] is True or not accessible)
-        ):
+        if on_foot <= (short_walk_s if get_off is None else wishes.max_walk_s):
             stops.append({**{k: s[k] for k in ("stop_id", "lat", "lon")}, "walk_s": on_foot})
     closest = min(stops, key=lambda s: s["walk_s"], default=None)
     if closest is None or any(k["stop_id"] == closest["stop_id"] for k in known):
@@ -457,58 +480,47 @@ def bus_stop_near(
     return [closest]
 
 
-async def plan_day(
-    request,
-    pool,
-    day,
-    now: datetime,
-    start: tuple,
-    end: tuple,
-    max_walk_s: int,
-    mode: str,
-    accessible: bool,
-    far: bool,
-    speed: float,
-    min_transfer_s: int,
-    bus: dict | None = None,
-    get_off: int | None = None,
-) -> dict:
-    """Options on one service day's schedule, or a note on why there are none.
+async def end_stops(
+    request, version: int, start: tuple, end: tuple, wishes: Wishes, bus: dict | None
+) -> tuple[list[dict], list[dict], str | None]:
+    """The stops to start from and to end at, or a note on why there are none."""
+    pool = request.app.state.pool
 
-    With `bus`, the rider is already on it, and `start` is only where it is now.
-    """
-    v = await version_for_day(pool, day)
-    if v is None:
-        return {"options": [], "note": "no_schedule"}
+    async def near(place: tuple, far_walk_s: int = 0) -> list[dict]:
+        return await near_stops(pool, version, *place, wishes.accessible, wishes.speed, far_walk_s)
+
     if bus:
-        origin_stops = [{"stop_id": bus["last"]["stop_id"], "walk_s": 0}]
+        origin = [{"stop_id": bus["last"]["stop_id"], "walk_s": 0}]
     else:
-        origin_stops = await near_stops(pool, v, *start, accessible, speed)
-    dest_stops = await near_stops(pool, v, *end, accessible, speed)
-    far_walk_s = max_walk_s if far else 0
-    if far:
+        origin = await near(start)
+    dest = await near(end)
+    if wishes.far:
         # Look farther only at an end with no stops; at both if stops weren't the problem.
-        neither_empty = bool(origin_stops and dest_stops)
-        if not bus and (neither_empty or not origin_stops):
-            origin_stops = await near_stops(pool, v, *start, accessible, speed, far_walk_s)
-        if neither_empty or not dest_stops:
-            dest_stops = await near_stops(pool, v, *end, accessible, speed, far_walk_s)
-    if not origin_stops:
-        return {"options": [], "note": "no_stops_near_start"}
+        neither_empty = bool(origin and dest)
+        if not bus and (neither_empty or not origin):
+            origin = await near(start, wishes.max_walk_s)
+        if neither_empty or not dest:
+            dest = await near(end, wishes.max_walk_s)
+    if not origin:
+        return [], [], "no_stops_near_start"
     if bus:
-        dest_stops += bus_stop_near(bus, end, dest_stops, get_off, max_walk_s, accessible, speed)
-    if not dest_stops:
-        return {"options": [], "note": "no_stops_near_end"}
-    measured, dest_stops = await measure_walks(
-        request, start, end, [] if bus else origin_stops, dest_stops, far, speed
+        dest += bus_stop_near(bus, end, dest, wishes)
+    if not dest:
+        return [], [], "no_stops_near_end"
+    measured, dest = await measure_walks(
+        request, start, end, [] if bus else origin, dest, wishes.far, wishes.speed
     )
-    if not bus:
-        origin_stops = measured
+    return origin if bus else measured, dest, None
 
-    origin = service_day_origin(day)
-    now_s = int((now - origin).total_seconds())
-    params = {
-        "v": v,
+
+def search_params(
+    version: int, day: date, now: datetime, ends: tuple[list, list], wishes: Wishes, bus
+) -> dict:
+    """What every query of one search is given."""
+    now_s = int((now - service_day_origin(day)).total_seconds())
+    origin_stops, dest_stops = ends
+    return {
+        "v": version,
         "day": day,
         "o_stops": [s["stop_id"] for s in origin_stops],
         "o_walk": [s["walk_s"] for s in origin_stops],
@@ -516,41 +528,32 @@ async def plan_day(
         "d_walk": [s["walk_s"] for s in dest_stops],
         "now": now_s,
         # A long walk to the stop shouldn't use up the time to look for a bus.
-        "board_by": now_s + int(BOARD_WITHIN.total_seconds()) + far_walk_s,
+        "board_by": now_s
+        + int(BOARD_WITHIN.total_seconds())
+        + (wishes.max_walk_s if wishes.far else 0),
         "arrive_by": now_s + int(ARRIVE_WITHIN.total_seconds()),
         "per_route": FIRST_BUSES_PER_ROUTE,
         "xfer_radius": TRANSFER_RADIUS_M,
-        "min_xfer": min_transfer_s,
-        "speed": speed,
-        "walk_factor": WALK_DETOUR / speed,
+        "min_xfer": wishes.min_transfer_s,
+        "speed": wishes.speed,
+        "walk_factor": WALK_DETOUR / wishes.speed,
         "limit": MAX_TRANSFER,
-        "max_walk": max_walk_s,
-        "accessible": accessible,
-        "mode": mode,
+        "max_walk": wishes.max_walk_s,
+        "accessible": wishes.accessible,
+        "mode": wishes.mode,
         "on_trip": bus and bus["trip_id"],
         "on_sequence": bus and bus["last"]["sequence"],
         "on_route": bus and bus["route_id"],
         "on_direction": bus and bus["direction_id"],
-        "get_off": get_off,
+        "get_off": wishes.get_off,
         # A late bus reaches the next connection late. An early one may wait, so don't count on it.
         "late": max(0, bus["late"]) if bus else 0,
     }
-    services = services_cte(day) + sql.SQL(_ELIGIBLE)
-    prefix = sql.SQL(_ENDS + (_ABOARD if bus else _BOARD)).format(services=services)
 
-    # Trips differ too much in their stops and connections to share one query plan.
-    prepare = False if bus else None
 
-    def ending(query: str, stop: str) -> sql.Composed:
-        return sql.SQL(query).format(**_plain(_RIDING if bus else _STARTING, stop))
-
-    direct = await fetch_all(pool, prefix + ending(_DIRECT, "a"), params, prepare)
-    # Fastest bus per route and direction.
-    best: dict[tuple, dict] = {}
-    for r in sorted(direct, key=lambda r: (r["arr1"] + r["walk_from"], r["walk_to"])):
-        best.setdefault((r["route1"], r["dir1"]), r)
-    direct = list(best.values())[:MAX_DIRECT]
-    riding = bus and [
+def rest_of_ride(bus: dict, get_off: int | None) -> list[dict]:
+    """The ride the rider is on, to each stop where they could leave it."""
+    return [
         {
             "board": bus["last"]["stop_id"],
             "route_id": bus["route_id"],
@@ -565,140 +568,199 @@ async def plan_day(
         if get_off in (None, s["sequence"])
     ]
 
-    transfer = await fetch_all(pool, prefix + ending(_TRANSFER, "x"), params, prepare)
 
-    rides = ride_rows(direct, 1) + ride_rows(transfer, 2)
-    walks = [(r["walk_to"], r["walk_from"], ()) for r in direct] + [
-        (r["walk_to"], r["walk_from"], (r["xfer_m"],)) for r in transfer
+async def find_trips(
+    request, services: sql.Composed, params: dict, bus: dict | None
+) -> list[tuple[list[Ride], Walks]]:
+    """Rides that make the trip: direct, with one change, then longer ones if those are few."""
+    pool = request.app.state.pool
+    prefix = sql.SQL(_ENDS + (_ABOARD if bus else _BOARD)).format(services=services)
+
+    async def search(query: str, stop: str) -> list[dict]:
+        ending = sql.SQL(query).format(**_plain(_RIDING if bus else _STARTING, stop))
+        # Trips differ too much in their stops and connections to share one query plan.
+        return await fetch_all(pool, prefix + ending, params, False if bus else None)
+
+    direct = await search(_DIRECT, "a")
+    # Fastest bus per route and direction.
+    best: dict[tuple, dict] = {}
+    for r in sorted(direct, key=lambda r: (r["arr1"] + r["walk_from"], r["walk_to"])):
+        best.setdefault((r["route1"], r["dir1"]), r)
+    direct = list(best.values())[:MAX_DIRECT]
+    transfer = await search(_TRANSFER, "x")
+    trips = [
+        (rides, Walks(r["walk_to"], r["walk_from"], ()))
+        for r, rides in zip(direct, ride_rows(direct, 1), strict=True)
+    ] + [
+        (rides, Walks(r["walk_to"], r["walk_from"], (r["xfer_m"],)))
+        for r, rides in zip(transfer, ride_rows(transfer, 2), strict=True)
     ]
-    if bus and len(rides) < 3:
+
+    riding = rest_of_ride(bus, params["get_off"]) if bus else None
+    if bus and len(trips) < 3:
         more = await after_getting_off(request, pool, services, params, riding)
-        soonest = min((r[-1][6] + w[1] for r, w in zip(rides, walks, strict=True)), default=None)
-        for ride, walk in more:
-            # Extra rides or walking are only worth it to arrive sooner.
-            if soonest is None or ride[-1][6] + walk[1] < soonest:
-                rides.append(ride)
-                walks.append(walk)
-    if len(rides) < (1 if bus else 3):
-        on_foot = partial(walk_seconds, speed=speed)
+        # Extra rides or walking are only worth it to arrive sooner.
+        soonest = min(map(arrival, trips), default=None)
+        trips += [t for t in more if soonest is None or arrival(t) < soonest]
+    if len(trips) < (1 if bus else 3):
+        on_foot = partial(walk_seconds, speed=params["speed"])
         for _, path, last_walk in await longer_paths(pool, services, params, on_foot, riding):
-            rides.append(list(path.rides))
-            walks.append((path.initial, last_walk, path.changes))
-    if not rides:
-        return {"options": [], "note": "no_buses"}
-
-    options = await describe(pool, params, services, day, now, rides, walks, bus)
-    return {"options": options, "note": None}
+            trips.append((list(path.rides), Walks(path.initial, last_walk, path.changes)))
+    return trips
 
 
-async def describe(
-    pool,
-    params: dict,
-    services: sql.Composed,
+async def plan_day(
+    request,
     day: date,
     now: datetime,
-    rides: list,
-    walks: list[tuple],
+    start: tuple,
+    end: tuple,
+    wishes: Wishes,
+    bus: dict | None = None,
+) -> dict:
+    """Options on one service day's schedule, or a note on why there are none.
+
+    With `bus`, the rider is already on it, and `start` is only where it is now.
+    """
+    pool = request.app.state.pool
+    version = await version_for_day(pool, day)
+    if version is None:
+        return {"options": [], "note": "no_schedule"}
+    *ends, note = await end_stops(request, version, start, end, wishes, bus)
+    if note:
+        return {"options": [], "note": note}
+    params = search_params(version, day, now, ends, wishes, bus)
+    services = services_cte(day) + sql.SQL(_ELIGIBLE)
+    trips = await find_trips(request, services, params, bus)
+    if not trips:
+        return {"options": [], "note": "no_buses"}
+    details = await ride_details(pool, services, params, [r for rides, _ in trips for r in rides])
+    return {"options": describe(details, trips, now, params["speed"], bus), "note": None}
+
+
+@dataclass(frozen=True)
+class RideDetails:
+    """Everything shown about a search's rides. The lists are numbered from 1, in ride order."""
+
+    day: date
+    stops: dict[str, dict]
+    trips: dict[str, dict]
+    gaps: dict[int, int | None]  # seconds until the next bus on the same route
+    paths: dict[int, list]
+    segments: dict[int, list]  # each point of the path's stop, and when it's due there
+
+    def at(self, secs: int) -> datetime:
+        return service_day_origin(self.day) + timedelta(seconds=secs)
+
+    def place(self, stop_id: str) -> dict:
+        return dict(self.stops.get(stop_id, {"stop_id": stop_id, "name": None, "code": None}))
+
+    def leg(self, n: int, ride: Ride) -> dict:
+        """The search's nth ride, as one step of a trip."""
+        trip = self.trips.get(ride.trip_id, {})
+        path = self.paths.get(n, [])
+        start = trip.get("start_secs")
+        shown = ("route_id", "direction_id", "headsign", "route_type", "wheelchair", "last_stop")
+        return {
+            "type": "bus",
+            "trip_id": ride.trip_id,
+            **{k: trip.get(k) for k in shown},
+            "next_departure_gap_s": self.gaps.get(n),
+            "_day": self.day,
+            "_start": None if start is None else self.at(start),
+            "board": {
+                **self.place(ride.board),
+                "sequence": ride.board_seq,
+                "at": self.at(ride.dep),
+            },
+            "alight": {
+                **self.place(ride.alight),
+                "sequence": ride.alight_seq,
+                "at": self.at(ride.arr),
+            },
+            "stops": max(len(path) - 1, 1),
+            "path": path,
+            "_segments": self.segments.get(n, []),
+        }
+
+
+async def ride_details(
+    pool, services: sql.Composed, params: dict, rides: list[Ride]
+) -> RideDetails:
+    v, day = params["v"], params["day"]
+    stop_ids = list({stop for r in rides for stop in (r.board, r.alight)})
+    trip_ids = list({r.trip_id for r in rides})
+    stops = await fetch_all(pool, STOPS_BY_ID, (v, stop_ids))
+    trips = await fetch_all(pool, TRIPS_BY_ID, (v, trip_ids))
+    of_each = {
+        "trips": [r.trip_id for r in rides],
+        "boards": [r.board for r in rides],
+        "ends": [r.alight for r in rides],
+        "deps": [r.dep for r in rides],
+        "lo": [r.board_seq for r in rides],
+        "hi": [r.alight_seq for r in rides],
+    }
+    backups = await fetch_all(
+        pool, sql.SQL(BACKUPS).format(services=services), {**params, **of_each}
+    )
+    details = RideDetails(
+        day=day,
+        stops={s["stop_id"]: s for s in stops},
+        trips={t["trip_id"]: t for t in trips},
+        gaps={b["i"]: b["gap_s"] for b in backups},
+        paths={},
+        segments={},
+    )
+    for p in await fetch_all(pool, RIDE_PATHS, {"v": v, **of_each}):
+        due = None if p["secs"] is None else details.at(p["secs"])
+        details.segments.setdefault(p["i"], []).append((p["stop_id"], due))
+        details.paths.setdefault(p["i"], []).append([p["lat"], p["lon"]])
+    return details
+
+
+def describe(
+    details: RideDetails,
+    trips: list[tuple[list[Ride], Walks]],
+    now: datetime,
+    speed: float,
     bus: dict | None,
 ) -> list[dict]:
-    """Each option as the rider sees it: its steps in order, with places, times and paths."""
-    v, speed = params["v"], params["speed"]
-    origin = service_day_origin(day)
-    stop_ids = list({x for ride in rides for leg in ride for x in (leg[1], leg[4])})
-    stops = {s["stop_id"]: s for s in await fetch_all(pool, STOPS_BY_ID, (v, stop_ids))}
-    trip_ids = list({leg[0] for ride in rides for leg in ride})
-    trip_info = {t["trip_id"]: t for t in await fetch_all(pool, TRIPS_BY_ID, (v, trip_ids))}
-    flat = [leg for ride in rides for leg in ride]
-    backups = await fetch_all(
-        pool,
-        sql.SQL(BACKUPS).format(services=services),
-        {
-            **params,
-            "trips": [leg[0] for leg in flat],
-            "boards": [leg[1] for leg in flat],
-            "ends": [leg[4] for leg in flat],
-            "deps": [leg[3] for leg in flat],
-        },
-    )
-    gaps = {row["i"]: row["gap_s"] for row in backups}
-    paths: dict[int, list] = {}
-    segments: dict[int, list] = {}
-    for p in await fetch_all(
-        pool,
-        RIDE_PATHS,
-        {
-            "v": v,
-            "trips": [leg[0] for leg in flat],
-            "lo": [leg[2] for leg in flat],
-            "hi": [leg[5] for leg in flat],
-        },
-    ):
-        stamp = origin + timedelta(seconds=p["secs"]) if p["secs"] is not None else None
-        segments.setdefault(p["i"], []).append((p["stop_id"], stamp))
-        paths.setdefault(p["i"], []).append([p["lat"], p["lon"]])
-
-    def at(secs: int) -> datetime:
-        return origin + timedelta(seconds=secs)
-
-    def place(stop_id: str) -> dict:
-        s = stops.get(stop_id, {"stop_id": stop_id, "name": None, "code": None})
-        return dict(s)
-
+    """Each trip as the rider sees it: its steps in order, with places, times and paths."""
     options = []
     n = 0
-    for ride, (walk_to, walk_from, changes) in zip(rides, walks, strict=True):
+    for rides, walks in trips:
+        first = rides[0]
         legs: list[dict] = []
-        first, last = ride[0], ride[-1]
         if not bus:
-            legs.append({"type": "walk", "to": place(first[1]), "duration_s": walk_to})
-        for i, (trip_id, board, board_seq, dep, alight, alight_seq, arr) in enumerate(ride):
+            to = details.place(first.board)
+            legs.append({"type": "walk", "to": to, "duration_s": walks.to_first})
+        for i, ride in enumerate(rides):
             n += 1
             if i:
-                xfer_m = changes[i - 1]
+                metres = walks.changes[i - 1]
                 legs.append(
                     {
                         "type": "walk",
-                        "to": place(board),
-                        "distance_m": round(xfer_m),
-                        "duration_s": walk_seconds(xfer_m, speed),
+                        "to": details.place(ride.board),
+                        "distance_m": round(metres),
+                        "duration_s": walk_seconds(metres, speed),
                         "transfer": True,
                     }
                 )
-            info = trip_info.get(trip_id, {})
-            path = paths.get(n, [])
-            legs.append(
-                {
-                    "type": "bus",
-                    "trip_id": trip_id,
-                    "route_id": info.get("route_id"),
-                    "direction_id": info.get("direction_id"),
-                    "headsign": info.get("headsign"),
-                    "route_type": info.get("route_type"),
-                    "wheelchair": info.get("wheelchair"),
-                    "next_departure_gap_s": gaps.get(n),
-                    "_day": day,
-                    "_start": at(info["start_secs"])
-                    if info.get("start_secs") is not None
-                    else None,
-                    "last_stop": info.get("last_stop"),
-                    "board": {**place(board), "sequence": board_seq, "at": at(dep)},
-                    "alight": {**place(alight), "sequence": alight_seq, "at": at(arr)},
-                    "stops": max(len(path) - 1, 1),
-                    "path": path,
-                    "_segments": segments.get(n, []),
-                }
-            )
+            legs.append(details.leg(n, ride))
         if bus:
             # The ride is under way: draw it from where the bus is.
             legs[0]["on_board"] = True
             legs[0]["path"] = [[bus["lat"], bus["lon"]], *legs[0]["path"][1:]]
-        legs.append({"type": "walk", "to": None, "duration_s": walk_from})
+        legs.append({"type": "walk", "to": None, "duration_s": walks.from_last})
         options.append(
             {
-                "transfers": len(ride) - 1,
-                "leave_at": now if bus else at(first[3] - walk_to),
-                "arrive_at": at(last[6] + walk_from),
-                "walk_s": walk_to + walk_from + sum(walk_seconds(m, speed) for m in changes),
+                "transfers": len(rides) - 1,
+                "leave_at": now if bus else details.at(first.dep - walks.to_first),
+                "arrive_at": details.at(arrival((rides, walks))),
+                "walk_s": walks.to_first
+                + walks.from_last
+                + sum(walk_seconds(m, speed) for m in walks.changes),
                 "legs": legs,
             }
         )

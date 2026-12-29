@@ -310,32 +310,10 @@ CROSS JOIN LATERAL (
 """
 
 
-@router.get("/api/stops/{stop_id}/departures")
-async def departures(request: Request, stop_id: str, route_id: str | None = None) -> dict:
-    """Upcoming scheduled buses at a stop, with the range each usually arrives in."""
-    pool = request.app.state.pool
-    stop = await fetch_all(
-        pool,
-        f"""
-        SELECT stop_id, name, code FROM stops
-        WHERE feed_version_id = {ACTIVE_VERSION} AND stop_id = %s
-        """,
-        (stop_id,),
-    )
-    if not stop:
-        raise HTTPException(404, "unknown stop")
-
-    now = utcnow()
-    # Fallback mode: with live data down, schedule and history still answer the question,
-    # but "not tracking" would wrongly suggest the bus isn't coming.
-    redis = request.app.state.redis
-    mode = await current_mode(redis)
-    live: dict[str, dict] = {}
-    if mode != "down":
-        try:
-            live = newest_by_trip(await current_vehicles(request.app.state))
-        except RedisError:
-            mode = "down"
+async def scheduled_at_stop(
+    pool, stop_id: str, route_id: str | None, live: dict[str, dict], now: datetime
+) -> list[dict]:
+    """The next buses due at a stop, after any late ones still on their way to it."""
     upcoming: list[dict] = []
     late: list[dict] = []
     # Yesterday's service day too: its trips can run past midnight.
@@ -346,17 +324,11 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
             continue
         origin = service_day_origin(day)
         query = departures_query(day, by_route=bool(route_id))
-        due = int((now - DEPARTURES_BEHIND - origin).total_seconds())
         params = {"v": version, "day": day, "stop": stop_id, "route": route_id}
+        due = int((now - DEPARTURES_BEHIND - origin).total_seconds())
+        until = int((now + DEPARTURES_AHEAD - origin).total_seconds())
         rows = await fetch_all(
-            pool,
-            query,
-            {
-                **params,
-                "lo": due,
-                "hi": int((now + DEPARTURES_AHEAD - origin).total_seconds()),
-                "limit": MAX_DEPARTURES,
-            },
+            pool, query, {**params, "lo": due, "hi": until, "limit": MAX_DEPARTURES}
         )
         overdue = []
         if live:
@@ -375,85 +347,123 @@ async def departures(request: Request, stop_id: str, route_id: str | None = None
         late.extend(overdue)
     upcoming.sort(key=lambda r: r["scheduled_at"])
     late.sort(key=lambda r: r["scheduled_at"])
-    upcoming = late[-MAX_LATE:] + upcoming[:MAX_DEPARTURES]
-    if not upcoming:
+    return late[-MAX_LATE:] + upcoming[:MAX_DEPARTURES]
+
+
+async def departure_history(
+    pool, stop_id: str, buses: list[dict], unusual: list[dict], now: datetime
+) -> dict[int, dict]:
+    """How comparable past trips did, for each bus by its place in the list, from 1."""
+    rows = await fetch_all(
+        pool,
+        DEPARTURE_HISTORY,
+        {
+            "route": [d["route_id"] for d in buses],
+            "direction": [d["direction_id"] for d in buses],
+            "tod": [d["scheduled_at"].astimezone(TZ).time() for d in buses],
+            "start_tod": [d["scheduled_start"].astimezone(TZ).time() for d in buses],
+            "stop": stop_id,
+            "since": current_service_day(now) - timedelta(days=HISTORY_DAYS),
+            "day_type": day_type(buses[0]["service_date"], unusual),
+            **unusual_params(unusual),
+            "window": TIME_WINDOW_S,
+        },
+    )
+    return {r["i"]: r for r in rows}
+
+
+async def canceled_trips(pool, buses: list[dict]) -> set[tuple[date, str]]:
+    rows = await fetch_all(
+        pool,
+        "SELECT service_date, trip_id FROM trip_status "
+        "WHERE service_date = ANY(%s) AND trip_id = ANY(%s) AND status = 'canceled'",
+        (list({d["service_date"] for d in buses}), [d["trip_id"] for d in buses]),
+    )
+    return {(r["service_date"], r["trip_id"]) for r in rows}
+
+
+def usual_arrival(scheduled: datetime, history: dict) -> dict:
+    """The range a bus usually arrives in, and how often its slot has no bus."""
+    enough = (history.get("samples") or 0) >= MIN_SAMPLES
+
+    def usually(percentile: str) -> str | None:
+        if not enough:
+            return None
+        return (scheduled + timedelta(seconds=history[percentile])).isoformat()
+
+    return {
+        "samples": history.get("samples") or 0,
+        "early": usually("p10"),
+        "typical": usually("p50"),
+        "late": usually("p90"),
+        "trips_judged": history.get("judged") or 0,
+        "missed_pct": pct(history.get("missed") or 0, history.get("judged") or 0),
+    }
+
+
+@router.get("/api/stops/{stop_id}/departures")
+async def departures(request: Request, stop_id: str, route_id: str | None = None) -> dict:
+    """Upcoming scheduled buses at a stop, with the range each usually arrives in."""
+    pool = request.app.state.pool
+    stop = await fetch_all(
+        pool,
+        f"""
+        SELECT stop_id, name, code FROM stops
+        WHERE feed_version_id = {ACTIVE_VERSION} AND stop_id = %s
+        """,
+        (stop_id,),
+    )
+    if not stop:
+        raise HTTPException(404, "unknown stop")
+
+    now = utcnow()
+    # Fallback mode: with live data down, schedule and history still answer the question,
+    # but "not tracking" would wrongly suggest the bus isn't coming.
+    mode = await current_mode(request.app.state.redis)
+    live: dict[str, dict] = {}
+    if mode != "down":
+        try:
+            live = newest_by_trip(await current_vehicles(request.app.state))
+        except RedisError:
+            mode = "down"
+    buses = await scheduled_at_stop(pool, stop_id, route_id, live, now)
+    if not buses:
         return {"stop": stop[0], "server_time": now.isoformat(), "departures": []}
 
     unusual = await fetch_all(pool, UNUSUAL_DAYS)
-    today_type = day_type(upcoming[0]["service_date"], unusual)
-    history = {
-        h["i"]: h
-        for h in await fetch_all(
-            pool,
-            DEPARTURE_HISTORY,
-            {
-                "route": [d["route_id"] for d in upcoming],
-                "direction": [d["direction_id"] for d in upcoming],
-                "tod": [d["scheduled_at"].astimezone(TZ).time() for d in upcoming],
-                "start_tod": [d["scheduled_start"].astimezone(TZ).time() for d in upcoming],
-                "stop": stop_id,
-                "since": current_service_day(now) - timedelta(days=HISTORY_DAYS),
-                "day_type": today_type,
-                **unusual_params(unusual),
-                "window": TIME_WINDOW_S,
-            },
-        )
-    }
+    history = await departure_history(pool, stop_id, buses, unusual, now)
+    canceled = await canceled_trips(pool, buses)
+    names = await route_names(pool, list({d["route_id"] for d in buses}))
 
-    statuses = {
-        (r["service_date"], r["trip_id"]): r
-        for r in await fetch_all(
-            pool,
-            "SELECT service_date, trip_id, status, canceled_seen_at FROM trip_status "
-            "WHERE service_date = ANY(%s) AND trip_id = ANY(%s)",
-            (list({d["service_date"] for d in upcoming}), [d["trip_id"] for d in upcoming]),
-        )
-    }
-    names = await route_names(pool, list({d["route_id"] for d in upcoming}))
-
-    out = []
-    for i, d in enumerate(upcoming, start=1):
-        h = history.get(i, {})
-        enough = (h.get("samples") or 0) >= MIN_SAMPLES
-        sched = d["scheduled_at"]
-        status = statuses.get((d["service_date"], d["trip_id"]))
-        vehicle = live.get(d["trip_id"])
-        if status and status["status"] == "canceled":
-            live_status = "canceled"
+    def live_state(bus: dict) -> dict:
+        vehicle = live.get(bus["trip_id"])
+        if (bus["service_date"], bus["trip_id"]) in canceled:
+            status = "canceled"
         elif vehicle:
-            live_status = "tracking"
-        elif mode == "down":
-            live_status = "unknown"
+            status = "tracking"
         else:
-            live_status = "not_tracking"
-        out.append(
+            status = "unknown" if mode == "down" else "not_tracking"
+        return {
+            "status": status,
+            "vehicle_id": vehicle["vehicle_id"] if vehicle else None,
+            "gps_ts": vehicle["gps_ts"] if vehicle else None,
+        }
+
+    return {
+        "stop": stop[0],
+        "server_time": now.isoformat(),
+        "day_type": day_type(buses[0]["service_date"], unusual),
+        "mode": mode,
+        "departures": [
             {
                 "trip_id": d["trip_id"],
                 "route": names.get(d["route_id"], {"route_id": d["route_id"]}),
                 "direction_id": d["direction_id"],
                 "headsign": d["headsign"],
-                "scheduled_at": sched.isoformat(),
-                "live": {
-                    "status": live_status,
-                    "vehicle_id": vehicle["vehicle_id"] if vehicle else None,
-                    "gps_ts": vehicle["gps_ts"] if vehicle else None,
-                },
-                "history": {
-                    "samples": h.get("samples") or 0,
-                    "early": (sched + timedelta(seconds=h["p10"])).isoformat() if enough else None,
-                    "typical": (sched + timedelta(seconds=h["p50"])).isoformat()
-                    if enough
-                    else None,
-                    "late": (sched + timedelta(seconds=h["p90"])).isoformat() if enough else None,
-                    "trips_judged": h.get("judged") or 0,
-                    "missed_pct": pct(h.get("missed") or 0, h.get("judged") or 0),
-                },
+                "scheduled_at": d["scheduled_at"].isoformat(),
+                "live": live_state(d),
+                "history": usual_arrival(d["scheduled_at"], history.get(i, {})),
             }
-        )
-    return {
-        "stop": stop[0],
-        "server_time": now.isoformat(),
-        "day_type": today_type,
-        "mode": mode,
-        "departures": out,
+            for i, d in enumerate(buses, start=1)
+        ],
     }

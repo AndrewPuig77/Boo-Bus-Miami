@@ -1,6 +1,7 @@
 """Bounded timetable search for longer journeys when simple routes are scarce."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 from psycopg import sql
 
@@ -51,14 +52,59 @@ WHERE a.feed_version_id = %(v)s AND a.stop_id = ANY(%(ids)s)
 """
 
 
+class Ride(NamedTuple):
+    """One ride on one bus or train. Times are seconds from the service day's origin."""
+
+    trip_id: str
+    board: str  # stop ids, and their places in the trip
+    board_seq: int
+    dep: int
+    alight: str
+    alight_seq: int
+    arr: int
+
+
+class Walks(NamedTuple):
+    """The walking around a trip's rides."""
+
+    to_first: int  # seconds
+    from_last: int  # seconds
+    changes: tuple  # metres, one for each change
+
+
 @dataclass(frozen=True)
 class Path:
+    """How a stop was reached, and when the rider is ready to board there."""
+
     ready: int
     walk: int
     initial: int
     rides: tuple = ()
     routes: tuple = ()
     changes: tuple = ()
+
+    def riding(self, row: dict, late: int) -> "Path":
+        """This path with one more ride, up to where the rider gets off."""
+        return replace(
+            self,
+            ready=row["arr"] + late,
+            rides=(*self.rides, ride_from(row)),
+            routes=(*self.routes, row["route_id"]),
+        )
+
+    def walking(self, seconds: int, metres: float, min_transfer_s: int) -> "Path":
+        """This path with the walk to the next stop."""
+        return replace(
+            self,
+            ready=self.ready + min_transfer_s + seconds,
+            walk=self.walk + seconds,
+            changes=(*self.changes, metres),
+        )
+
+
+def ride_from(row: dict) -> Ride:
+    """The ride in a row like _ROUND's."""
+    return Ride(*(row[k] for k in ("trip_id", "board", "seq", "dep", "alight", "last_seq", "arr")))
 
 
 async def longer_paths(pool, services, params, walk_seconds, aboard=None):
@@ -97,23 +143,7 @@ async def longer_paths(pool, services, params, walk_seconds, aboard=None):
             if row["route_id"] in base.routes:
                 continue
             end = row["alight"]
-            ride = (
-                row["trip_id"],
-                row["board"],
-                row["seq"],
-                row["dep"],
-                end,
-                row["last_seq"],
-                row["arr"],
-            )
-            path = Path(
-                row["arr"] + late,
-                base.walk,
-                base.initial,
-                (*base.rides, ride),
-                (*base.routes, row["route_id"]),
-                base.changes,
-            )
+            path = base.riding(row, late)
             if end in targets:
                 last = targets[end]
                 if depth >= 3 and path.walk + last <= params["max_walk"]:
@@ -130,17 +160,12 @@ async def longer_paths(pool, services, params, walk_seconds, aboard=None):
         candidates: dict[str, Path] = {}
         for row in neighbors:
             base = reached[row["origin"]]
-            distance = row["metres"]
-            seconds = walk_seconds(distance)
-            walk = base.walk + seconds
-            if walk > params["max_walk"]:
+            path = base.walking(walk_seconds(row["metres"]), row["metres"], params["min_xfer"])
+            if path.walk > params["max_walk"]:
                 continue
             stop = row["stop_id"]
-            ready = base.ready + params["min_xfer"] + seconds
-            if stop not in candidates or ready < candidates[stop].ready:
-                candidates[stop] = Path(
-                    ready, walk, base.initial, base.rides, base.routes, (*base.changes, distance)
-                )
+            if stop not in candidates or path.ready < candidates[stop].ready:
+                candidates[stop] = path
         chosen = sorted(candidates, key=lambda k: candidates[k].ready)[:FRONTIER_LIMIT]
         frontier = {stop: candidates[stop] for stop in chosen}
     return sorted(results.values(), key=lambda item: item[0])[:RESULT_LIMIT]
