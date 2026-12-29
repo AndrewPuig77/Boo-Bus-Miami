@@ -57,7 +57,8 @@ export function StatusBar({
   const healthy = online && !unreachable && !updating && connection === "live" && mode === "live";
 
   let message: string;
-  let aged = false;
+  // Before the time: screen readers skip both, since the time changes every second.
+  let beforeAge = "";
   if (!online)
     message = shown
       ? tr("No signal · showing the last buses loaded", "Sin señal · últimas posiciones")
@@ -70,10 +71,8 @@ export function StatusBar({
   else if (updated === null)
     message = tr("Waiting for the first live update", "Esperando datos en vivo");
   else {
-    aged = true;
-    message = healthy
-      ? tr("Live · updated ", "En vivo · ")
-      : tr("Live data delayed: last update ", "Datos atrasados · ");
+    message = healthy ? tr("Live", "En vivo") : tr("Live data delayed", "Datos atrasados");
+    beforeAge = healthy ? tr(" · updated ", " · ") : tr(": last update ", " · ");
   }
 
   return (
@@ -82,7 +81,12 @@ export function StatusBar({
         <span className={`pulse ${healthy ? "" : "pulse--off"}`} aria-hidden />
         <span>
           {message}
-          {aged && updated !== null && <Age since={updated} clockOffsetMs={clockOffsetMs} />}
+          {beforeAge && updated !== null && (
+            <>
+              <span aria-hidden>{beforeAge}</span>
+              <Age since={updated} clockOffsetMs={clockOffsetMs} />
+            </>
+          )}
         </span>
       </div>
       {shown > 0 && (
@@ -91,7 +95,12 @@ export function StatusBar({
             .filter((item) => item.count > 0)
             .map((item) => (
               <li key={item.key}>
-                <span className="dot" style={{ background: item.color }} aria-hidden />
+                <span
+                  className="dot"
+                  data-shape={item.shape}
+                  style={{ background: item.color }}
+                  aria-hidden
+                />
                 {item.short}
               </li>
             ))}

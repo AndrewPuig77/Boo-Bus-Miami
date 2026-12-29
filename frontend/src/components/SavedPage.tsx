@@ -18,7 +18,7 @@ export function SavedPage({
     <section>
       <SavedPlaces />
       <SavedStops />
-      <h3>{tr("Favorite routes", "Rutas favoritas")}</h3>
+      <h2>{tr("Favorite routes", "Rutas favoritas")}</h2>
       {!favorites.length && (
         <p>{tr("Choose a route, then tap its star.", "Elige una ruta y toca su estrella.")}</p>
       )}

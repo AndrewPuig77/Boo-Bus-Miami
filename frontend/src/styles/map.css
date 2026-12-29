@@ -129,7 +129,7 @@
   min-height: 46px;
   margin-top: 4px;
   padding: 0 10px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--field);
   border-radius: 10px;
   background: var(--bg);
   color: var(--text);

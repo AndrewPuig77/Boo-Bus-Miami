@@ -40,6 +40,19 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  forced-color-adjust: none;
+}
+/* The same shapes as the dots on the map, see dots.ts. */
+.dot[data-shape="diamond"] {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.88);
+}
+.dot[data-shape="square"] {
+  border-radius: 1px;
+  transform: scale(0.88);
+}
+.dot[data-shape="ring"] {
+  mask: radial-gradient(circle, transparent 38%, #000 42%);
 }
 
 /* Two-way switch: what the bus colors mean */
@@ -65,7 +78,7 @@
   cursor: pointer;
 }
 
-.segmented__option[aria-checked="true"] {
+.segmented__option[aria-pressed="true"] {
   background: var(--bg);
   color: var(--text);
   box-shadow: 0 1px 3px rgb(15 23 42 / 0.2);

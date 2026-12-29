@@ -35,7 +35,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--muted);
-  font-size: 15px;
+  font-size: calc(15px * var(--bar-zoom));
 }
 .guide__top .guide__shrink {
   margin-left: auto;
@@ -52,7 +52,7 @@
   border: 0;
   background: none;
   color: var(--accent);
-  font: 650 15px system-ui;
+  font: 650 1em system-ui;
   cursor: pointer;
 }
 .guide__step {
@@ -290,7 +290,7 @@
 .no-trips {
   text-align: center;
 }
-.no-trips h3 {
+.no-trips h2 {
   margin-top: 10px;
 }
 .no-trips .big-button {

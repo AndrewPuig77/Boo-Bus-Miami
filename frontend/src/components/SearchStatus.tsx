@@ -95,7 +95,7 @@ export function SearchStatus({
         (!state.plan.note || state.plan.note === "no_buses") && (
           <section role="status" className="card no-trips">
             <ParkedBus />
-            <h3>{tr("No trips right now", "No hay viajes ahora")}</h3>
+            <h2>{tr("No trips right now", "No hay viajes ahora")}</h2>
             <p>
               {state.plan.bus
                 ? state.plan.bus.get_off != null

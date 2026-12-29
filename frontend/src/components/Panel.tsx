@@ -268,15 +268,14 @@ export function Panel(props: Props) {
               <summary className="section__title">{tr("Map key", "Leyenda")}</summary>
               <div
                 className="segmented"
-                role="radiogroup"
+                role="group"
                 aria-label={tr("Color buses by", "Colorear autobuses por")}
               >
                 {COLOR_MODES.map((m) => (
                   <button
                     key={m.mode}
                     type="button"
-                    role="radio"
-                    aria-checked={colorMode === m.mode}
+                    aria-pressed={colorMode === m.mode}
                     className="segmented__option"
                     onClick={() => onColorMode(m.mode)}
                   >
@@ -299,7 +298,11 @@ export function Panel(props: Props) {
                 <ul>
                   {legend.map((item) => (
                     <li key={item.key}>
-                      <span className="dot" style={{ background: item.color }} />
+                      <span
+                        className="dot"
+                        data-shape={item.shape}
+                        style={{ background: item.color }}
+                      />
                       <span>{item.label}</span>
                       <span className="legend__count">{item.count}</span>
                     </li>

@@ -49,7 +49,7 @@ export function SavedStops() {
   const saved = useStops();
   return (
     <>
-      <h3>{tr("Saved stops", "Paradas guardadas")}</h3>
+      <h2>{tr("Saved stops", "Paradas guardadas")}</h2>
       {saved.length ? (
         <StationList stops={saved} />
       ) : (
@@ -98,7 +98,7 @@ export function Stops({
       <StationList stops={nearby} nearest pace={pace} />
       {routeId ? (
         <>
-          <h3>{tr("Route stops", "Paradas de la ruta")}</h3>
+          <h2>{tr("Route stops", "Paradas de la ruta")}</h2>
           <input
             className="place__input"
             type="search"

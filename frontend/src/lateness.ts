@@ -1,28 +1,35 @@
 // How late a bus is right now, in a few rider-friendly bands. The on-time band matches
 // the report cards: from 1 minute early to 5 minutes late.
 
+import type { DotShape } from "./dots";
 import { tr } from "./language";
 
 type Lateness = "early" | "on_time" | "late" | "very_late" | "unknown";
 
 // short: for the small key on the map.
-export const LATENESS: Record<Lateness, { label: string; short: string; color: string }> = {
+export const LATENESS: Record<
+  Lateness,
+  { label: string; short: string; color: string; shape?: DotShape }
+> = {
   on_time: { label: tr("On time", "A tiempo"), short: tr("On time", "A tiempo"), color: "#16a34a" },
   late: {
     label: tr("5–15 min late", "5–15 min de retraso"),
     short: tr("5–15 late", "5–15 min tarde"),
     color: "#ea580c",
+    shape: "diamond",
   },
   very_late: {
     label: tr("Over 15 min late", "Más de 15 min de retraso"),
     short: tr("15+ late", "15+ min tarde"),
     color: "#b91c1c",
+    shape: "square",
   },
   early: { label: tr("Early", "Adelantado"), short: tr("Early", "Adelantado"), color: "#2563eb" },
   unknown: {
     label: tr("No estimate", "Sin datos"),
     short: tr("No estimate", "Sin datos"),
     color: "#6b7280",
+    shape: "ring",
   },
 };
 
