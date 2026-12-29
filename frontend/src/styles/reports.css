@@ -91,6 +91,7 @@
   border-top: 1px solid var(--border);
 }
 
+/* The browser's triangle is replaced with a chevron that turns when open. */
 .section__title {
   display: flex;
   align-items: center;
@@ -98,12 +99,8 @@
   margin-bottom: var(--space-1);
   font-size: 17px;
   font-weight: 700;
-  cursor: pointer;
-}
-
-/* Replace the browser's disclosure triangle with a chevron that rotates when open. */
-.section__title {
   list-style: none;
+  cursor: pointer;
 }
 
 .section__title::-webkit-details-marker {

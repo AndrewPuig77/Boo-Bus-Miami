@@ -57,10 +57,138 @@
 .rank-help {
   margin-bottom: 10px;
 }
-.trip__head {
-  padding: 14px 12px;
-  gap: 8px;
+
+/* A trip as a card that opens. */
+.trips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
+
+.trip {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.trip--open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.trip__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 12px;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .trip__head:hover {
+    background: var(--surface);
+  }
+}
+
+.trip__alert--good {
+  color: var(--good);
+}
+
+.trip__alert--warn {
+  color: var(--warn-text);
+}
+
+.trip__body {
+  padding: 10px var(--space-3) var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+/* The steps in order, joined by a line down the left like a route. */
+.steps {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  font-size: 18px;
+  line-height: 1.45;
+  list-style: none;
+}
+
+.steps__item {
+  position: relative;
+  padding: var(--space-2) 0 var(--space-2) 26px;
+}
+
+.steps__item::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 4px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.steps__item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 30px;
+  bottom: -16px;
+  left: 9px;
+  border-left: 2px dotted var(--border-strong);
+}
+
+.steps__item--ride::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.steps__item--ride:not(:last-child)::after {
+  border-left-style: solid;
+  border-left-color: var(--accent);
+}
+
+.steps__ride {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 2px;
+}
+
+.steps .ride-icon {
+  font-size: 17px;
+}
+
+.steps__detail,
+.steps__time {
+  color: var(--text);
+}
+
+.steps__record {
+  font-weight: 650;
+}
+
+.steps__live {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.steps__live[data-warning="true"] {
+  color: var(--warn-text);
+}
+
+/* How good a choice a trip is, from 0 (good) to 2 (poor). */
 [data-risk="0"] {
   --signal: #096346;
 }
@@ -191,12 +319,8 @@
   min-height: 44px;
   color: var(--accent);
 }
-.trip__body {
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
 .score-detail {
+  font-size: 16px;
   line-height: 1.5;
   color: var(--muted);
 }
@@ -380,45 +504,9 @@
   line-height: 44px;
   font-size: 24px;
 }
-.steps {
-  font-size: 18px;
-  line-height: 1.45;
-}
-.steps__item {
-  padding-left: 26px;
-}
-.steps__item::before {
-  top: 18px;
-}
-.steps__item:not(:last-child)::after {
-  top: 30px;
-  bottom: -16px;
-}
-.steps .ride-icon {
-  font-size: 17px;
-}
-.steps__detail,
-.steps__time {
-  color: var(--text);
-}
-.steps__record {
-  font-weight: 650;
-}
-.steps__live {
-  color: var(--good);
-}
-.steps__live[data-warning="true"] {
-  color: var(--warn-text);
-}
-.score-detail {
-  font-size: 16px;
-}
 .trip-note {
   font-size: 17px;
   line-height: 1.4;
-}
-.place .place__change {
-  font-size: 16px;
 }
 
 /* Actions in the planner look like buttons, not links. */
@@ -461,6 +549,7 @@
 }
 .place .place__change {
   align-self: center;
+  font-size: 16px;
   border: 2px solid var(--accent);
   border-radius: 10px;
   padding: 8px 12px;
@@ -482,14 +571,6 @@
   font-size: 16px;
 }
 
-/* The planner is a stack of separate sections, each with its own heading. */
-.planner {
-  gap: 12px;
-  /* Edge to edge, whatever the text size: the sections need the width. */
-  margin-inline: calc(-1 * var(--gutter) / var(--text-zoom));
-  padding: 12px;
-  background: color-mix(in srgb, var(--muted) 12%, var(--bg));
-}
 .results {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
