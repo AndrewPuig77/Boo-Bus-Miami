@@ -715,7 +715,7 @@ export default function App() {
               ) : (
                 <span className="panel__trip">
                   {planRides.map((r) => (
-                    <RideIcon key={r.trip_id} leg={r} />
+                    <RideIcon key={r.trip_id} leg={r} short />
                   ))}
                   <span className="panel__arrive">
                     <small>{tr("Arrive", "Llegada")}</small> {clockTime(timing(planOption).arrive)}

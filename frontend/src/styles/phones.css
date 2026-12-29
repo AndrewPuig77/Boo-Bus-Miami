@@ -325,8 +325,20 @@
     display: none;
   }
   .panel__trip {
-    overflow-x: auto;
+    overflow: hidden;
     flex: 1;
+  }
+  /* Long names give way, so the arrival time always shows. */
+  .panel__trip .ride-icon {
+    flex: none;
+  }
+  .panel__trip .ride-icon--long {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .panel__trip .ride-icon__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .panel__content .check {
     min-height: 44px;

@@ -1,5 +1,13 @@
 import type { PlanOption, RideLeg } from "../api";
-import { capital, clockTime, delayText, rideName, routeName, stopName } from "../format";
+import {
+  capital,
+  clockTime,
+  delayText,
+  rideName,
+  markerName,
+  routeName,
+  stopName,
+} from "../format";
 import { tr } from "../language";
 import {
   arrivalDelay,
@@ -19,7 +27,13 @@ import {
 import { isMetrorail, isTrain, ModeIcon } from "./ModeIcon";
 
 /** The ride's number, edged in its route's color like its label and line on the map. */
-export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }) {
+export function RideIcon({
+  leg,
+  short = false,
+}: {
+  leg: Pick<RideLeg, "route" | "route_type">;
+  short?: boolean;
+}) {
   const train = isTrain(leg.route_type);
   const mode =
     leg.route_type === 0
@@ -27,16 +41,16 @@ export function RideIcon({ leg }: { leg: Pick<RideLeg, "route" | "route_type"> }
       : isMetrorail(leg.route_type)
         ? "Metrorail"
         : tr("Bus", "Autobús");
-  const label = routeName(leg.route);
+  const label = short ? markerName(leg.route) : routeName(leg.route);
   return (
     <span
-      className={`ride-icon ${train ? "ride-icon--train" : ""}`}
+      className={`ride-icon ${train ? "ride-icon--train" : ""} ${label.length > 6 ? "ride-icon--long" : ""}`}
       style={{ borderColor: `#${leg.route.color ?? "334155"}` }}
-      title={mode + " " + label}
+      title={mode + " " + routeName(leg.route)}
     >
       <ModeIcon train={train} />
       <span className="visually-hidden">{mode} </span>
-      {label}
+      <span className="ride-icon__name">{label}</span>
     </span>
   );
 }
