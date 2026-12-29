@@ -7,7 +7,6 @@ fall behind or hold up the others.
 """
 
 import asyncio
-import contextlib
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -53,11 +52,14 @@ class Broadcaster:
             try:
                 queue.put_nowait(text)
             except asyncio.QueueFull:
-                # Too slow: drop it. None tells its handler to close the socket.
-                self.clients.discard(queue)
-                with contextlib.suppress(asyncio.QueueEmpty):
-                    queue.get_nowait()
-                queue.put_nowait(None)
+                self.drop(queue)  # too slow
+
+    def drop(self, queue: asyncio.Queue[str | None]) -> None:
+        """Stop sending to a client. None tells its handler to finish."""
+        self.clients.discard(queue)
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(None)
 
     async def run(self, ready: asyncio.Event) -> None:
         """Forward messages until cancelled, resubscribing if Redis drops the connection."""
@@ -170,18 +172,30 @@ async def status(request: Request) -> dict:
     }
 
 
+async def left(ws: WebSocket) -> None:
+    """Returns once the browser has gone. It never sends anything itself."""
+    while (await ws.receive())["type"] != "websocket.disconnect":
+        pass
+
+
 @router.websocket("/ws/vehicles")
 async def vehicles_ws(ws: WebSocket) -> None:
     broadcaster: Broadcaster = ws.app.state.broadcaster
     await ws.accept()
     # Subscribe before reading the snapshot so nothing published in between is missed.
     queue = broadcaster.subscribe()
+    # Without this, someone who left would count as connected until the next update, and with
+    # no updates coming their reconnecting app would run into the limit on open connections.
+    gone = asyncio.create_task(left(ws))
+    gone.add_done_callback(lambda _: broadcaster.drop(queue))
     try:
         await ws.send_text(json.dumps(await snapshot(ws)))
         while (text := await queue.get()) is not None:
             await ws.send_text(text)
-        await ws.close(code=1013)  # try again later: client fell behind
+        if not gone.done():
+            await ws.close(code=1013)  # try again later: client fell behind
     except WebSocketDisconnect:
         pass
     finally:
+        gone.cancel()
         broadcaster.unsubscribe(queue)
