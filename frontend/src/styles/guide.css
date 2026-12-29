@@ -237,7 +237,7 @@
 }
 
 /* The little bus: while trips are found, and when one is over */
-.boo {
+.bus-art {
   --edge: #0f766e;
   --line: #558882;
   display: block;
@@ -247,41 +247,41 @@
   overflow: hidden;
 }
 @media (prefers-color-scheme: dark) {
-  .boo {
+  .bus-art {
     --edge: #80e6cf;
     --line: #8abdb6;
   }
 }
-.boo__edge {
+.bus-art__edge {
   fill: #0f766e;
   stroke: var(--edge);
   stroke-width: 1.5;
 }
-.boo__road,
-.boo__sign path {
+.bus-art__road,
+.bus-art__sign path {
   stroke: var(--line);
 }
-.boo__sign rect {
+.bus-art__sign rect {
   fill: var(--line);
 }
-.boo__sign {
+.bus-art__sign {
   transform: translateX(236px);
 }
-.boo__ground {
+.bus-art__ground {
   stroke: var(--border);
 }
-.boo__body {
+.bus-art__body {
   transform-origin: 47px 34px;
 }
-.boo__wheel,
-.boo__confetti {
+.bus-art__wheel,
+.bus-art__confetti {
   transform-box: fill-box;
   transform-origin: center;
 }
-.boo__confetti {
+.bus-art__confetti {
   transform: translate(var(--x), var(--y)) rotate(var(--r));
 }
-.boo--arrived {
+.bus-art--arrived {
   overflow: visible;
 }
 .finding p {
@@ -297,10 +297,10 @@
   margin: 14px 0 0;
 }
 /* Most searches are quick: the bus appears only when there's a wait. */
-.finding .boo {
-  animation: boo-show 0.3s 0.4s both;
+.finding .bus-art {
+  animation: bus-art-show 0.3s 0.4s both;
 }
-@keyframes boo-show {
+@keyframes bus-art-show {
   from {
     opacity: 0;
   }
@@ -316,44 +316,44 @@
   outline: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .boo--rolling .boo__road {
-    animation: boo-road 3.6s linear infinite;
+  .bus-art--rolling .bus-art__road {
+    animation: bus-art-road 3.6s linear infinite;
   }
-  .boo--rolling .boo__sign {
-    animation: boo-sign 3.6s linear infinite;
+  .bus-art--rolling .bus-art__sign {
+    animation: bus-art-sign 3.6s linear infinite;
   }
-  .boo--rolling .boo__wheel {
-    animation: boo-roll 0.36s linear infinite;
+  .bus-art--rolling .bus-art__wheel {
+    animation: bus-art-roll 0.36s linear infinite;
   }
-  .boo--rolling .boo__body {
-    animation: boo-bob 0.6s ease-in-out infinite;
+  .bus-art--rolling .bus-art__body {
+    animation: bus-art-bob 0.6s ease-in-out infinite;
   }
-  .boo--arrived .boo__drive {
-    animation: boo-drive 0.95s cubic-bezier(0.2, 0.75, 0.3, 1) both;
+  .bus-art--arrived .bus-art__drive {
+    animation: bus-art-drive 0.95s cubic-bezier(0.2, 0.75, 0.3, 1) both;
   }
-  .boo--arrived .boo__wheel {
-    animation: boo-turn 0.95s cubic-bezier(0.2, 0.75, 0.3, 1) both;
+  .bus-art--arrived .bus-art__wheel {
+    animation: bus-art-turn 0.95s cubic-bezier(0.2, 0.75, 0.3, 1) both;
   }
-  .boo--arrived .boo__body {
-    animation: boo-brake 0.55s 0.55s ease-out both;
+  .bus-art--arrived .bus-art__body {
+    animation: bus-art-brake 0.55s 0.55s ease-out both;
   }
-  .boo__pin {
-    animation: boo-hop 0.55s 0.75s ease-out both;
+  .bus-art__pin {
+    animation: bus-art-hop 0.55s 0.75s ease-out both;
   }
-  .boo__check {
+  .bus-art__check {
     stroke-dasharray: 1 2;
-    animation: boo-check 0.3s 0.95s ease-out both;
+    animation: bus-art-check 0.3s 0.95s ease-out both;
   }
-  .boo--arrived .boo__confetti {
-    animation: boo-pop 0.95s 0.95s cubic-bezier(0.15, 0.7, 0.4, 1) both;
+  .bus-art--arrived .bus-art__confetti {
+    animation: bus-art-pop 0.95s 0.95s cubic-bezier(0.15, 0.7, 0.4, 1) both;
   }
 }
-@keyframes boo-road {
+@keyframes bus-art-road {
   to {
     transform: translateX(-336px);
   }
 }
-@keyframes boo-sign {
+@keyframes bus-art-sign {
   from {
     transform: translateX(318px);
   }
@@ -361,27 +361,27 @@
     transform: translateX(-18px);
   }
 }
-@keyframes boo-roll {
+@keyframes bus-art-roll {
   to {
     transform: rotate(360deg);
   }
 }
-@keyframes boo-bob {
+@keyframes bus-art-bob {
   50% {
     transform: translateY(-1.3px) rotate(-0.6deg);
   }
 }
-@keyframes boo-drive {
+@keyframes bus-art-drive {
   from {
     transform: translateX(-190px);
   }
 }
-@keyframes boo-turn {
+@keyframes bus-art-turn {
   from {
     transform: rotate(-1080deg);
   }
 }
-@keyframes boo-brake {
+@keyframes bus-art-brake {
   0%,
   100% {
     transform: none;
@@ -393,7 +393,7 @@
     transform: rotate(-1.5deg);
   }
 }
-@keyframes boo-hop {
+@keyframes bus-art-hop {
   0%,
   100% {
     transform: none;
@@ -408,7 +408,7 @@
     transform: scale(1.06, 0.95);
   }
 }
-@keyframes boo-check {
+@keyframes bus-art-check {
   from {
     stroke-dashoffset: 1;
     opacity: 0;
@@ -421,7 +421,7 @@
     opacity: 1;
   }
 }
-@keyframes boo-pop {
+@keyframes bus-art-pop {
   0% {
     transform: scale(0);
     opacity: 0;
@@ -441,7 +441,7 @@
 @media (prefers-reduced-motion: reduce) {
   .wait-bar__track :is(i, u, b, b::after),
   .wait-bar__track b::after,
-  .finding .boo {
+  .finding .bus-art {
     transition: none;
     animation: none !important;
   }

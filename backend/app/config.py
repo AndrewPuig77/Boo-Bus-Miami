@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Trip planner place search (OpenStreetMap Nominatim). Its usage policy asks every app
     # to name itself in the User-Agent. Empty URL turns place search off.
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
-    geocoder_user_agent: str = "boo-bus-miami (+https://github.com/AndrewPuig77/Boo-Bus-Miami)"
+    geocoder_user_agent: str = "ya-viene-miami (+https://github.com/AndrewPuig77/Ya-Viene-Miami)"
 
     # Walking distances and paths (OSRM, foot profile). The public server allows light use, at
     # most one request a second. Empty goes back to straight-line estimates.

@@ -17,7 +17,7 @@ export function FallbackBanner({ mode, unreachable, routeSelected }: Props) {
     <div className="fallback" role="alert">
       <strong>
         {unreachable
-          ? tr("Can't reach Boo Bus Miami.", "Sin conexión a Boo Bus Miami.")
+          ? tr("Can't reach Ya Viene Miami.", "Sin conexión a Ya Viene Miami.")
           : tr("Live bus data is down.", "Sin datos en vivo.")}
       </strong>{" "}
       {unreachable

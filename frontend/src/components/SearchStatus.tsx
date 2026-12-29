@@ -4,7 +4,7 @@ import type { PlanNote } from "../api";
 import { clockTime, minutes } from "../format";
 import { tr } from "../language";
 import type { Planner } from "../usePlanner";
-import { ParkedBus, RollingBus } from "./BooBus";
+import { ParkedBus, RollingBus } from "./BusArt";
 
 const NOTES: Record<PlanNote, string> = {
   walk: "",

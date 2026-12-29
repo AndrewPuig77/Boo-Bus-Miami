@@ -162,7 +162,7 @@ export function Panel(props: Props) {
             <span className="panel__title">
               {mobile && page !== "Map" && (expanded || (!summary && !selected))
                 ? labels[page]
-                : "Boo Bus Miami"}
+                : "Ya Viene Miami"}
             </span>
             {!expanded &&
               (summary ??

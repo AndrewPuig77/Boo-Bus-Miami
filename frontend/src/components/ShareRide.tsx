@@ -136,8 +136,8 @@ export function ShareRide({
         {tr("Also share my live location", "Compartir también mi ubicación en vivo")}
         <small>
           {tr(
-            "Updates only while Boo Bus Miami is open on your screen.",
-            "Se actualiza solo mientras Boo Bus Miami está abierto en tu pantalla.",
+            "Updates only while Ya Viene Miami is open on your screen.",
+            "Se actualiza solo mientras Ya Viene Miami está abierto en tu pantalla.",
           )}
         </small>
       </span>

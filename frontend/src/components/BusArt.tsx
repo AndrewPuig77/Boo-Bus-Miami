@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 
 const Wheel = ({ x }: { x: number }) => (
-  <g className="boo__wheel">
+  <g className="bus-art__wheel">
     <circle cx={x} cy="34" r="6" fill="#123444" stroke="#e6fffa" strokeWidth="1.6" />
     <path
       d={`M${x} 30.5v7M${x - 3.5} 34h7`}
@@ -16,8 +16,8 @@ const Wheel = ({ x }: { x: number }) => (
 
 const Bus = () => (
   <>
-    <g className="boo__body">
-      <rect className="boo__edge" x="2" y="2" width="58" height="31" rx="9" />
+    <g className="bus-art__body">
+      <rect className="bus-art__edge" x="2" y="2" width="58" height="31" rx="9" />
       <path d="M3 24.5h56" stroke="#65dfc6" strokeWidth="2.4" />
       <g fill="#e6fffa">
         <rect x="8" y="8" width="10" height="11" rx="3" />
@@ -44,15 +44,15 @@ const Bus = () => (
 
 /** While trips are being found: the road goes by under the bus. */
 export const RollingBus = () => (
-  <svg className="boo boo--rolling" viewBox="0 0 300 70" aria-hidden="true">
+  <svg className="bus-art bus-art--rolling" viewBox="0 0 300 70" aria-hidden="true">
     <path
-      className="boo__road"
+      className="bus-art__road"
       d="M6 62H642"
       strokeWidth="4"
       strokeDasharray=".1 12"
       strokeLinecap="round"
     />
-    <g className="boo__sign">
+    <g className="bus-art__sign">
       <path d="M0 60V32" strokeWidth="3" strokeLinecap="round" />
       <rect x="-8" y="18" width="16" height="15" rx="4" />
     </g>
@@ -64,8 +64,8 @@ export const RollingBus = () => (
 
 /** Waiting at the stop, when there's nothing to find. */
 export const ParkedBus = () => (
-  <svg className="boo boo--parked" viewBox="0 0 300 64" aria-hidden="true">
-    <path className="boo__ground" d="M60 60H240" strokeWidth="3" strokeLinecap="round" />
+  <svg className="bus-art bus-art--parked" viewBox="0 0 300 64" aria-hidden="true">
+    <path className="bus-art__ground" d="M60 60H240" strokeWidth="3" strokeLinecap="round" />
     <g transform="translate(119 19)">
       <Bus />
     </g>
@@ -92,12 +92,12 @@ const CONFETTI: [number, number, string][] = [
 
 /** The trip is over: the bus pulls up, the pin gets its check, and confetti flies. */
 export const ArrivedBus = () => (
-  <svg className="boo boo--arrived" viewBox="0 0 300 92" aria-hidden="true">
-    <path className="boo__ground" d="M9 79H291" strokeWidth="3" strokeLinecap="round" />
+  <svg className="bus-art bus-art--arrived" viewBox="0 0 300 92" aria-hidden="true">
+    <path className="bus-art__ground" d="M9 79H291" strokeWidth="3" strokeLinecap="round" />
     {CONFETTI.map(([x, y, color], i) => (
       <g key={i} transform="translate(222 40)">
         <rect
-          className="boo__confetti"
+          className="bus-art__confetti"
           x="-2"
           y="-4"
           width="4.6"
@@ -111,11 +111,11 @@ export const ArrivedBus = () => (
       </g>
     ))}
     <g transform="translate(222 77)">
-      <g className="boo__pin">
-        <path className="boo__edge" d="M0 0C-5-9-17-17-17-29a17 17 0 0 1 34 0C17-17 5-9 0 0z" />
+      <g className="bus-art__pin">
+        <path className="bus-art__edge" d="M0 0C-5-9-17-17-17-29a17 17 0 0 1 34 0C17-17 5-9 0 0z" />
         <circle cy="-29" r="11" fill="#e6fffa" />
         <path
-          className="boo__check"
+          className="bus-art__check"
           pathLength="1"
           d="M-5.5-29l4 4.2 7.3-8"
           fill="none"
@@ -127,7 +127,7 @@ export const ArrivedBus = () => (
       </g>
     </g>
     <g transform="translate(118 38)">
-      <g className="boo__drive">
+      <g className="bus-art__drive">
         <Bus />
       </g>
     </g>
