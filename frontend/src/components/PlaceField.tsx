@@ -1,12 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import { fetchPlaces, type LatLon, type Place } from "../api";
+import type { LatLon, Place } from "../api";
 import { tr } from "../language";
-import { catalog, combine, matches, miles } from "../placeSearch";
-import { endpointName, locate, recentPlaces, rememberPlace, type Endpoint } from "../usePlanner";
+import { usePlaceSearch } from "../usePlaceSearch";
+import { endpointName, recentPlaces, rememberPlace, type Endpoint } from "../usePlanner";
 import { BusPicker, type LiveBuses } from "./BusPicker";
-import { ModeIcon } from "./ModeIcon";
 import { PlaceMap } from "./PlaceMap";
+import { PlaceOptions } from "./PlaceOptions";
 
 interface Props {
   label: string;
@@ -24,12 +24,6 @@ interface Props {
   onEditing?: (editing: boolean) => void;
 }
 
-type Search =
-  | { status: "idle" }
-  | { status: "searching" }
-  | { status: "done"; query: string; results: Place[] }
-  | { status: "error" };
-
 /** Local suggestions as you type. Only an explicit submit calls the address service. */
 export function PlaceField({
   label,
@@ -46,57 +40,15 @@ export function PlaceField({
   const [riding, setRiding] = useState(false);
   const [editing, setEditing] = useState(value === null);
   const [text, setText] = useState("");
-  const [search, setSearch] = useState<Search>({ status: "idle" });
+  const [selected, select] = useState<Place | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const [local, setLocal] = useState<Place[]>([]);
-  const [gps, setGps] = useState<LatLon>();
-  const [selected, select] = useState<Place | null>(null);
-  const [limit, setLimit] = useState(250);
-  const request = useRef<AbortController | null>(null);
-  const query = text.trim();
-  const wantLocation = !allowMe && !origin && editing && query.length >= 3;
-  useEffect(() => {
-    if (!wantLocation || gps) return;
-    let active = true;
-    locate()
-      .then((p) => {
-        if (active) setGps(p);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [wantLocation, gps]);
-  useEffect(() => {
-    if (!editing || query.length < 3) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      void catalog().then((data) => {
-        if (active) setLocal(matches(data, query, tr("Near ", "Cerca de ")));
-      });
-    }, 160);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [editing, query]);
-  useEffect(() => () => request.current?.abort(), []);
-  const anchor = origin ?? gps;
-  const all = useMemo(
-    () => combine(local, search.status === "done" ? search.results : [], anchor),
-    [local, search, anchor],
-  );
-  const shown = useMemo(() => all.slice(0, limit), [all, limit]);
-  const distance = (p: Place) =>
-    anchor ? miles(anchor, p).toFixed(1) + tr(" miles", " millas") : null;
-  function reset() {
-    request.current?.abort();
+  const found = usePlaceSearch({ text, active: editing, origin, useLocation: !allowMe });
+  const { query, long, search, shown, distance } = found;
+  const reset = () => {
     select(null);
-    setLocal([]);
-    setLimit(250);
-    setSearch({ status: "idle" });
-  }
+    found.reset();
+  };
 
   useEffect(() => {
     setEditing(value === null);
@@ -114,25 +66,11 @@ export function PlaceField({
     setEditing(false);
     onChange(next);
   };
-
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    const query = text.trim();
-    if (query.length < 3) return;
-    if (local.length >= 20) {
-      input.current?.blur();
-      return;
-    }
-    request.current?.abort();
-    const controller = (request.current = new AbortController());
-    select(null);
-    setSearch({ status: "searching" });
-    try {
-      const remote = await fetchPlaces(query, controller.signal);
-      if (!controller.signal.aborted) setSearch({ status: "done", query, results: remote });
-    } catch {
-      if (!controller.signal.aborted) setSearch({ status: "error" });
-    }
+    if (found.submit()) select(null);
+    // Everything is on screen already: put the keyboard away so it can be seen.
+    else input.current?.blur();
   };
 
   if (!editing && value) {
@@ -168,7 +106,7 @@ export function PlaceField({
     );
 
   const recent = search.status === "idle" && !text ? recentPlaces() : [];
-  const results = query.length >= 3 ? shown : recent;
+  const away = selected && distance(selected);
 
   return (
     <div className="place place--editing">
@@ -195,7 +133,7 @@ export function PlaceField({
           <button
             type="submit"
             className="place__search"
-            disabled={text.trim().length < 3 || search.status === "searching"}
+            disabled={!long || search.status === "searching"}
           >
             {search.status === "searching" ? "…" : tr("Search", "Buscar")}
           </button>
@@ -215,18 +153,20 @@ export function PlaceField({
         )}
       </form>
 
-      {query.length >= 3 && shown.length > 0 && (
+      {long && shown.length > 0 && (
         <>
           <div className="place-summary">
             {shown.length} {shown.length === 1 ? tr("place", "lugar") : tr("places", "lugares")}
-            {anchor && shown.length > 1 && tr(" · closest first", " · más cercanos primero")}
+            {distance(shown[0]) &&
+              shown.length > 1 &&
+              tr(" · closest first", " · más cercanos primero")}
           </div>
           <PlaceMap places={shown} selected={selected} select={select} />
           {selected && (
             <div className="place-confirm">
               <strong>
                 {selected.name}
-                {anchor && ` · ${distance(selected)} ${tr("away", "de distancia")}`}
+                {away && ` · ${away} ${tr("away", "de distancia")}`}
               </strong>
               <div>{selected.address}</div>
               <button type="button" onClick={() => choose({ ...selected, kind: "place" })}>
@@ -239,102 +179,16 @@ export function PlaceField({
           )}
         </>
       )}
-      <ul
-        key={query}
+      <PlaceOptions
+        found={found}
+        recent={recent}
         hidden={!!selected}
-        className="place__list"
         id={`${listId}-list`}
-        aria-live="polite"
-      >
-        {!shown.length && allowMe && value?.kind !== "me" && (
-          <li>
-            <button type="button" className="place__option" onClick={() => choose({ kind: "me" })}>
-              <span className="place__icon place__icon--me" aria-hidden />
-              <span className="place__name">{tr("My location", "Mi ubicación")}</span>
-            </button>
-          </li>
-        )}
-        {!shown.length && buses && (
-          <li>
-            <button type="button" className="place__option" onClick={() => setRiding(true)}>
-              <span className="place__icon place__icon--bus" aria-hidden>
-                <ModeIcon train={false} />
-              </span>
-              <span className="place__name">
-                {tr("I'm on a bus or train", "Voy en un autobús o tren")}
-              </span>
-            </button>
-          </li>
-        )}
-        {!shown.length && onPickOnMap && (
-          <li>
-            <button type="button" className="place__option" onClick={onPickOnMap}>
-              <span className="place__icon place__icon--pin" aria-hidden />
-              <span className="place__name">{tr("Choose on the map", "Elegir en el mapa")}</span>
-            </button>
-          </li>
-        )}
-        {search.status === "idle" && recent.length > 0 && (
-          <li className="place__group" aria-hidden>
-            {tr("Recent", "Recientes")}
-          </li>
-        )}
-        {results.map((p) => (
-          <li key={`${p.name}|${p.address}|${p.lat}|${p.lon}`}>
-            <button
-              type="button"
-              className="place__option"
-              onClick={() => (shown.length ? select(p) : choose({ ...p, kind: "place" }))}
-            >
-              <span className="place__text">
-                <span className="place__name">{p.name}</span>
-                {p.address && <span className="place__address">{p.address}</span>}
-              </span>
-              {anchor && <strong className="place-distance">{distance(p)}</strong>}
-            </button>
-          </li>
-        ))}
-        {all.length > limit && (
-          <li>
-            <button className="place__option" type="button" onClick={() => setLimit(limit + 250)}>
-              {tr("Show more", "Mostrar más")} ({all.length - limit})
-            </button>
-          </li>
-        )}
-        {search.status === "done" && all.length === 0 && (
-          <li className="place__note">
-            {tr("Nothing found for “", "Sin resultados para “")}
-            {search.query}
-            {onPickOnMap
-              ? tr(
-                  "” in Miami-Dade. Try a street address, or choose on the map.",
-                  "” en Miami-Dade. Prueba una dirección o elige en el mapa.",
-                )
-              : tr(
-                  "” in Miami-Dade. Try a street address.",
-                  "” en Miami-Dade. Prueba una dirección.",
-                )}
-          </li>
-        )}
-        {!shown.length && search.status === "error" && (
-          <li className="place__note" role="alert">
-            {onPickOnMap
-              ? tr(
-                  "Place search isn't working right now. Choose on the map instead.",
-                  "La búsqueda no está disponible. Elige en el mapa.",
-                )
-              : tr(
-                  "Place search isn't working right now. Try again later.",
-                  "La búsqueda no está disponible. Inténtalo más tarde.",
-                )}
-          </li>
-        )}
-        {!shown.length && search.status === "idle" && text.trim().length > 0 && (
-          <li className="place__note">
-            {tr("Press Search or Enter to look it up.", "Pulsa Buscar o Intro para buscar.")}
-          </li>
-        )}
-      </ul>
+        onChoose={(p) => (shown.length ? select(p) : choose({ ...p, kind: "place" }))}
+        onMe={allowMe && value?.kind !== "me" ? () => choose({ kind: "me" }) : undefined}
+        onBus={buses ? () => setRiding(true) : undefined}
+        onMap={onPickOnMap}
+      />
       {!!shown.length && (
         <a
           className="place-source"
