@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fetchDepartures, type RideLeg, type Vehicle } from "../api";
-import { capital, clockTime, minutes, rideName, stopName, tidyName, toward } from "../format";
+import { capital } from "../format";
 import {
   arrival,
   markedFill,
@@ -15,16 +15,15 @@ import {
 import { tr } from "../language";
 import { delay, type Pace } from "../ranking";
 import type { Share } from "../useShare";
-import { feetOrMiles, useWalks, walkKey, walkTime } from "../walks";
+import { useWalks, walkKey } from "../walks";
 import { Arriving, waitWords, type Wait } from "./Arriving";
-import { ghostAdvice, notMovingAdvice, useGhosts } from "./GhostTag";
+import { useGhosts } from "./GhostTag";
 import { GuideMini } from "./GuideMini";
+import { stepWords, theRide, troubleWith } from "./guideWords";
 import { ShareIcon, sharingWords } from "./ShareRide";
-import { atTime } from "./TripChoice";
 
 export const WALK_COLOR = "#1d6ff2";
 const rideColor = (r: RideLeg) => `#${r.route.color ?? "334155"}`;
-const theRide = (r: RideLeg) => rideName(r.route, r.route_type);
 
 const CHECK_MS = 60_000;
 
@@ -153,6 +152,7 @@ export function Guide({
 }) {
   const step = steps[index];
   const walks = useWalks(step.kind === "walk" ? [step] : []);
+  const walkPath = step.kind === "walk" ? walks.get(walkKey(step)) : undefined;
   const [small, setSmall] = useState(false);
   const [moved, setMoved] = useState({ x: 0, y: 0 });
   const spot = useRef<HTMLDivElement>(null);
@@ -181,7 +181,7 @@ export function Guide({
   // Where the bus really is beats when it was due.
   const gone =
     where && where.kind !== "unseen" ? where.kind === "passed" : probablyLeft(leaves, now);
-  const stuck = !!coming && (ghosts.notMoving.has(coming.trip_id) || reason === "stopped");
+  const stopped = !!coming && ghosts.notMoving.has(coming.trip_id);
   const comes = !canceled && reason !== "unconfirmed" && where?.kind !== "passed";
   const wait: Wait | undefined =
     boarding && where && where.kind !== "passed" && comes
@@ -190,81 +190,30 @@ export function Guide({
           where,
           leaves,
           now,
-          stuck,
+          stuck: stopped || reason === "stopped",
           ...progress(boarding, where, leaves, now),
         }
       : undefined;
-  const warning = !coming
-    ? null
-    : canceled
-      ? tr("It was canceled.", "Fue cancelado.")
-      : reason
-        ? ghostAdvice(reason)
-        : ghosts.notMoving.has(coming.trip_id)
-          ? notMovingAdvice()
-          : gone
-            ? tr("It has probably left already.", "Probablemente ya pasó.") +
-              (boarding
-                ? tr(" If you're on it, tap “I'm on it”.", " Si vas a bordo, toca “Ya subí”.")
-                : "")
-            : null;
-  // What a rider has to know even with the guide put away.
-  const trouble = !warning
-    ? undefined
-    : canceled
-      ? tr("Canceled", "Cancelado")
-      : reason === "unconfirmed"
-        ? tr("May not come", "Podría no pasar")
-        : stuck
-          ? tr("Not moving", "Sin moverse")
-          : gone && !reason
-            ? tr("Probably left", "Quizás ya pasó")
-            : undefined;
-  let title: string;
-  let detail: string;
-  if (step.kind === "walk") {
-    const to = step.name ? tidyName(step.name) : tr("your destination", "tu destino");
-    const path = walks.get(walkKey(step));
-    title = `${tr("Walk", "Camina")} ${minutes(walkTime(step.seconds, path, pace))} ${tr("to", "hasta")} ${to}`;
-    detail = [
-      path && feetOrMiles(path.distance_m),
-      step.next
-        ? `${tr("Get on at", "Sube a las")} ${atTime(step.next.board.at, step.next)}`
-        : `${tr("Arrive", "Llegada")} ${clockTime(arrive)}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  } else if (step.kind === "board") {
-    const r = step.ride;
-    title = `${tr("Get on", "Sube:")} ${theRide(r)}`;
-    detail = `${atTime(r.board.at, r)} · ${stopName(r.board)}${toward(r) ? tr(" · toward ", " · hacia ") + toward(r) : ""}`;
-  } else {
-    const r = step.ride;
-    const n = stopsLeft ?? r.stops;
-    title =
-      n === 1
-        ? tr("Get off at the next stop", "Baja en la próxima parada")
-        : tr(`Ride ${n} stops, then get off`, `Viaja ${n} paradas y baja`);
-    detail = `${stopName(r.alight)} · ${atTime(r.alight.at, r)}`;
-  }
+  const trouble = coming && troubleWith({ canceled, reason, stopped, gone, boarding: !!boarding });
+  const { title, detail } = stepWords(step, { path: walkPath, pace, arrive, stopsLeft });
   const color = step.kind === "walk" ? WALK_COLOR : rideColor(step.ride);
   if (hidden) return <div className="guide-spot" />;
   if (small) {
-    const about = trouble ? coming : wait?.ride;
+    const about = trouble?.short ? coming : wait?.ride;
     const text = about ? capital(theRide(about)) : title;
     return (
       <div className="guide-spot" ref={spot}>
         <GuideMini
-          time={trouble ?? (wait && waitWords(wait).time)}
+          time={trouble?.short ?? (wait && waitWords(wait).time)}
           text={text}
           color={color}
-          warning={!!warning}
+          warning={!!trouble}
           moved={moved}
           onMove={setMoved}
           onOpen={() => resize(false)}
         />
         <span className="visually-hidden" aria-live="polite">
-          {[trouble, text].filter(Boolean).join(": ")}
+          {[trouble?.short, text].filter(Boolean).join(": ")}
         </span>
       </div>
     );
@@ -311,9 +260,9 @@ export function Guide({
               <span>{detail}</span>
             </>
           )}
-          {coming && warning && (
+          {coming && trouble && (
             <p className="guide__warning">
-              <b>{capital(theRide(coming))}:</b> {warning}{" "}
+              <b>{capital(theRide(coming))}:</b> {trouble.full}{" "}
               {tr("End the guide to see other trips.", "Termina la guía para ver otros viajes.")}
             </p>
           )}
