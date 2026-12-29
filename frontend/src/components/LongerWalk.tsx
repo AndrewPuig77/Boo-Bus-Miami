@@ -4,10 +4,9 @@ import { fetchPlan, type Plan, type PlanOption } from "../api";
 import { clockTime } from "../format";
 import { tr } from "../language";
 import { MAX_WALK_MIN, rank, timing, WALK_MS, walkMinutes } from "../ranking";
-import type { Planner, PlanState } from "../usePlanner";
+import type { DonePlan, Planner } from "../usePlanner";
 import { useWalks, walkKey } from "../walks";
 
-type Done = Extract<PlanState, { status: "done" }>;
 type Found = { kind: "looking" } | { kind: "failed" } | { kind: "none" } | Offer;
 interface Offer {
   kind: "found";
@@ -23,7 +22,7 @@ function leastWalk(plan: Plan): PlanOption | undefined {
 }
 
 /** No trips nearby: says whether walking farther opens one, and how far that is. */
-export function LongerWalk({ planner, state }: { planner: Planner; state: Done }) {
+export function LongerWalk({ planner, state }: { planner: Planner; state: DonePlan }) {
   const p = planner.preferences;
   const [found, setFound] = useState<Found>({ kind: "looking" });
   const [attempt, setAttempt] = useState(0);

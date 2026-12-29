@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 
-import { fetchStops, type NearbyStop, type Stop } from "../api";
+import { fetchStops, type Stop } from "../api";
 import { stopName } from "../format";
 import { tr } from "../language";
 import { minutesAway, type Pace } from "../ranking";
+import type { LocationState } from "./NearMe";
 import { useStops, type Station } from "./SaveStop";
 import { StopDepartures } from "./StopLayer";
 
@@ -61,16 +62,23 @@ export function SavedStops() {
   );
 }
 
+/** How finding the nearest stops is going, when there are none to show. */
+function searching(location: LocationState): string {
+  if (location.kind === "error") return location.message;
+  if (location.kind === "locating") return tr("Finding you…", "Buscando tu ubicación…");
+  if (location.kind === "found" && !location.stops.length)
+    return tr("No bus stops within a 10-minute walk.", "No hay paradas a 10 minutos a pie.");
+  return "";
+}
+
 export function Stops({
-  nearby,
+  location,
   locate,
-  message,
   routeId,
   pace,
 }: {
-  nearby: NearbyStop[];
+  location: LocationState;
   locate: () => void;
-  message: string;
   routeId: string;
   pace: Pace;
 }) {
@@ -94,8 +102,8 @@ export function Stops({
       <button className="trip__map" onClick={locate}>
         {tr("Find nearby stops", "Buscar paradas cercanas")}
       </button>
-      <p role="status">{message}</p>
-      <StationList stops={nearby} nearest pace={pace} />
+      <p role="status">{searching(location)}</p>
+      <StationList stops={location.kind === "found" ? location.stops : []} nearest pace={pace} />
       {routeId ? (
         <>
           <h2>{tr("Route stops", "Paradas de la ruta")}</h2>

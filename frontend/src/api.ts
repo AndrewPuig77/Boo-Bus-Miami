@@ -78,7 +78,7 @@ interface RouteRanking {
   missed_pct: number;
 }
 
-export interface TodaySummary {
+interface TodaySummary {
   service_date: string | null; // null until the detection job has judged any trips
   updated_at?: string | null;
   trips?: Record<TripStatus, number>;
@@ -105,7 +105,7 @@ interface ReportCard extends RouteInfo {
   score: number | null;
 }
 
-export interface ReportCards {
+interface ReportCards {
   days: number;
   since: string;
   routes: ReportCard[];

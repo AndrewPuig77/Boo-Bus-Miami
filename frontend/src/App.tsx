@@ -2,293 +2,198 @@ import type { Map as LeafletMap } from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Pane, TileLayer } from "react-leaflet";
 
-import {
-  fetchBuses,
-  fetchShapes,
-  warnUnlessStopped,
-  type LatLon,
-  type RideLeg,
-  type ShapeCollection,
-  type Vehicle,
-} from "./api";
+import { fetchBuses, type LatLon, type Vehicle } from "./api";
 import { BusFocus } from "./components/BusFocus";
 import { BusLayer } from "./components/BusLayer";
+import type { Page } from "./components/Dock";
 import { FallbackBanner } from "./components/FallbackBanner";
-import { Follow, useFollowPath } from "./components/Follow";
+import { Follow } from "./components/Follow";
 import { GhostContext } from "./components/GhostTag";
 import { Guide, SharingButton } from "./components/Guide";
 import { IncidentLayer } from "./components/IncidentLayer";
+import { MapActions } from "./components/MapActions";
 import { MapTap } from "./components/MapTap";
-import { isTrain } from "./components/ModeIcon";
 import { NearMe, type LocationState } from "./components/NearMe";
-import { Panel, type Page } from "./components/Panel";
+import { Panel } from "./components/Panel";
+import { PickBanner } from "./components/PickBanner";
 import { PlanLayer } from "./components/PlanLayer";
 import { RouteShapes } from "./components/RouteShapes";
+import { RouteWays } from "./components/RouteWays";
 import { SavedPage } from "./components/SavedPage";
 import { ShareRide } from "./components/ShareRide";
 import { StatusBar } from "./components/StatusBar";
 import { StopLayer } from "./components/StopLayer";
 import { Stops } from "./components/Stops";
-import { atTime, RideIcon } from "./components/TripChoice";
+import { GetOffBar, stopsToGo, TripBar } from "./components/TripBar";
 import { TripFinished } from "./components/TripFinished";
 import { TripPlanner } from "./components/TripPlanner";
 import { dotCanvas } from "./dots";
-import { clockTime, directionName, stopName, toward } from "./format";
+import { toward } from "./format";
 import { ghostsNow } from "./ghosts";
-import { finished, guideSteps, vehicleOn, withDelays } from "./guide";
-import { stopsLeft } from "./journey";
 import { tr } from "./language";
 import type { ColorMode } from "./lateness";
 import { legendFor } from "./legend";
-import { arrivalDelay, journeyKey, timing } from "./ranking";
-import { routeDirections } from "./routeDirections";
+import { timing } from "./ranking";
 import { progressOf } from "./share";
 import { load, save } from "./storage";
+import { useEscape } from "./useEscape";
+import { useFollowBus } from "./useFollowBus";
 import { useHeadings } from "./useHeadings";
-import { useHere } from "./useHere";
 import { useLiveVehicles, useNow } from "./useLiveVehicles";
 import { useDelays, useRoutes } from "./useNetwork";
-import { usePlanner } from "./usePlanner";
+import { isPhone, usePhone } from "./usePhone";
+import { usePlanner, useRecheck } from "./usePlanner";
+import { routeFromUrl, useRouteChoice } from "./useRouteChoice";
 import { useServiceStatus } from "./useServiceStatus";
-import { useShare } from "./useShare";
+import { shareable, useShare } from "./useShare";
+import { useTripGuide } from "./useTripGuide";
 
 const MIAMI: [number, number] = [25.77, -80.25];
 const START_ZOOM = 11;
 // Bus dots are small; a canvas tolerance widens their click area so they're easy to tap.
 const RENDERER = dotCanvas({ tolerance: 8 });
-// Narrow screens, and phones held sideways (short screens).
-const PHONE = "(max-width: 600px), (max-height: 500px)";
-
-function routeFromUrl(): string | null {
-  return new URLSearchParams(window.location.search).get("route");
-}
 
 export default function App() {
+  // What's happening on the road.
   const { vehicles, connection, clockOffsetMs, fetchedAt } = useLiveVehicles();
   const serverNow = useNow(5000) + clockOffsetMs;
   const service = useServiceStatus();
   const headings = useHeadings(vehicles);
+  const snapshot = useDelays();
+  const delays = snapshot?.delays ?? {};
+  const ghosts = useMemo(
+    () => ghostsNow(vehicles.values(), snapshot, serverNow),
+    [vehicles, snapshot, serverNow],
+  );
 
-  const routes = useRoutes();
-  // Only explicit route links (including notifications) filter the map on startup.
-  const [selectedRouteId, setSelectedRouteId] = useState(() => routeFromUrl() ?? "");
+  // What the rider likes to see.
   const [showOutOfService, setShowOutOfService] = useState(false);
   const [colorMode, setColorMode] = useState<ColorMode>(() =>
     load<ColorMode>("colorMode", "lateness"),
   );
-  const [shapes, setShapes] = useState<ShapeCollection | null>(null);
-  const [clearSignal, setClearSignal] = useState(0);
+  useEffect(() => save("colorMode", colorMode), [colorMode]);
   const [incidents, showIncidents] = useState(() => load("incidents", true));
-  const snapshot = useDelays();
-  const delays = snapshot?.delays ?? {};
-
   const [nearbyStart, setNearbyStart] = useState(() => load("nearbyStart", false));
-  const startAtStops = useRef(nearbyStart && matchMedia(PHONE).matches && !routeFromUrl()).current;
-  // Opening a shared route always takes precedence over a nearby preference.
-  const [panelOpen, setPanelOpen] = useState(() =>
-    window.matchMedia(PHONE).matches ? startAtStops : load<boolean>("panelOpen", true),
-  );
 
-  const [mobile, setMobile] = useState(() => matchMedia(PHONE).matches);
+  // The panel and its pages.
+  const mobile = usePhone();
+  // Opening a shared route always takes precedence over a nearby preference.
+  const startAtStops = useRef(nearbyStart && isPhone() && !routeFromUrl()).current;
+  const [panelOpen, setPanelOpen] = useState(() =>
+    isPhone() ? startAtStops : load<boolean>("panelOpen", true),
+  );
   useEffect(() => {
     if (!mobile) save("panelOpen", panelOpen);
   }, [mobile, panelOpen]);
   const [page, setPage] = useState<Page>(startAtStops ? "Stops" : "Map");
+  const openPage = (next: Page) => {
+    setPage(next);
+    setPanelOpen(true);
+  };
+  const showMap = () => {
+    if (isPhone()) setPanelOpen(false);
+  };
   const [location, setLocation] = useState<LocationState>({ kind: "idle" });
-  const [request, locate] = useState(startAtStops ? 1 : 0);
-  useEffect(() => {
-    const query = matchMedia(PHONE);
-    const update = () => setMobile(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
+  const [locateRequest, locate] = useState(startAtStops ? 1 : 0);
+
+  const routes = useRoutes();
+  const browsed = useRouteChoice(routes);
   const planner = usePlanner();
-  const [fitSignal, setFitSignal] = useState(0);
   const plan = planner.state.status === "done" ? planner.state : null;
-  const checkedSnapshot = useRef<string | null>(null);
-  useEffect(() => {
-    if (!snapshot || !plan || plan.savedAt || checkedSnapshot.current === snapshot.server_time)
-      return;
-    checkedSnapshot.current = snapshot.server_time;
-    const affected = new Set(Object.values(snapshot.issues ?? {}).map((issue) => issue.trip_id));
-    const stuck = new Set(Object.values(snapshot.not_moving ?? {}));
-    if (
-      plan.plan.options.some((o) =>
-        o.legs.some(
-          (l) =>
-            l.type === "bus" &&
-            (affected.has(l.trip_id) || (stuck.has(l.trip_id) && !l.live.not_moving)),
-        ),
-      )
-    )
-      planner.check();
-  }, [snapshot, plan, planner]);
-  // The trip one step at a time. Location moves it along; the buttons always work.
-  const [stepIndex, setStepIndex] = useState<number | null>(null);
-  const guiding = stepIndex !== null;
-  const chosen = plan && planner.selected !== null ? plan.plan.options[planner.selected] : null;
-  const planOption = useMemo(
-    () => (chosen && guiding ? withDelays(chosen, [...vehicles.values()], delays) : chosen),
-    [chosen, guiding, vehicles, snapshot],
+  useRecheck(planner, plan, snapshot);
+  const guide = useTripGuide(planner, plan, vehicles, snapshot);
+  const { option: planOption, step: guideStep } = guide;
+  const followed = useFollowBus(guide.rides, guide.journey, vehicles, connection, serverNow);
+  const [firstRide] = guide.rides;
+  const stopsLeft = stopsToGo(firstRide, plan?.plan.bus, vehicles);
+  const planTripIds = useMemo(() => new Set(guide.rides.map((r) => r.trip_id)), [guide.rides]);
+  const planRouteIds = useMemo(
+    () => new Set(guide.rides.map((r) => r.route.route_id)),
+    [guide.rides],
   );
-  useEffect(() => planner.hold(guiding), [guiding]);
-  const planRides = useMemo(
-    () => (planOption?.legs.filter((l) => l.type === "bus") ?? []) as RideLeg[],
-    [planOption],
-  );
-  const planTripIds = useMemo(() => new Set(planRides.map((r) => r.trip_id)), [planRides]);
-  const planRouteIds = useMemo(() => new Set(planRides.map((r) => r.route.route_id)), [planRides]);
+  const [fitSignal, setFitSignal] = useState(0);
 
-  // On the bus already: how many stops until it's time to get off.
-  const riding = planRides[0]?.on_board ? planRides[0] : undefined;
-  const ridden = riding && vehicleOn(vehicles.values(), riding.trip_id);
-  const left =
-    riding && plan?.plan.bus
-      ? stopsLeft(plan.plan.bus.stops, riding.alight, ridden?.stop_id)
-      : null;
-  const countdown =
-    riding && left !== null
-      ? {
-          left,
-          name: stopName(riding.alight),
-          at: atTime(riding.alight.at, riding),
-        }
-      : null;
-
-  const [following, follow] = useState(false);
-  const activeJourney = journeyKey(planOption);
-  useEffect(() => follow(false), [activeJourney]);
-  const currentRide = planRides.find(
-    (r) => r.route_type === 3 && Date.parse(r.alight.at) + 1000 * arrivalDelay(r) > serverNow,
-  );
-  const followPath = useFollowPath(following ? currentRide?.trip_id : undefined);
-  const followed =
-    following && connection === "live" && currentRide
-      ? vehicleOn(vehicles.values(), currentRide.trip_id)
-      : undefined;
-  const tracked =
-    followed && serverNow - Date.parse(followed.gps_ts) < 180000 ? followed : undefined;
-
-  const steps = useMemo(
-    () => (planOption && plan ? guideSteps(planOption, plan.from, plan.to) : []),
-    [planOption, plan],
-  );
-  const guideStep = stepIndex === null ? null : (steps[stepIndex] ?? null);
-  const [arrived, setArrived] = useState(false);
-  const here = useHere(!!guideStep && !arrived);
-  const awaited =
-    guideStep?.kind === "board" ? vehicleOn(vehicles.values(), guideStep.ride.trip_id) : undefined;
   const share = useShare(
-    guideStep && planOption && activeJourney
+    guideStep && planOption && guide.journey
       ? {
           ...progressOf(guideStep),
-          ...(arrived && { phase: "arrived" as const }),
+          ...(guide.arrived && { phase: "arrived" as const }),
           arrive_at: new Date(timing(planOption).arrive).toISOString(),
-          trip: activeJourney,
+          trip: guide.journey,
         }
       : null,
   );
   const [sharing, openShare] = useState(false);
-  const sharedNow = !!share.trip && share.trip === activeJourney;
-  const shareable =
-    plan && chosen && planRides.length > 0 && !plan.savedAt
-      ? {
-          arrive_at: chosen.arrive_at,
-          rides: planRides.flatMap(({ trip_id, board, alight }) =>
-            board.sequence == null || alight.sequence == null
-              ? []
-              : {
-                  trip_id,
-                  board: board.sequence,
-                  alight: alight.sequence,
-                  board_at: board.at,
-                  alight_at: alight.at,
-                },
-          ),
-        }
-      : null;
+  const sharedNow = !!share.trip && share.trip === guide.journey;
+  const toShare =
+    plan && guide.chosen && !plan.savedAt ? shareable(guide.chosen, guide.rides) : null;
   const placeName = planner.to?.kind === "place" ? planner.to.name : undefined;
-  const canShare = !!shareable && shareable.rides.length === planRides.length;
+
   // Leaving the guide: nobody should keep following a trip the rider dropped.
   const leaveGuide = () => {
     if (sharedNow) {
-      if (arrived) share.forget();
+      if (guide.arrived) share.forget();
       else share.stop();
     }
     openShare(false);
   };
-  // Going back means the rider knows better: don't move that step along for them.
-  const held = useRef<number | null>(null);
-  useEffect(() => setStepIndex(null), [activeJourney]);
-  useEffect(() => {
-    if (!guiding) setArrived(false);
-  }, [guiding]);
-  useEffect(() => {
-    if (!here || !guideStep || stepIndex === null) return;
-    if (held.current === stepIndex) return;
-    const line = guideStep.kind === "walk" ? [] : guideStep.ride.path;
-    if (!finished(guideStep, here, line)) return;
-    if (stepIndex < steps.length - 1) setStepIndex(stepIndex + 1);
-    else setArrived(true);
-  }, [here, guideStep, stepIndex, steps]);
-  const goToStep = (index: number) => {
-    held.current = stepIndex !== null && index < stepIndex ? index : null;
-    setStepIndex(index);
-  };
   const startGuide = () => {
-    follow(false);
-    held.current = null;
-    setStepIndex(0);
-    if (matchMedia(PHONE).matches) setPanelOpen(false);
+    followed.follow(false);
+    guide.start();
+    showMap();
   };
-  const mine = !planOption && planner.from.kind === "bus" ? planner.from.trip_id : undefined;
 
   // A trip on the map replaces the chosen route; picking a route puts the trip away.
   useEffect(() => {
-    if (planOption) setSelectedRouteId("");
+    if (planOption) browsed.choose("");
   }, [planOption]);
   const selectRoute = (routeId: string) => {
-    setSelectedRouteId(routeId);
+    browsed.choose(routeId);
     if (routeId) planner.setSelected(null);
+  };
+
+  // Choosing a point on the map: get the panel out of the way until it's chosen.
+  useEffect(() => {
+    if (planner.picking) setPanelOpen(false);
+  }, [planner.picking]);
+  const stopPicking = () => {
+    planner.setPicking(null);
+    openPage("Plan");
   };
 
   // Back to how the app opens: no trip, no route, the whole map.
   const map = useRef<LeafletMap>(null);
+  const [clearSignal, setClearSignal] = useState(0);
+  const closePopups = () => setClearSignal((n) => n + 1);
   const [resets, setResets] = useState(0);
   const reset = () => {
     leaveGuide();
-    follow(false);
+    followed.follow(false);
     planner.setPicking(null);
     planner.setTo(null);
     planner.setFrom({ kind: "me" });
-    setSelectedRouteId("");
-    setClearSignal((n) => n + 1);
+    browsed.choose("");
+    closePopups();
     setResets((n) => n + 1);
     setPage("Map");
-    if (matchMedia(PHONE).matches) setPanelOpen(false);
+    showMap();
     map.current?.closePopup();
     map.current?.setView(MIAMI, START_ZOOM);
   };
-  const busy = !!(planOption || planner.to || selectedRouteId || following);
-  const escape = useRef(() => {});
-  escape.current = () => {
-    if (planner.picking) {
-      planner.setPicking(null);
-      setPage("Plan");
-      setPanelOpen(true);
-    } else reset();
+  useEscape(() => (planner.picking ? stopPicking() : reset()));
+
+  // First tap closes an open bus or stop; the next one leaves the route.
+  const tapMap = (at: { lat: number; lng: number }) => {
+    if (!planner.picking) {
+      closePopups();
+      browsed.choose("");
+      return;
+    }
+    const point = { kind: "pin" as const, lat: at.lat, lon: at.lng };
+    if (planner.picking === "from") planner.setFrom(point);
+    else planner.setTo(point);
+    stopPicking();
   };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const field = e.target instanceof HTMLElement && e.target.closest("input, select, textarea");
-      // The first press leaves a box being typed in; the next one resets.
-      if (field) (field as HTMLElement).blur();
-      else escape.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   // "I'm on this bus": the trip starts from it, wherever it was chosen.
   const [editingFrom, setEditingFrom] = useState(false);
@@ -298,7 +203,7 @@ export default function App() {
   const board = async (v: Vehicle, heading?: string) => {
     if (!v.trip_id) return;
     planner.setPicking(null);
-    setSelectedRouteId("");
+    browsed.choose("");
     setBusAt({ lat: v.lat, lon: v.lon });
     setHalfSignal((n) => n + 1);
     map.current?.closePopup();
@@ -307,7 +212,7 @@ export default function App() {
       const [about] = await fetchBuses([v.trip_id]).catch(() => []);
       heading = about && toward(about);
     }
-    const route = routesById.get(v.route_id ?? "");
+    const route = browsed.byId.get(v.route_id ?? "");
     planner.setFrom({
       kind: "bus",
       trip_id: v.trip_id,
@@ -320,81 +225,32 @@ export default function App() {
       lat: v.lat,
       lon: v.lon,
     });
-    setPage("Plan");
-    setPanelOpen(true);
+    openPage("Plan");
   };
+  const mine = !planOption && planner.from.kind === "bus" ? planner.from.trip_id : undefined;
 
-  // Choosing a point on the map: get the panel out of the way until it's chosen.
-  useEffect(() => {
-    if (planner.picking) setPanelOpen(false);
-  }, [planner.picking]);
-
-  // A linked route that no longer exists would show an empty map.
-  useEffect(() => {
-    if (routes.length && selectedRouteId && !routes.some((r) => r.route_id === selectedRouteId)) {
-      setSelectedRouteId("");
-    }
-  }, [routes, selectedRouteId]);
-
-  // Keep route selections shareable and reversible with the browser's Back button.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if ((url.searchParams.get("route") ?? "") !== selectedRouteId) {
-      if (selectedRouteId) url.searchParams.set("route", selectedRouteId);
-      else url.searchParams.delete("route");
-      window.history.pushState(null, "", url);
-    }
-  }, [selectedRouteId]);
-
-  useEffect(() => {
-    const onPop = () => setSelectedRouteId(routeFromUrl() ?? "");
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-
-  useEffect(() => save("colorMode", colorMode), [colorMode]);
-
-  useEffect(() => {
-    setShapes(null);
-    if (!selectedRouteId) return;
-    const controller = new AbortController();
-    fetchShapes(selectedRouteId, controller.signal).then(setShapes).catch(warnUnlessStopped);
-    return () => controller.abort();
-  }, [selectedRouteId]);
-
-  const routesById = useMemo(() => new Map(routes.map((r) => [r.route_id, r])), [routes]);
-  const selectedRoute = routesById.get(selectedRouteId);
-  // Browsing a route: both ways until the rider picks one.
-  const [direction, setDirection] = useState<number | null>(null);
-  useEffect(() => setDirection(null), [selectedRouteId]);
-  const directions = useMemo(
-    () => (shapes ? routeDirections(shapes, isTrain(selectedRoute?.route_type)) : []),
-    [shapes, selectedRoute],
-  );
-  const oneWay =
-    directions.length === 1 ? directions[0] : directions.find((d) => d.id === direction);
-
-  const shown = useMemo(
-    () =>
-      [...vehicles.values()].filter(
-        (v) =>
-          (showOutOfService || v.trip_id !== null) &&
-          (planRouteIds.size
-            ? v.route_id !== null && planRouteIds.has(v.route_id)
-            : !selectedRouteId ||
-              (v.route_id === selectedRouteId &&
-                (direction === null || v.direction_id === null || v.direction_id === direction))),
-      ),
-    [vehicles, showOutOfService, selectedRouteId, planRouteIds, direction],
-  );
-
-  const ghosts = useMemo(
-    () => ghostsNow(vehicles.values(), snapshot, serverNow),
-    [vehicles, snapshot, serverNow],
-  );
+  // The buses on the map: the trip's routes, the route being browsed, or all of them.
+  const { id: routeId, direction } = browsed;
+  const shown = useMemo(() => {
+    const wanted = (v: Vehicle) => {
+      if (planRouteIds.size) return v.route_id !== null && planRouteIds.has(v.route_id);
+      if (!routeId) return true;
+      const sameWay = direction === null || v.direction_id === null || v.direction_id === direction;
+      return v.route_id === routeId && sameWay;
+    };
+    return [...vehicles.values()].filter(
+      (v) => (showOutOfService || v.trip_id !== null) && wanted(v),
+    );
+  }, [vehicles, showOutOfService, routeId, planRouteIds, direction]);
   const marks = new Set(shown.map((v) => ghosts.byTrip.get(v.trip_id ?? "")));
+  const legend = useMemo(
+    // Until the delays arrive, "No estimate" for every bus would be wrong.
+    () =>
+      colorMode === "lateness" && !snapshot ? [] : legendFor(colorMode, shown, delays, serverNow),
+    [colorMode, shown, snapshot, serverNow],
+  );
 
-  // Buses in service on each route right now, for the route picker.
+  // For the route and bus pickers: every bus, and how many are in service on each route.
   const allVehicles = useMemo(() => [...vehicles.values()], [vehicles]);
   const activeByRoute = useMemo(() => {
     const m = new Map<string, number>();
@@ -404,12 +260,9 @@ export default function App() {
     return m;
   }, [vehicles]);
 
-  const legend = useMemo(
-    // Until the delays arrive, "No estimate" for every bus would be wrong.
-    () =>
-      colorMode === "lateness" && !snapshot ? [] : legendFor(colorMode, shown, delays, serverNow),
-    [colorMode, shown, snapshot, serverNow],
-  );
+  const routeColor = `#${browsed.route?.color ?? "334155"}`;
+  const busy = !!(planOption || planner.to || routeId || followed.on);
+  const guideHidden = !!planner.picking || (mobile && panelOpen);
 
   return (
     <GhostContext.Provider value={ghosts}>
@@ -432,37 +285,32 @@ export default function App() {
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             maxZoom={19}
           />
-          {shapes && selectedRoute && (
+          {browsed.shapes && browsed.route && (
             <RouteShapes
-              shapes={shapes}
-              color={`#${selectedRoute.color ?? "334155"}`}
+              shapes={browsed.shapes}
+              color={routeColor}
               direction={direction}
-              arrows={oneWay?.line}
+              arrows={browsed.oneWay?.line}
             />
           )}
-          {selectedRoute && (
-            <StopLayer
-              routeId={selectedRoute.route_id}
-              color={`#${selectedRoute.color ?? "334155"}`}
-              direction={direction}
-            />
+          {browsed.route && (
+            <StopLayer routeId={routeId} color={routeColor} direction={direction} />
           )}
           {incidents && !planner.picking && <IncidentLayer now={serverNow} />}
           <Pane name="follow-route" style={{ zIndex: 390, pointerEvents: "none" }} />
           <BusLayer
             vehicles={shown}
-            routes={routesById}
+            routes={browsed.byId}
             serverNow={serverNow}
             clockOffsetMs={clockOffsetMs}
             onSelectRoute={(id) => {
               selectRoute(id);
-              setPage("Reports");
-              setPanelOpen(true);
+              openPage("Reports");
             }}
             taking={mine ? new Set([mine]) : planTripIds}
             mine={mine}
-            oneRoute={!!selectedRouteId}
-            numbered={planRouteIds.size > 0 || !!selectedRouteId || !!mine}
+            oneRoute={!!routeId}
+            numbered={planRouteIds.size > 0 || !!routeId || !!mine}
             colorMode={colorMode}
             delays={delays}
             issues={snapshot?.issues}
@@ -477,66 +325,30 @@ export default function App() {
               to={plan.to}
               option={planOption}
               fitSignal={fitSignal}
-              followPath={followPath}
+              followPath={followed.path}
               step={guideStep}
-              bus={awaited}
-              here={here}
+              bus={guide.awaited}
+              here={guide.here}
             />
           )}
           <BusFocus at={busAt} />
-          <Follow vehicle={tracked} />
+          <Follow vehicle={followed.bus} />
           <NearMe
-            routes={routesById}
+            routes={browsed.byId}
             state={location}
             setState={setLocation}
-            request={request}
+            request={locateRequest}
             pace={planner.preferences.pace}
           />
-          {/* First tap closes an open bus or stop; the next one leaves the route. */}
-          <MapTap
-            onClosePopup={() => setClearSignal((n) => n + 1)}
-            onEmptyTap={(at) => {
-              if (planner.picking) {
-                const point = { kind: "pin" as const, lat: at.lat, lon: at.lng };
-                if (planner.picking === "from") planner.setFrom(point);
-                else planner.setTo(point);
-                planner.setPicking(null);
-                setPage("Plan");
-                setPanelOpen(true);
-                return;
-              }
-              setClearSignal((n) => n + 1);
-              setSelectedRouteId("");
-            }}
-          />
+          <MapTap onClosePopup={closePopups} onEmptyTap={tapMap} />
         </MapContainer>
 
         {busy && !planner.picking && (
-          <div className="map-actions">
-            {/* The guide has its own way out. */}
-            {!guiding && (
-              <button className="map-exit" onClick={reset}>
-                ✕{" "}
-                {planner.to
-                  ? tr("Exit trip", "Salir del viaje")
-                  : tr("Exit route", "Salir de la ruta")}
-              </button>
-            )}
-            {following && (
-              <button className="follow" onClick={() => follow(false)}>
-                {tracked
-                  ? tr("Following your bus", "Siguiendo tu autobús")
-                  : currentRide
-                    ? tr("Waiting for GPS", "Esperando señal GPS")
-                    : tr("Trip ended", "Viaje terminado")}{" "}
-                {followPath?.approximate &&
-                  (followPath.points.length >= 2
-                    ? tr("· Approximate path ", "· Recorrido aproximado ")
-                    : tr("· Full route unavailable ", "· Recorrido no disponible "))}
-                {tr("· Stop", "· Detener")}
-              </button>
-            )}
-          </div>
+          <MapActions
+            trip={!!planner.to}
+            onExit={guide.guiding ? undefined : reset}
+            followed={followed}
+          />
         )}
         {(share.link || share.stopping) && !guideStep && (
           <div className="sharing-spot">
@@ -546,54 +358,49 @@ export default function App() {
         {sharing && (
           <ShareRide
             share={share}
-            trip={canShare ? shareable : null}
+            trip={toShare}
             to={plan && planner.to ? { ...plan.to, name: placeName } : null}
             onClose={() => openShare(false)}
           />
         )}
-        {planOption &&
-          (guideStep && arrived ? (
-            <TripFinished
-              hidden={!!planner.picking || (mobile && panelOpen)}
-              place={placeName}
-              shared={sharedNow}
-              onDone={reset}
-              onBack={() => {
-                // The rider knows better than the GPS: wait for them to say it.
-                held.current = stepIndex;
-                setArrived(false);
-              }}
-            />
-          ) : guideStep && stepIndex !== null ? (
-            <Guide
-              hidden={!!planner.picking || (mobile && panelOpen)}
-              pace={planner.preferences.pace}
-              steps={steps}
-              index={stepIndex}
-              now={serverNow}
-              bus={awaited}
-              arrive={timing(planOption).arrive}
-              stopsLeft={
-                guideStep.kind === "ride" && guideStep.ride.on_board ? countdown?.left : undefined
-              }
-              onStep={goToStep}
-              onEnd={() => {
-                leaveGuide();
-                setStepIndex(null);
-              }}
-              onArrive={() => setArrived(true)}
-              share={share}
-              onShare={canShare || share.link ? () => openShare(true) : undefined}
-            />
-          ) : (
-            !following &&
-            !planner.picking &&
-            (!mobile || !panelOpen) && (
-              <button type="button" className="guide-start" onClick={startGuide}>
-                {tr("Start trip guide", "Empezar guía")}
-              </button>
-            )
-          ))}
+        {planOption && guideStep && guide.arrived && (
+          <TripFinished
+            hidden={guideHidden}
+            place={placeName}
+            shared={sharedNow}
+            onDone={reset}
+            onBack={guide.notThereYet}
+          />
+        )}
+        {planOption && guideStep && guide.index !== null && !guide.arrived && (
+          <Guide
+            hidden={guideHidden}
+            pace={planner.preferences.pace}
+            steps={guide.steps}
+            index={guide.index}
+            now={serverNow}
+            bus={guide.awaited}
+            arrive={timing(planOption).arrive}
+            stopsLeft={
+              guideStep.kind === "ride" && guideStep.ride.on_board
+                ? (stopsLeft ?? undefined)
+                : undefined
+            }
+            onStep={guide.goTo}
+            onEnd={() => {
+              leaveGuide();
+              guide.end();
+            }}
+            onArrive={guide.arrive}
+            share={share}
+            onShare={toShare || share.link ? () => openShare(true) : undefined}
+          />
+        )}
+        {planOption && !guideStep && !followed.on && !guideHidden && (
+          <button type="button" className="guide-start" onClick={startGuide}>
+            {tr("Start trip guide", "Empezar guía")}
+          </button>
+        )}
         <Panel
           mobile={mobile}
           page={page}
@@ -604,28 +411,16 @@ export default function App() {
           stops={
             <Stops
               pace={planner.preferences.pace}
-              routeId={selectedRouteId}
-              nearby={location.kind === "found" ? location.stops : []}
-              message={
-                location.kind === "error"
-                  ? location.message
-                  : location.kind === "locating"
-                    ? tr("Finding you…", "Buscando tu ubicación…")
-                    : location.kind === "found" && !location.stops.length
-                      ? tr(
-                          "No bus stops within a 10-minute walk.",
-                          "No hay paradas a 10 minutos a pie.",
-                        )
-                      : ""
-              }
+              routeId={routeId}
+              location={location}
               locate={() => locate((n) => n + 1)}
             />
           }
           saved={
             <SavedPage
               routes={routes}
-              onSelectRoute={(routeId) => {
-                selectRoute(routeId);
+              onSelectRoute={(id) => {
+                selectRoute(id);
                 setPage("Map");
                 setPanelOpen(false);
               }}
@@ -638,18 +433,20 @@ export default function App() {
           }}
           routes={routes}
           activeByRoute={activeByRoute}
-          selectedRouteId={selectedRouteId}
+          selectedRouteId={routeId}
           onSelectRoute={selectRoute}
-          showOutOfService={showOutOfService}
-          onShowOutOfService={setShowOutOfService}
-          incidents={incidents}
-          onIncidents={(enabled) => {
-            showIncidents(enabled);
-            save("incidents", enabled);
+          mapKey={{
+            showOutOfService,
+            onShowOutOfService: setShowOutOfService,
+            incidents,
+            onIncidents: (enabled) => {
+              showIncidents(enabled);
+              save("incidents", enabled);
+            },
+            colorMode,
+            onColorMode: setColorMode,
+            legend,
           }}
-          colorMode={colorMode}
-          onColorMode={setColorMode}
-          legend={legend}
           expanded={panelOpen}
           halfSignal={halfSignal}
           onExpanded={setPanelOpen}
@@ -661,99 +458,43 @@ export default function App() {
               onEditingFrom={setEditingFrom}
               buses={{
                 vehicles: allVehicles,
-                routes: routesById,
+                routes: browsed.byId,
                 serverNow,
                 onChoose: (v, info) => board(v, info && toward(info)),
               }}
               onGuide={startGuide}
               onFollow={() => {
-                follow(true);
+                followed.follow(true);
                 setPanelOpen(false);
               }}
               onShowOnMap={() => {
-                if (window.matchMedia(PHONE).matches) setPanelOpen(false);
+                showMap();
                 setFitSignal((n) => n + 1);
               }}
             />
           }
           ways={
-            selectedRoute && directions.length > 1 ? (
-              <div
-                className="ways"
-                role="group"
-                aria-label={tr("Which direction?", "¿En qué dirección?")}
-              >
-                {directions.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={direction === d.id}
-                    onClick={() => setDirection(direction === d.id ? null : d.id)}
-                  >
-                    <span>{directionName(d)}</span>
-                  </button>
-                ))}
-              </div>
+            browsed.route && browsed.directions.length > 1 ? (
+              <RouteWays
+                directions={browsed.directions}
+                chosen={direction}
+                onChoose={browsed.setDirection}
+              />
             ) : undefined
           }
           summary={
-            planOption ? (
-              countdown && !guideStep ? (
-                <span className="countdown">
-                  <strong>
-                    {countdown.left === 1
-                      ? tr("Get off at the next stop", "Baja en la próxima parada")
-                      : tr(
-                          `Get off in ${countdown.left} stops`,
-                          `Baja en ${countdown.left} paradas`,
-                        )}
-                  </strong>
-                  <span>
-                    {countdown.name} · {countdown.at}
-                  </span>
-                </span>
-              ) : (
-                <span className="panel__trip">
-                  {planRides.map((r) => (
-                    <RideIcon key={r.trip_id} leg={r} short />
-                  ))}
-                  <span className="panel__arrive">
-                    <small>{tr("Arrive", "Llegada")}</small> {clockTime(timing(planOption).arrive)}
-                  </span>
-                </span>
-              )
-            ) : undefined
+            !planOption ? undefined : firstRide && stopsLeft !== null && !guideStep ? (
+              <GetOffBar ride={firstRide} left={stopsLeft} />
+            ) : (
+              <TripBar option={planOption} rides={guide.rides} />
+            )
           }
         />
-        {planner.picking && (
-          <div className="pick-banner" role="status">
-            <span>
-              {planner.picking === "from"
-                ? tr(
-                    "Tap where you're starting, or tap the bus you're on",
-                    "Toca tu origen, o toca el autobús en el que vas",
-                  )
-                : tr(
-                    "Tap the map to set where you're going",
-                    "Toca el mapa para elegir tu destino",
-                  )}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                planner.setPicking(null);
-                setPage("Plan");
-                setPanelOpen(true);
-              }}
-            >
-              {tr("Cancel", "Cancelar")}
-            </button>
-          </div>
-        )}
+        {planner.picking && <PickBanner picking={planner.picking} onCancel={stopPicking} />}
         <FallbackBanner
           mode={service.mode}
           unreachable={service.unreachable}
-          routeSelected={!!selectedRoute}
+          routeSelected={!!browsed.route}
         />
         <StatusBar
           service={service}

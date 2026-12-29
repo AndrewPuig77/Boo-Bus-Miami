@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { PlanOption, RideLeg } from "./api";
 import { onReturn } from "./onReturn";
 import type { Progress } from "./share";
 import { load, save } from "./storage";
@@ -35,6 +36,26 @@ export interface NewShare {
   destination: { name: string | null; lat: number; lon: number } | null;
   rides: { trip_id: string; board: number; alight: number; board_at: string; alight_at: string }[];
   arrive_at: string;
+}
+
+type NewShareTrip = Pick<NewShare, "arrive_at" | "rides">;
+
+/** The trip as the server needs it, or null when its stops can't be pointed to exactly. */
+export function shareable(trip: PlanOption, rides: RideLeg[]): NewShareTrip | null {
+  const known = rides.flatMap(({ trip_id, board, alight }) =>
+    board.sequence == null || alight.sequence == null
+      ? []
+      : {
+          trip_id,
+          board: board.sequence,
+          alight: alight.sequence,
+          board_at: board.at,
+          alight_at: alight.at,
+        },
+  );
+  return rides.length > 0 && known.length === rides.length
+    ? { arrive_at: trip.arrive_at, rides: known }
+    : null;
 }
 
 /** The server won't share this trip, so trying again won't help. */

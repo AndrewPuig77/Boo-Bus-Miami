@@ -1,6 +1,7 @@
 """What planned rides are up against: each route's record, and how its buses are doing now."""
 
 import statistics
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from fastapi import Request
@@ -14,6 +15,14 @@ from app.service_days import SERVICE_DOW, UNUSUAL_DAYS, unusual_params
 
 NOT_TRACKING_WITHIN = timedelta(minutes=15)
 HISTORY_DAYS = 30
+RECORD_SHOWN = (
+    "grade",
+    "judged",
+    "showed_up_pct",
+    "on_time_pct",
+    "ghost_pct",
+    "typical_delay_s",
+)
 
 
 # Comparable stop observations, batched across all candidates. Match the weekday's schedule
@@ -66,6 +75,108 @@ async def add_stop_history(pool, legs, now):
             stop["delays_s"] = sorted(row["delays"])
 
 
+async def route_records(pool, route_ids: list[str], now: datetime) -> dict[str, dict]:
+    """Each route's report card for the last month, where there is one."""
+    since = current_service_day(now) - timedelta(days=HISTORY_DAYS)
+    rows = await fetch_all(
+        pool,
+        ROUTE_TOTALS.format(route_filter="AND o.route_id = ANY(%(routes)s)"),
+        {"since": since, "routes": route_ids},
+    )
+    return {r["route_id"]: card(r, 0) for r in rows}
+
+
+@dataclass
+class OnTheRoad:
+    """The buses out right now, and what's known about each."""
+
+    mode: str  # how fresh the live data is; "down" when there is none
+    by_trip: dict[str, dict] = field(default_factory=dict)
+    delays: dict[str, int] = field(default_factory=dict)  # these three by vehicle
+    issues: dict[str, dict] = field(default_factory=dict)
+    not_moving: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    async def load(cls, request: Request) -> "OnTheRoad":
+        mode = await current_mode(request.app.state.redis)
+        if mode == "down":
+            return cls(mode)
+        try:
+            by_trip = newest_by_trip(await current_vehicles(request.app.state))
+            snapshot = await trips.vehicle_delays(request)
+        except RedisError:
+            return cls("down")
+        return cls(
+            mode,
+            by_trip,
+            snapshot["delays"],
+            snapshot.get("issues", {}),
+            snapshot.get("not_moving", {}),
+        )
+
+    def routes(self) -> set[str]:
+        return {v.get("route_id") for v in self.by_trip.values()}
+
+    def routes_heard_from(self, now: datetime) -> set[str]:
+        """Routes with a bus that sent its position in the last 90 seconds."""
+        return {
+            v.get("route_id")
+            for v in self.by_trip.values()
+            if timedelta(0) <= now - datetime.fromisoformat(v["gps_ts"]) <= timedelta(seconds=90)
+        }
+
+    def typical_delays(self) -> dict[tuple, int]:
+        """How late each route and direction is running right now, from its buses on the road."""
+        running: dict[tuple, list[int]] = {}
+        for v in self.by_trip.values():
+            if v["vehicle_id"] in self.delays:
+                key = (v.get("route_id"), v.get("direction_id"))
+                running.setdefault(key, []).append(self.delays[v["vehicle_id"]])
+        return {key: round(statistics.median(delays)) for key, delays in running.items()}
+
+    def status(self, leg: dict, tracked: bool, now: datetime) -> str:
+        """Whether the ride's bus is on the road. `tracked`: its route reports positions."""
+        if leg["trip_id"] in self.by_trip:
+            return "tracking"
+        if self.mode == "down":
+            return "unknown"
+        if not tracked:
+            return "untracked"
+        if leg["board"]["at"] - now <= NOT_TRACKING_WITHIN:
+            return "not_tracking"  # due soon but no bus on the road for it
+        return "scheduled"
+
+    def about(self, trip_id: str, now: datetime) -> dict:
+        """The trip's own bus: where it was last heard from, how late, and any trouble."""
+        vehicle = self.by_trip.get(trip_id)
+        if not vehicle:
+            return {"gps_age_s": None, "vehicle_id": None, "delay_s": None}
+        vehicle_id = vehicle["vehicle_id"]
+        age = (now - datetime.fromisoformat(vehicle["gps_ts"])).total_seconds()
+        found = {
+            "gps_age_s": max(0, round(age)),
+            "vehicle_id": vehicle_id,
+            "delay_s": self.delays.get(vehicle_id),
+        }
+        issue = self.issues.get(vehicle_id)
+        if issue and issue["trip_id"] == trip_id:
+            found["ghost_reason"] = issue["reason"]
+        elif self.not_moving.get(vehicle_id) == trip_id:
+            found["not_moving"] = True
+        return found
+
+
+def due_but_unseen(leg: dict, start: datetime | None, now: datetime) -> bool:
+    """A bus that should be under way and at the stop in minutes, with no sign of it."""
+    return (
+        leg["live"]["status"] == "not_tracking"
+        and leg["route_type"] == 3
+        and start is not None
+        and now - start >= timedelta(minutes=5)
+        and timedelta(0) <= leg["board"]["at"] - now <= timedelta(minutes=5)
+    )
+
+
 async def add_reliability(request: Request, options: list[dict], now: datetime) -> str:
     """Each bus leg's route record and live state. Returns the live-data mode."""
     pool = request.app.state.pool
@@ -73,111 +184,36 @@ async def add_reliability(request: Request, options: list[dict], now: datetime) 
     route_ids = list({leg["route_id"] for leg in bus_legs if leg["route_id"]})
     names = await route_names(pool, route_ids)
     await add_stop_history(pool, bus_legs, now)
-    since = current_service_day(now) - timedelta(days=HISTORY_DAYS)
-    totals = {
-        r["route_id"]: card(r, 0)
-        for r in await fetch_all(
-            pool,
-            ROUTE_TOTALS.format(route_filter="AND o.route_id = ANY(%(routes)s)"),
-            {"since": since, "routes": route_ids},
-        )
-    }
-
-    redis = request.app.state.redis
-    mode = await current_mode(redis)
-    by_trip: dict[str, dict] = {}
-    delays: dict[str, int] = {}
-    issues, slow = {}, {}
-    if mode != "down":
-        try:
-            vehicles = await current_vehicles(request.app.state)
-            by_trip = newest_by_trip(vehicles)
-            snapshot = await trips.vehicle_delays(request)
-            delays = snapshot["delays"]
-            issues = snapshot.get("issues", {})
-            slow = snapshot.get("not_moving", {})
-        except RedisError:
-            mode = "down"
-    # How late each route and direction is running right now, from its buses on the road.
-    running: dict[tuple, list[int]] = {}
+    records = await route_records(pool, route_ids, now)
+    road = await OnTheRoad.load(request)
     # Some routes (most city trolleys) never report positions; no bus on the road for them
     # is normal, not a warning sign.
-    tracked = set(totals) | {v.get("route_id") for v in by_trip.values()}
-    for v in by_trip.values():
-        if v["vehicle_id"] in delays:
-            key = (v.get("route_id"), v.get("direction_id"))
-            running.setdefault(key, []).append(delays[v["vehicle_id"]])
-
+    tracked = set(records) | road.routes()
     # A missing ping alone is not evidence of a no-show. Require a healthy feed,
     # another recent vehicle on the route and a trip already due to be underway.
-    active_routes = {
-        v.get("route_id")
-        for v in by_trip.values()
-        if timedelta(0) <= now - datetime.fromisoformat(v["gps_ts"]) <= timedelta(seconds=90)
-    }
+    heard_from = road.routes_heard_from(now) if road.mode == "live" else set()
+    running_late = road.typical_delays()
     suspects = []
 
     for leg in bus_legs:
         service_day, start = leg.pop("_day", None), leg.pop("_start", None)
         route_id = leg.pop("route_id")
         leg["route"] = names.get(route_id, {"route_id": route_id})
-        c = totals.get(route_id)
+        record = records.get(route_id)
         leg["record"] = (
-            {
-                k: c[k]
-                for k in (
-                    "grade",
-                    "judged",
-                    "showed_up_pct",
-                    "on_time_pct",
-                    "ghost_pct",
-                    "typical_delay_s",
-                )
-            }
-            if c and c["judged"]
-            else None
+            {k: record[k] for k in RECORD_SHOWN} if record and record["judged"] else None
         )
-        vehicle = by_trip.get(leg["trip_id"])
-        if vehicle:
-            status = "tracking"
-        elif mode == "down":
-            status = "unknown"
-        elif route_id not in tracked:
-            status = "untracked"
-        elif leg["board"]["at"] - now <= NOT_TRACKING_WITHIN:
-            status = "not_tracking"  # due soon but no bus on the road for it
-        else:
-            status = "scheduled"
-        age = None
-        if vehicle:
-            age = max(0, round((now - datetime.fromisoformat(vehicle["gps_ts"])).total_seconds()))
-        route_now = running.get((route_id, leg["direction_id"]))
         leg["live"] = {
-            "status": status,
-            "gps_age_s": age,
-            "vehicle_id": vehicle["vehicle_id"] if vehicle else None,
-            "delay_s": delays.get(vehicle["vehicle_id"]) if vehicle else None,
-            "route_running_late_s": round(statistics.median(route_now)) if route_now else None,
+            "status": road.status(leg, route_id in tracked, now),
+            "route_running_late_s": running_late.get((route_id, leg["direction_id"])),
+            **road.about(leg["trip_id"], now),
         }
-        issue = issues.get(vehicle["vehicle_id"]) if vehicle else None
-        if issue and issue["trip_id"] == leg["trip_id"]:
-            leg["live"]["ghost_reason"] = issue["reason"]
-        elif vehicle and slow.get(vehicle["vehicle_id"]) == leg["trip_id"]:
-            leg["live"]["not_moving"] = True
-        if (
-            mode == "live"
-            and status == "not_tracking"
-            and leg["route_type"] == 3
-            and route_id in active_routes
-            and start is not None
-            and now - start >= timedelta(minutes=5)
-            and timedelta(0) <= leg["board"]["at"] - now <= timedelta(minutes=5)
-        ):
+        if route_id in heard_from and due_but_unseen(leg, start, now):
             suspects.append((leg, service_day, start))
 
     if suspects:
         await flag_no_shows(pool, suspects, now)
-    return mode
+    return road.mode
 
 
 async def flag_no_shows(pool, suspects: list[tuple], now: datetime) -> None:

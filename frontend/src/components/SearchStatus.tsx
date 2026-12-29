@@ -40,6 +40,14 @@ export function SearchStatus({
   clear: ReactNode;
 }) {
   const { state, refresh } = planner;
+  const tryAgain = (
+    <button type="button" className="link-button" onClick={refresh}>
+      {tr("Try again", "Reintentar")}
+    </button>
+  );
+  // Buses with problems are listed on their own, so then this has nothing to add.
+  const nothing =
+    state.status === "done" && !state.plan.options.length && !state.plan.possibleNoShows?.length;
   return (
     <>
       {state.status === "locating" && (
@@ -53,70 +61,57 @@ export function SearchStatus({
       )}
       {state.status === "error" && (
         <p className="planner__status planner__status--error" role="alert">
-          {state.message}{" "}
-          <button type="button" className="link-button" onClick={refresh}>
-            {tr("Try again", "Reintentar")}
-          </button>
+          {state.message} {tryAgain}
         </p>
       )}
       {state.status === "done" && state.savedAt !== undefined && (
         <p className="planner__status planner__status--error" role="status">
           {tr("No connection. This is the trip saved at", "Sin conexión. Viaje guardado a las")}{" "}
           {clockTime(state.savedAt)}
-          {tr(", without live bus info.", ", sin datos en vivo.")}{" "}
-          <button type="button" className="link-button" onClick={refresh}>
-            {tr("Try again", "Reintentar")}
-          </button>
+          {tr(", without live bus info.", ", sin datos en vivo.")} {tryAgain}
         </p>
       )}
-      {state.status === "done" &&
-        !state.plan.possibleNoShows?.length &&
-        !state.plan.options.length &&
-        filtered && (
-          <div role="status" className="planner__status no-match">
-            <p>
-              {planner.preferences.accessible
+      {nothing && filtered && (
+        <div role="status" className="planner__status no-match">
+          <p>
+            {planner.preferences.accessible
+              ? tr(
+                  "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
+                  "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
+                )
+              : tr(
+                  "No trips match your filters. Clear them to see every trip.",
+                  "No hay viajes con tus filtros. Quítalos para ver todos los viajes.",
+                )}
+          </p>
+          {clear}
+        </div>
+      )}
+      {nothing && !filtered && (!state.plan.note || state.plan.note === "no_buses") && (
+        <section role="status" className="card no-trips">
+          <ParkedBus />
+          <h2>{tr("No trips right now", "No hay viajes ahora")}</h2>
+          <p>
+            {state.plan.bus
+              ? state.plan.bus.get_off != null
                 ? tr(
-                    "No matching trips with confirmed wheelchair access. Some stops or vehicles may lack access information.",
-                    "No hay viajes con acceso confirmado para silla de ruedas. Pueden faltar datos de paradas o vehículos.",
+                    "No trip works from that stop. Try “Best stop for this trip”.",
+                    "No hay viaje desde esa parada. Prueba “La mejor parada”.",
                   )
                 : tr(
-                    "No trips match your filters. Clear them to see every trip.",
-                    "No hay viajes con tus filtros. Quítalos para ver todos los viajes.",
-                  )}
-            </p>
-            {clear}
-          </div>
-        )}
-      {state.status === "done" &&
-        !filtered &&
-        !state.plan.possibleNoShows?.length &&
-        !state.plan.options.length &&
-        (!state.plan.note || state.plan.note === "no_buses") && (
-          <section role="status" className="card no-trips">
-            <ParkedBus />
-            <h2>{tr("No trips right now", "No hay viajes ahora")}</h2>
-            <p>
-              {state.plan.bus
-                ? state.plan.bus.get_off != null
-                  ? tr(
-                      "No trip works from that stop. Try “Best stop for this trip”.",
-                      "No hay viaje desde esa parada. Prueba “La mejor parada”.",
-                    )
-                  : tr(
-                      "No trip found from the stops your bus has left.",
-                      "No hay viaje desde las paradas que le quedan a tu autobús.",
-                    )
-                : tr(
-                    "No trips leave in the next 90 minutes from stops a short walk away.",
-                    "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
-                  )}
-            </p>
-            <button type="button" className="big-button" onClick={refresh}>
-              {tr("Check again", "Volver a comprobar")}
-            </button>
-          </section>
-        )}
+                    "No trip found from the stops your bus has left.",
+                    "No hay viaje desde las paradas que le quedan a tu autobús.",
+                  )
+              : tr(
+                  "No trips leave in the next 90 minutes from stops a short walk away.",
+                  "No hay viajes en los próximos 90 minutos desde paradas cercanas.",
+                )}
+          </p>
+          <button type="button" className="big-button" onClick={refresh}>
+            {tr("Check again", "Volver a comprobar")}
+          </button>
+        </section>
+      )}
       {state.status === "done" && state.plan.note === "walk" && (
         <p className="planner__status">
           {tr("It's only about", "Son unos")} {minutes(state.plan.walk_only_s)}{" "}

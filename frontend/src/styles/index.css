@@ -4,9 +4,9 @@
 @import "./pickers.css"; /* Choosing a route */
 @import "./reports.css"; /* Report cards, today's numbers and the settings beside them */
 @import "./map.css"; /* Popups, banners and controls over the map */
-@import "./planner.css"; /* Finding a trip: places, trip cards and steps */
+@import "./planner.css"; /* Finding a trip: From and To, and choosing a point */
 @import "./phones.css"; /* Dark mode, then the phone layout */
-@import "./trips.css"; /* Trip choices, buttons and the planner's cards */
+@import "./trips.css"; /* Trip cards and their steps, and the planner's buttons */
 @import "./settings.css"; /* Personal settings and text size */
 @import "./vehicles.css"; /* Buses and trains on the map */
 @import "./guide.css"; /* The trip guide */

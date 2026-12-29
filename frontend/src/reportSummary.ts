@@ -3,7 +3,7 @@
 import type { RouteReport } from "./api";
 
 type Hours = RouteReport["by_hour"];
-export type Hour = Hours[number] & { on_time_pct: number };
+type Hour = Hours[number] & { on_time_pct: number };
 
 const MIN_TRIPS = 20;
 // Smaller differences between hours are mostly chance.
